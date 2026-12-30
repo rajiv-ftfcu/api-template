@@ -1,0 +1,6 @@
+# The stub only listens on this computer.
+stub:
+  host: "127.0.0.1"
+  port: "8091"
+  # Longer than the 5 second timeouts in configuration-demo.yaml
+  timeoutDelayMs: "8000"

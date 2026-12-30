@@ -1,0 +1,9 @@
+{
+    "FromAddress": "support@firsttechfed.com",
+    "ToAddresses": "manasa.bachhu@firsttechfed.com",
+    "CCAddresses": "copied1@ft.com,copied2@ft.com",
+    "BCCAddresses": "blind-copied2@ft.com,blind-copied2@ft.com",
+    "Subject": "Duplicate Request",
+    "emailMessage": "Partnerid-123 and Appid-234 is duplicate request and current application status -Pending Review",
+    "MessageId": "1234567890"
+}

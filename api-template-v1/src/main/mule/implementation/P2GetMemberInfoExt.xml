@@ -1,0 +1,280 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:wsc="http://www.mulesoft.org/schema/mule/wsc" xmlns:http="http://www.mulesoft.org/schema/mule/http"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns="http://www.mulesoft.org/schema/mule/core" xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+http://www.mulesoft.org/schema/mule/wsc http://www.mulesoft.org/schema/mule/wsc/current/mule-wsc.xsd">
+	<sub-flow name="p2pGetMemberInfoExt-flow" doc:id="51645652-1df0-412b-9b4a-0772872aceb1" >
+		<async doc:name="Async" doc:id="5e69993c-f8e2-459e-ad1f-0f1a86c06ff9" >
+			<ee:transform doc:name="set log variables" doc:id="9eacb5be-6eaa-424c-9d4d-cc39d600edbc" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["Start " ++(flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="88b9dd08-9d0e-4e82-9f54-94edc6ba9b6f" name="common-logger" />
+		</async>
+		<ee:transform doc:name="Validate PersonNumber" doc:id="14c8a2c2-cd0a-4a8a-9320-5c5e55b1d6d7">
+			<ee:message />
+			<ee:variables>
+				<ee:set-variable variableName="varIsPersonNoRequired"><![CDATA[if((isEmpty(payload.MemberIdentificationNumber)) and (isEmpty(payload.PersonNumber)))
+"Yes" else "No" ]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<ee:transform doc:name="debug logging variables" doc:id="6f3d67cc-2b0a-4734-8f19-fd2b6573308f">
+					<ee:message />
+					<ee:variables>
+						<ee:set-variable variableName="requestPayload"><![CDATA[payload]]></ee:set-variable>
+						<ee:set-variable variableName="logmessage"><![CDATA["Invoking the flow: DNAAccountLockoutList"]]></ee:set-variable>
+						<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+						<ee:set-variable variableName="requestReceivedTime"><![CDATA[now() >> 'PST']]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+		<choice doc:name="Choice" doc:id="15ac214f-0512-4622-b200-31252b47f05d" >
+			<when expression='#[vars.varIsPersonNoRequired == "Yes"]' >
+				<raise-error doc:name="Raise error" doc:id="2a5b3cc2-3120-402d-bc7c-769d17642f0c" type="PERSONNUMBER:BAD_REQUEST" description="Mandatory fields missing: PersonNumber or MemberIdentificationNumber" />
+			</when>
+			<otherwise >
+				<try doc:name="Try" doc:id="2db50dc6-b535-473e-91b1-53c5ae358dde">
+			<scatter-gather doc:name="Scatter-Gather" doc:id="9332a142-070a-47ce-990f-74ca8ea5cde2">
+			<route>
+				<ee:transform doc:name="PersonDetailInquiry Request" doc:id="309ded08-051f-4ea6-bb66-699846e4a261">
+					<ee:message>
+						<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+    "requests": {
+      "requestBase": {
+      	(if(isEmpty(payload.PersonNumber) or payload.PersonNumber == null)
+      	{
+        "taxId": payload.MemberIdentificationNumber as String
+        }
+        else
+        "personNumber": payload.PersonNumber as String)
+      }
+    }
+}]]></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+				<logger level="INFO" doc:name="Before Utility call - DNAPersonDetailInquiry" doc:id="5c566cb0-82b7-4c20-986c-db428f1aa7ff" message='#["Before Calling DNAPersonDetailInquiry API in Utility API in flow #[flow.name], requestPayload=#[vars.businessKey]"]' />
+				<http:request method="POST" doc:name="call Utility API - DNAPersonDetailInquiry" doc:id="1a593ee4-93a8-45df-8ea6-a4f512a7ab3d" config-ref="Invoke_UtilityApi" path="${utilityApi.dnaPersonDetailInquiry}" sendCorrelationId="ALWAYS" target="persondetailres">
+					<http:headers><![CDATA[#[{
+	client_id: p('utilityApi.clientId'),
+	client_secret: p('utilityApi.clientSecret'),
+	"Content-Type" : "application/json"
+}]]]></http:headers>
+				</http:request>
+				<logger level="INFO" doc:name="After Utility call - DNAPersonDetailInquiry" doc:id="756e39b4-b940-4a08-abd6-30f1ce9c5152" message='#["After Calling DNAPersonDetailInquiry API in Utility API in flow #[flow.name], requestPayload=#[vars.businessKey]"]' />
+							<choice doc:name="Choice" doc:id="59c8c4bf-b2f6-42ad-87be-fc3ab6742857">
+					<when expression="#[vars.persondetailres.userAuthentication.wasSuccessful == true]">
+						<ee:transform doc:name="Transform Message" doc:id="9dce190e-30e4-44bb-9790-cef0b5b5a6bd">
+					<ee:message>
+						<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{ 
+    "userFieldValues": vars.persondetailres.responses.responseBase flatMap ((item, index) -> 
+    item.UserFields.PersOrgUserField map (field, index) -> 
+    {
+    	(if(field.UserFieldCode == "P2PL")
+    	{
+    		"p2pL": field.Value ,
+    	}
+      	else if(field.UserFieldCode == "P2PE")
+    	{
+    		"p2pE": field.Value,
+    	}
+    	else if(field.UserFieldCode == "P2PL")
+    	{
+    		"p2pL": field.Value,
+    	}
+    	else if(field.UserFieldCode == "P2PQ")
+    	{
+    		"p2pQ": field.Value ,
+    	}
+    	else if(field.UserFieldCode == "P2PX")
+    	{
+    		"p2pX": field.Value,
+    	}
+    	else if(field.UserFieldCode=="RLTR")
+    	{
+    		"RLTR": field.Value
+    	}
+    	else "p2p": "") 
+    } )
+}]]></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+						<ee:transform doc:name="Transform Message" doc:id="6e38196c-296d-4525-b51b-83cc0cfcf4cb">
+							<ee:message>
+								<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+fun removeEmpty(a: Array) = a map removeEmpty($) filter (not isEmpty($))
+fun removeEmpty(o: Object) = o mapObject 
+     if (isEmpty($)) {} 
+     else {($$): removeEmpty($)}
+fun removeEmpty(s: String) = s
+---
+removeEmpty(payload)]]></ee:set-payload>
+							</ee:message>
+						</ee:transform>
+					</when>
+				</choice>
+			</route>
+			<route>
+				<choice doc:name="Choice" doc:id="d2aadd7b-a0d2-4a2e-b9cf-bb7a11f4d31a">
+						<when expression="#[!isEmpty(payload.AccountNumbers)]">
+							<ee:transform doc:name="AccountLockoutList Request" doc:id="67b820d0-0828-42db-b24a-7c48b6b04c04">
+					<ee:message>
+						<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"requests":
+	{
+		"requestBase": payload.AccountNumbers map (value, index) ->
+		{
+			"accountNumber": value
+		}
+	}
+}]]></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+							<logger level="INFO" doc:name="Before Utility call - DNAAccountLockoutList" doc:id="720c8563-3944-4611-befe-34898e2a3405" message='#["Before Calling DNAAccountLockoutList API in Utility API in flow #[flow.name], requestPayload=#[vars.businessKey]"]' />
+							<http:request method="POST" doc:name="call Utility API - DNAAccountLockoutList" doc:id="1be32724-ad5f-47ce-b86b-099052f2b431" config-ref="Invoke_UtilityApi" path="${utilityApi.DNAAccountLockoutList}" sendCorrelationId="ALWAYS">
+					<http:headers><![CDATA[#[{
+	client_id: p('utilityApi.clientId'),
+	client_secret: p('utilityApi.clientSecret'),
+	"Content-Type" : "application/json"
+}]]]></http:headers>
+				</http:request>
+							<logger level="INFO" doc:name="After Utility call - DNAAccountLockoutList" doc:id="6bca3230-e896-49b2-b89e-1ab70831d03f" message='#["After Calling DNAAccountLockoutList API in Utility API in flow #[flow.name], requestPayload=#[vars.businessKey]"]' />
+						</when>
+					</choice>
+			</route>
+			<route>
+				<ee:transform doc:name="CXC Request" doc:id="4f00bfea-f3df-464c-b5ab-7f7389ffb11a">
+					<ee:message>
+						<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"ALKMemberId": payload.AlkUserId
+}]]></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+				<logger level="INFO" doc:name="Before CXC call - CXCGetMemberInfoExt" doc:id="43d09a4f-59ba-4432-8cfe-2a02c9f14f9d" message='#["Before Calling CXCGetMemberInfoExt API in flow #[flow.name], requestPayload=#[vars.businessKey]"]' />
+				<http:request method="POST" doc:name="Request to FTCXCDataService" doc:id="a0631100-2183-419c-b04b-476acd62e247" config-ref="FTCXCDataService_Request_configuration" path="${ftCxcDataService.getMemberInfoExt}" sendCorrelationId="ALWAYS">
+					<http:headers><![CDATA[#[output application/java
+---
+{
+	"Content-Type" : "application/json;charset=UTF-8"
+}]]]></http:headers>
+				</http:request>
+				<logger level="INFO" doc:name="After CXC call - CXCGetMemberInfoExt" doc:id="1a3fab8c-951e-48e5-84bb-3c780297d45d" message='#["After Calling CXCGetMemberInfoExt API in flow #[flow.name], requestPayload=#[vars.businessKey]"]' />
+							<!-- [STUDIO:"Transform Message"]<ee:transform doc:name="Transform Message" doc:id="36912570-6098-4ece-912b-5402eba311fa">
+					<ee:message>
+						<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+&#45;&#45;-
+{
+    "ALKMemberId": "50b5b2ac-36a2-4ea8-88a9-c5b88ecebdbe",
+    "PendingActivityCount": 1,
+    "DefaultAccountNo": "9321976244",
+    "Status": "A"
+}&#93;&#93;></ee:set-payload>
+					</ee:message>
+				</ee:transform> [STUDIO] -->
+			</route>
+		</scatter-gather>
+			<ee:transform doc:name="Transform Message" doc:id="b204a2da-2e57-4dbe-abf6-ff9896a21f48">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+payload..payload]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+			<set-variable value="200" doc:name="Set http statusCode" doc:id="1e0f1ae0-cc3f-4e73-bef3-e3c02a8e1c20" variableName="statusCode" />
+					<ee:transform doc:name="Final Response" doc:id="4bed2328-1626-4609-9ba6-8bad3ce25f9c">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+var lockouts = payload.responses.*responseBase flatMap ((item, index) ->
+    	item.lockOuts.lockOut map ((item, index) -> item.accountNumber))
+---
+{	
+	"AlkUserId": payload.ALKMemberId reduce $$,
+    "P2PQualified": payload.userFieldValues flatMap((item, index) ->
+    	if((item.p2pX == ["N"] or isEmpty(item.p2pX) or (item.p2pX == null)) and (item.p2pL == ["N"] or isEmpty(item.p2pL) or (item.p2pL == null)) and (item.p2pQ == ["N"] or isEmpty(item.p2pQ) or (item.p2pQ == null))) false 
+    	else if ((item.p2pX == ["N"] or isEmpty(item.p2pX) or (item.p2pX == null)) and (item.p2pL == ["N"] or isEmpty(item.p2pL) or (item.p2pL == null)) and (item.p2pQ == ["Y"])) true
+    	else if ((item.p2pX == ["N"] or isEmpty(item.p2pX) or (item.p2pX == null)) and (item.p2pL == ["Y"])) true
+    	else if ((item.p2pX == ["N"] or isEmpty(item.p2pX) or (item.p2pX == null)) and (item.p2pL == ["Y"]) and (item.p2pQ == ["N"]  or isEmpty(item.p2pQ) or (item.p2pQ == null))) false
+    	else if ((item.p2pX == ["Y"]) and (item.p2pL == ["N"] or isEmpty(item.p2pL)  or (item.p2pL == null)) or (item.p2pQ == ["Y"])) true
+    	else false
+    ) reduce $$,
+    "P2PRiskHold": payload.userFieldValues flatMap((item, index) ->
+    	if(item.p2pL == ["Y"]) true else false 
+    ) reduce $$,
+    "P2PEnrolled": if(isEmpty(payload.ALKMemberId reduce $$)) false
+    else payload.userFieldValues flatMap((item, index) ->
+    	if(!isEmpty(item.p2pE)) true else false
+    ) reduce$$,
+    "TierGroup": payload.userFieldValues flatMap((item, index) ->
+    	if(!isEmpty(item.RLTR)) item.RLTR else "New Member" 
+    ) reduce $$,
+    "PendingActivityCount": payload.PendingActivityCount reduce $$,
+    "DefaultAccountNo": payload.DefaultAccountNo reduce $$,
+    "LockedAccountNumbers": if((lockouts contains null) or (lockouts == null)) [] else lockouts,
+    "Status": payload.Status reduce $$,
+    "Error": false
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+			<async doc:name="Async" doc:id="2d395d00-eb8d-4aa4-9ffd-28ade69ceea1">
+								<flow-ref doc:name="app-debug-logging" doc:id="96e53b37-a85c-40da-ae17-e1c723a86e5e" name="app-debug-logging" />
+							</async>
+					<error-handler>
+				<on-error-continue enableNotifications="true" logException="true" doc:name="On Error Continue" doc:id="462bb309-e86e-40de-b360-dce89c338b31">
+					<ee:transform doc:name="Error Response" doc:id="50f7e599-c306-4998-a76c-cd86c8bc1e35">
+						<ee:message>
+							<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+    "MemberIdentificationNumber": payload.MemberIdentificationNumber,
+    "AlkUserId": payload.AlkUserId,
+    "P2PQualified": false,
+    "P2PRiskHold": false,
+    "P2PEnrolled": false,
+    "PendingActivityCount": 0,
+    "DefaultAccountNo": "",
+    "Error": true
+}]]></ee:set-payload>
+						</ee:message>
+					</ee:transform>
+				</on-error-continue>
+			</error-handler>
+		</try>
+			</otherwise>
+		</choice>
+		<async doc:name="Async - End of the flow" doc:id="5689b15e-9df9-4b82-bb60-dddad565592c">
+			<ee:transform doc:name="set log variables" doc:id="0259684b-ef85-4e65-96fe-50ef6ca818ee">
+				<ee:message />
+				<ee:variables>
+					<ee:set-variable variableName="logmessage"><![CDATA["End of flow : "  ++ (flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime"><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus"><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="02622142-8427-4345-a175-a9fe8395044c" name="common-logger" />
+		</async>
+	</sub-flow>
+</mule>

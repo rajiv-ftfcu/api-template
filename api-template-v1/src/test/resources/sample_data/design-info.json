@@ -1,0 +1,9 @@
+{
+  "sampleData": {
+    "e340a52a-0b67-4c4d-a2e3-d17a7b4ee75f": {
+      "payload": "sample_data/json.json",
+      "vars-initializationVector": "sample_data/defaultnumbertype.dwl",
+      "vars-encryptionKey": "sample_data/defaultstringtype.dwl"
+    }
+  }
+}

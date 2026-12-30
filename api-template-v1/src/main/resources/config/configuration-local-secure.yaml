@@ -1,0 +1,16 @@
+google:
+  api:
+    key: "![6Z7HtuUr0D47cuqgSvoqUT2v+q1DZO4NRnbh3bKrwj+3ZYcULiaMOpmbOIUTth3w]"
+
+utility.username: "![PkRpv9UpY/9rU/b/kDR/xEziFBBJLpifbz/zP0k2qQzQKHvDwp+Se6f/AXSb6jbB]"
+utility.password: "![xp+Pd6qNKuEdkB2Rk3+RbVsmd6EhRevD41OOwm32/dMwRXHHcAdJtv/FLfSgqTfg]"
+
+coop:
+  client.id: "![iasWMPsWpKokkcxcWX5IqipybsEPph/kwoX6bihP8cu5FcGT/k/68xekPE6gIuC2]"
+  client.secret: "![C9l5bxBXQVe293VfC/FJngSE++HYLyx71epvP4casBwSN0hjzzuRAKvnrZTx9w62]"
+  client.auth: "![gYnInW0yzeNBNSyzncZJfMeeYrMVXdB1ejN4CfEaohQ2GBST9bu+96RzemLmg0TI]"
+
+sessionIdentifier:
+  applicationID: "26"
+  userName: "![zow71Z2n5eag5/fvFE3p7A==]"
+  password: "![hwexUzUd+dRvcb5Xp85j8g==]"  

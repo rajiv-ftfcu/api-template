@@ -1,0 +1,36 @@
+api:
+  name: "ft-utility-api"
+  version: ${version}
+  basepath: "/*"  
+
+anypoint:
+  host: "anypoint.mulesoft.com"
+  port: "443"
+  orgId: "1ee87e39-adbc-4979-b2ad-9ec94469e533"
+  timeout: "60000"
+  oauth: 
+    path: "/accounts/api/v2/oauth2/token"
+  users:
+    path: "/accounts/api/organizations/${anypoint.orgId}/users"
+  members:
+    path: "/accounts/api/organizations/${anypoint.orgId}/members" 
+  teams:
+    path: "/accounts/api/organizations/${anypoint.orgId}/teams"
+
+os:
+  persistent: "false"
+  maxEntries: "50"
+  entryTTLS: "600"
+  expiryIntervalM: "1"
+ 
+EloquaPreApproval:
+    host: "marketingautomation.firsttechfed.com"
+    port: "443"
+    path: "/FTFCUAPI/api/get/pre-approval"
+    timeout: "120000"
+    token:
+      endpoint: "/FTFCUAPI/token/connect/token"  
+      
+dna:
+  storedProcedure:
+    getdebitcardtransactionlist: "{  CALL pack_olb_rtxn.getdebitcardtransactionlist(:AccountNumber, :FromDate,:ToDate, :RecordSet)}"

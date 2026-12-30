@@ -1,0 +1,340 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:http="http://www.mulesoft.org/schema/mule/http" xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd">
+	
+
+	<sub-flow name="TwoFactorAuth-connection" doc:id="9f4531e5-da06-42c8-92e9-215728620002" >
+		<async doc:name="Async - Start of Flow" doc:id="10edf80a-6f88-4cc6-9ccd-700e9d8b385c" >
+			<ee:transform doc:name="set log variables" doc:id="80ad5b89-761e-4594-a414-ad5fb1937e06" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["Start " ++(flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="ced2a0b4-20dc-470d-b34b-964116d48f49" name="common-logger" />
+		</async>
+		<logger level="INFO" doc:name="Before TwoFactorAuthCall" doc:id="72780bf7-c8d2-4182-b103-4ce6a90639d3" message='#["Before calling P2PTwoFactorAuth endpoint #[flow.name] "]' />
+		<ee:transform doc:name="IntialPayload" doc:id="1f1ac64a-10c9-4855-b119-15efb5077f84" >
+
+
+			<ee:message />
+			<ee:variables >
+				<ee:set-variable variableName="inputPayloadReq" ><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<ee:transform doc:name="TwoFactorAuthMappingtoFTCX" doc:id="e28ae597-5f70-4bc7-9ca2-2a46c2326ead">
+
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json  skipNullOn="everywhere"
+---
+ 
+{
+    "RequestId": vars.inputPayloadReq.RequestId default "",
+    "ALKMemberId": vars.inputPayloadReq.AlkMemberId,
+    "Token": vars.inputPayloadReq.Token,
+    "ExpirationTimeLimit": "3",
+    "actionType": vars.inputPayloadReq.ActionType,
+    "Feature": vars.inputPayloadReq.Feature,
+    "ValidateStatus": "not-used"
+}]]></ee:set-payload>
+			</ee:message>
+			<ee:variables>
+			</ee:variables>
+		</ee:transform>
+
+		<ee:transform doc:name="debug logging variables" doc:id="71ba3d71-6028-44a5-a434-e48cc09cb280">
+			<ee:message />
+			<ee:variables>
+				<ee:set-variable variableName="requestPayload"><![CDATA[payload]]></ee:set-variable>
+				<ee:set-variable variableName="logmessage"><![CDATA["Invoking the flow:  " ++ (flow.name as String)]]></ee:set-variable>
+				<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				<ee:set-variable variableName="requestReceivedTime"><![CDATA[now() >> 'PST']]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<logger level="INFO" doc:name="Before calling FTCXCDataService" doc:id="d5ef65fe-fe00-467a-9f0f-5aa558e1f702" message='#["Before calling FTCXCDataService endpoint #[flow.name] "]'/>
+		<try doc:name="Try" doc:id="08910a10-aad7-48ed-bf2c-aa24a5bc19cb" >
+			<http:request method="POST" doc:name="Request to FTCXCDataService" doc:id="b4f1af7a-c28a-4c7a-9487-5fb2fcad6dd7" config-ref="FTCXCDataService_Request_configuration" path="${ftCxcDataService.GenerateAuthCode}" target="GenerateAuthCoderes" sendCorrelationId="ALWAYS">
+
+			<http:headers><![CDATA[#[output application/java
+---
+{
+	"Content-Type" : "application/json;charset=UTF-8"
+}]]]></http:headers>
+		</http:request>
+			<error-handler >
+				<on-error-continue enableNotifications="true" logException="true" doc:name="On Error Continue" doc:id="d2de6854-ff07-4628-a9a9-b4e1a4e08173" >
+					<logger level="INFO" doc:name="Logger" doc:id="fbfaba05-e0bc-4473-8fb2-e601ceb3578d" message="#[error.description]"/>
+					<set-variable value="true" doc:name="Set Variable" doc:id="916e7c65-d894-4765-8e17-753db038d3c3" variableName="varError"/>
+				</on-error-continue>
+			</error-handler>
+		</try>
+		<logger level="INFO" doc:name="After calling FTCXCDataService" doc:id="951e5df9-6b11-4230-9853-6263f5385414" message='#["After calling FTCXCDataService endpoint #[flow.name] "]'/>
+		<choice doc:name="Choice" doc:id="48267bfd-87d9-42aa-a9c1-08dfd6d064b9" >
+			<when expression="#[vars.varError == null]">
+				<choice doc:name="Token checking for Email or sms" doc:id="a788d870-803c-4b65-be6f-5c51cd4e8dad" >
+					<when expression="#[isEmpty(vars.GenerateAuthCoderes.AuthCode)]" >
+						<logger level="INFO" doc:name="generateAuthCode" doc:id="806ad652-37c0-4a8c-8998-2f20e23ea4d7" message="generateAuthCode is Empty" />
+					</when>
+					<when expression="payload.Token matches     '^\+?[0-9]{1,15}\$'" >
+						<ee:transform doc:name="Transform Message" doc:id="3f8b2689-33d5-410f-841c-b2788bc6d669" >
+							<ee:message >
+								<ee:set-payload ><![CDATA[%dw 2.0
+output application/java
+---
+{
+}]]></ee:set-payload>
+							</ee:message>
+							<ee:variables >
+								<ee:set-variable variableName="SMSTo" ><![CDATA[%dw 2.0
+output application/json
+---
+if(p('email.env')~="prod") vars.inputPayloadReq.Token 
+else
+p('sms.p2p_TestToPhone')
+
+]]></ee:set-variable>
+								<ee:set-variable variableName="SMSBody" ><![CDATA[%dw 2.0
+output application/json
+---
+"Alert! DO NOT share this code with anyone. We will never ask you for this code. Verification Code:" ++ vars.generateAuthCodeRes.AuthCode ++" "++ "(expires in 3 minutes)"]]></ee:set-variable>
+							</ee:variables>
+						</ee:transform>
+						<flow-ref doc:name="Call To Twilio sms Notification" doc:id="b3a73644-ca2a-4d9f-88c9-7939f82fd0eb" name="twilio-implFlow" />
+					</when>
+					<otherwise >
+						<flow-ref doc:name="Call to EmailNotification" doc:id="a716d641-ea86-4919-8b48-497e8e099247" name="TwoFactorAuth-Email-SubFlow" />
+					</otherwise>
+				</choice>
+				<logger level="INFO" doc:name="After calling P2PTwoFactorAuth " doc:id="5679f6a8-aa2e-48d1-a3cf-d42f9b42931e" message='#["After calling P2PTwoFactorAuth endpoint #[flow.name] "]' />
+				<ee:transform doc:name="Final Response" doc:id="2d9985e4-a649-4e8f-a7e7-4439c154271b" >
+					<ee:message >
+						<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+--- 
+{
+    "RequestId": vars.GenerateAuthCoderes.RequestId,
+    "ResponseCode": if(payload.TwilioResponse.RestException.Status == "400") payload.TwilioResponse.RestException.Status else if(vars.GenerateAuthCoderes.responseMessage == "Success") 200 else 500,
+    "ResponseMessage": if(payload.TwilioResponse.RestException.Status == "400") payload.TwilioResponse.RestException.Message else if(vars.GenerateAuthCoderes.responseMessage == "Success") vars.GenerateAuthCoderes.responseMessage else vars.GenerateAuthCoderes.responseMessage,
+    "AlkMemberId": vars.GenerateAuthCoderes.ALKMemberId,
+    "Token": vars.GenerateAuthCoderes.Token
+}]]></ee:set-payload>
+					</ee:message>
+					<ee:variables />
+				</ee:transform>
+			</when>
+			<otherwise >
+				<ee:transform doc:name="Final Response" doc:id="94470a00-af50-474a-862f-6f23994b1425" >
+					<ee:message >
+						<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+--- 
+{
+    "RequestId": vars.inputPayloadReq.RequestId,
+    "ResponseCode": 500,
+    "ResponseMessage": "Failure",
+    "AlkMemberId": vars.inputPayloadReq.AlkMemberId,
+    "Token": vars.inputPayloadReq.Token
+}]]></ee:set-payload>
+					</ee:message>
+					<ee:variables />
+				</ee:transform>
+			</otherwise>
+		</choice>
+		<set-variable value="#[payload.ResponseCode as Number]" doc:name="Set statusCode" doc:id="9e9a405f-717c-4174-ab5b-dbc9426b6213" variableName="httpStatus" />
+		<flow-ref doc:name="app-debug-logging" doc:id="786876a8-5f10-4811-a863-9006747dbcb3" name="app-debug-logging" />
+		<async doc:name="Async - End of the flow" doc:id="85d3b3d9-d37e-4451-b8ad-1cbe9f67aaa5">
+			<ee:transform doc:name="set log variables" doc:id="e781258d-ac76-48ab-9f88-6d60afacb253">
+
+				<ee:message />
+				<ee:variables>
+					<ee:set-variable variableName="logmessage"><![CDATA["End of flow : "  ++ (flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime"><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus"><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="23c20185-42e2-424b-b1ff-05bab3159b19" name="common-logger" />
+
+		</async>
+	</sub-flow>
+	<sub-flow name="TwoFactorAuth-Email-SubFlow" doc:id="289db332-62d8-4b4f-8bc6-d21078b20570" >
+		<async doc:name="Async - Start of Flow" doc:id="c104609d-6cb9-4c1f-b7c9-4f88fce5332a">
+			<ee:transform doc:name="set log variables" doc:id="91f9f18a-65cd-48d4-af99-9a06c3f5bbdc">
+				<ee:message />
+				<ee:variables>
+					<ee:set-variable variableName="logmessage"><![CDATA["Start " ++(flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime"><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus"><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="c9e03d3d-b86d-4afb-b610-88d5bfe63b2d" name="common-logger" />
+		</async>
+		<logger level="INFO" doc:name="Before calling  Email" doc:id="5923dc2e-0ce9-4d52-af57-7df2446c5d89" message='#["Before calling Email endpoint #[flow.name] "]' />
+		<parse-template doc:name="Parse Template" doc:id="7fbb8f5f-ba48-43e8-aee6-df2b37544d66" location="templates\email-P2PTwoFactorAuth.template" target="emailBody" targetValue="#[dw::core::Binaries::toBase64(payload as Binary)]" outputMimeType="text/plain" />
+		<ee:transform doc:name="EmailRequest" doc:id="53534e02-b89d-41ea-8864-b51c7f7b722d" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+import lines from dw::core::Strings
+import * from dw::core::Binaries
+output application/json
+---
+{
+  "FromAddress": Mule::p('email.twoFactorFrom'),
+  "ToAddresses": if(Mule::p('env') ~= 'prod') vars.inputPayloadReq.Token else Mule::p('email.p2p_ToEmailAddress'),
+  "Subject": "First Tech Verification Code",
+  "receiverName": "None",
+  "emailMessage": vars.emailBody default "",
+  "MessageId": "d6f8b100-a2a5-4c28-b621-e1c97b643586"
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<ee:transform doc:name="debug logging variables" doc:id="7c3a2082-09a7-4189-8cd9-b74e9b9f732e">
+			<ee:message />
+			<ee:variables>
+				<ee:set-variable variableName="requestPayload"><![CDATA[payload]]></ee:set-variable>
+				<ee:set-variable variableName="logmessage"><![CDATA["Invoking the flow:  " ++ (flow.name as String)]]></ee:set-variable>
+				<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				<ee:set-variable variableName="requestReceivedTime"><![CDATA[now() >> 'PST']]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<http:request method="POST" doc:name="Utility-/email" doc:id="c1b7f70a-7579-4180-9ee1-8c62856736bd" config-ref="Invoke_email" path="${email.endpoint}" sendCorrelationId="ALWAYS">
+			<http:headers ><![CDATA[#[{
+	client_id: p('utilityApi.clientId'),
+	client_secret: p('utilityApi.clientSecret'),
+	"Content-Type" : "application/json"
+}]]]></http:headers>
+		</http:request>
+		<logger level="INFO" doc:name="After calling  Email" doc:id="bbb0bcd8-d8c2-4886-a9e1-ed33a8d87296" message='#["After calling Email endpoint #[flow.name] "]' />
+		<flow-ref doc:name="app-debug-logging" doc:id="2a7de76c-fa91-4213-a8b3-5a78ccba8deb" name="app-debug-logging" />
+		<async doc:name="Async - End of the flow" doc:id="671078b5-7f00-45f6-9f93-e13adae48526" >
+			<ee:transform doc:name="set log variables" doc:id="c150272a-b496-48f2-92b2-2b5cec1390f0" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["End of flow : "  ++ (flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="89552b9f-201d-4eec-a6c5-b041fb54fe5c" name="common-logger" />
+		</async>
+	</sub-flow>
+	<sub-flow name="p2pValidateAuthCode_Flow" doc:id="8d1f5021-6f87-46c2-b786-248ffdab16f3" >
+		<async doc:name="Async" doc:id="ccbe3934-2684-4c77-a0c4-4d98792ff3ea" >
+			<ee:transform doc:name="set log variables" doc:id="1c2bccd5-a6b5-4754-8d39-7b2f903d185c" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["Start " ++(flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="93574528-140e-4d54-bb9b-97a992eaa69c" name="common-logger" />
+		</async>
+		<set-variable value="#[payload]" doc:name="Set Variable" doc:id="7cd78d76-9ac1-4d58-8be5-f48b358518ed" variableName="reqPayload" />
+		<try doc:name="Try" doc:id="e24afa91-77d2-4aba-b1cb-5d1b339ebc6b" >
+			<ee:transform doc:name="CXC Request" doc:id="a1eef359-80f8-428a-a447-a0081049d299" >
+				<ee:message >
+					<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"RequestId": vars.reqPayload.RequestId,
+	"AlkMemberId": vars.reqPayload.AlkMemberId,
+	"Token": vars.reqPayload.Token,
+	"AuthCode": vars.reqPayload.AuthCode
+}]]></ee:set-payload>
+				</ee:message>
+			</ee:transform>
+			<logger level="INFO" doc:name="Before CXC call - CXCValidateAuthCode" doc:id="14133ecf-acde-413a-9579-f052959ff173" message='#["Calling CXCValidateAuthCode API in flow #[flow.name], requestPayload=#[vars.businessKey]"]' />
+			<ee:transform doc:name="debug logging variables" doc:id="1de1bb33-3da3-40ee-8906-2a4a28e49d1a" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="requestPayload" ><![CDATA[payload]]></ee:set-variable>
+					<ee:set-variable variableName="logmessage" ><![CDATA["Invoking the flow:  " ++ (flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now() >> 'PST']]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<http:request method="POST" doc:name="Request to FTCXCDataService" doc:id="190f91bb-c60b-453d-ad51-88bd5421e57a" config-ref="FTCXCDataService_Request_configuration" path="${ftCxcDataService.ValidateAuthCode}" >
+				<http:headers ><![CDATA[#[output application/java
+---
+{
+	"Content-Type" : "application/json;charset=UTF-8"
+}]]]></http:headers>
+				<http:response-validator >
+					<http:success-status-code-validator values="200,400,401,500,404" />
+				</http:response-validator>
+			</http:request>
+			<logger level="INFO" doc:name="After CXC call - CXCValidateAuthCode" doc:id="8637da3a-f7d6-4ba9-8cee-86627a6b75de" message='#["After CXCValidateAuthCode API in flow #[flow.name], requestPayload=#[vars.businessKey]"]' />
+			<flow-ref doc:name="app-debug-logging" doc:id="401d967c-5885-452e-bc9a-b10e1ac79f1b" name="app-debug-logging" />
+			<ee:transform doc:name="Final Response" doc:id="4fdc68cc-8836-4bb2-8d8a-40434e551252" >
+				<ee:message >
+					<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+		"RequestId": payload.RequestId,
+		"StatusCode": payload.ResponseCode,
+		"StatusMessage": payload.ResponseDesc,
+		"AlkMemberId": payload.AlkMemberId,
+		"Token": payload.Token,
+		"Failed2FACount": payload.Failed2FACount,
+		(if(payload.ResponseDesc == "Success") "Error": false else "Error": true)
+}]]></ee:set-payload>
+				</ee:message>
+				<ee:variables >
+					<ee:set-variable variableName="httpStatus" ><![CDATA[payload.ResponseCode as Number]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<error-handler >
+				<on-error-continue enableNotifications="true" logException="true" doc:name="On Error Continue" doc:id="41b8dcfc-7af6-42f8-bdef-3b9aad6519b1" >
+					<ee:transform doc:name="Error Response" doc:id="0d974494-c622-4c49-863b-7cb2daf6b48f" >
+						<ee:message >
+							<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+		"RequestId": vars.reqPayload.RequestId,
+		"StatusCode": "500",
+		"StatusMessage": "Technical difficulties",
+		"AlkMemberId": vars.reqPayload.AlkMemberId,
+		"Token": vars.reqPayload.Token,
+		"Error": true
+}]]></ee:set-payload>
+						</ee:message>
+					</ee:transform>
+					<set-variable value="500" doc:name="Set Variable" doc:id="0b4e84ea-ca87-4c2d-88ce-b1c6313180d4" variableName="httpStatus"/>
+				</on-error-continue>
+			</error-handler>
+		</try>
+		<async doc:name="Async - End of the flow" doc:id="b102bbb3-e7f0-4892-85d1-3c9cd5e0619c" >
+			<ee:transform doc:name="set log variables" doc:id="f615029d-90e0-4b77-a26b-570000d06d7f" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["End of flow : "  ++ (flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="5018c1ef-04fb-45bd-9cc8-904f559c2641" name="common-logger" />
+		</async>
+	</sub-flow>
+
+	
+</mule>

@@ -1,0 +1,246 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:json="http://www.mulesoft.org/schema/mule/json" xmlns:wsc="http://www.mulesoft.org/schema/mule/wsc"
+	xmlns:http="http://www.mulesoft.org/schema/mule/http"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core" xmlns="http://www.mulesoft.org/schema/mule/core" xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+http://www.mulesoft.org/schema/mule/wsc http://www.mulesoft.org/schema/mule/wsc/current/mule-wsc.xsd
+http://www.mulesoft.org/schema/mule/json http://www.mulesoft.org/schema/mule/json/current/mule-json.xsd">
+	<sub-flow name="P2PGetActiveProfiles_Subflow" doc:id="5eb2e1f4-8f7d-4665-af3d-deeb0529b2e3" >
+		<async doc:name="Async - Start of the flow" doc:id="8caa8f15-65db-40d8-ac72-dff0d9de30ea">
+			<ee:transform doc:name="set log variables" doc:id="59ef696e-2bc7-4e12-8ce7-b794d1ec1188">
+				<ee:message />
+				<ee:variables>
+					<ee:set-variable variableName="logmessage"><![CDATA["Start " ++(flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime"><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus"><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="40222ca9-9ffe-44c5-9a7a-5eaa4792be55" name="common-logger" />
+		</async>
+		<ee:transform doc:name="debug logging variables" doc:id="c57c63d0-8f58-4b8f-b8a3-cdb731f2c9b2">
+			<ee:message />
+			<ee:variables>
+				<ee:set-variable variableName="requestPayload"><![CDATA[payload]]></ee:set-variable>
+				<ee:set-variable variableName="logmessage"><![CDATA["Invoking the flow:  " ++ (flow.name as String)]]></ee:set-variable>
+				<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				<ee:set-variable variableName="requestReceivedTime"><![CDATA[now() >> 'PST']]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<ee:transform doc:name="FTCXC request" doc:id="de60865a-a0d9-4d0a-8236-6ada20230fce">
+							<ee:message>
+								<ee:set-payload><![CDATA[%dw 2.0
+output application/json 
+---
+{
+        "ALKMemberId": vars.requestPayload.AlkMemberId       
+    } ]]></ee:set-payload>
+							</ee:message>
+							<ee:variables>
+								<ee:set-variable variableName="endpoint"><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"path": p('ftCxcDataService.getByALKMemberIdPath'),
+	"method": "POST"
+}]]></ee:set-variable>
+							</ee:variables>
+						</ee:transform>
+		<flow-ref doc:name="call to FTCXC database " doc:id="6a2be636-18f9-409f-a8ca-a944f34978f3" name="FTCXCdatabasecall" target="cxcRes"/>
+		<choice doc:name="Checking TokenList " doc:id="27d2a311-1b76-4ed3-8b74-07961397a8eb" >
+			<when expression="#[sizeOf(vars.requestPayload.TokenList.Tokens default []) &gt; 0]">
+				<flow-ref doc:name="call to ews-token flow" doc:id="61241602-5f61-41c3-9982-edc9388cfa06" name="get-ews-token-flow" />
+				<ee:transform doc:name="Transform Message" doc:id="484ac6ae-9ea7-49fc-add6-ab370474a1fb" >
+					<ee:message >
+					</ee:message>
+					<ee:variables >
+						<ee:set-variable variableName="chunks" ><![CDATA[%dw 2.0
+output application/json
+import * from dw::core::Arrays
+ 
+---
+((vars.requestPayload.TokenList.Tokens) as Array)  divideBy 500]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				<parallel-foreach doc:name="Parallel For Each" doc:id="0b4e5947-7dbd-4967-9735-e2fd8d9ed9e8" collection="#[(vars.chunks default [])]" maxConcurrency="1">
+					<logger level="INFO" doc:name="BeforeEWS call" doc:id="f55c0568-b241-43db-b274-27647cef104b" message='#["Before calling EWS Endpoint #[flow.name]"]' />
+					<ee:transform doc:name="requestToEWS" doc:id="be45c3ff-14f6-4cdf-9211-0dd5cc62acc9">
+					<ee:message>
+						<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+    "tokens" : payload 
+}]]></ee:set-payload>
+					</ee:message>
+						<ee:variables >
+							<ee:set-variable variableName="varErrorDetails" ><![CDATA[""]]></ee:set-variable>
+							<ee:set-variable variableName="varStatusCodes" ><![CDATA[""]]></ee:set-variable>
+						</ee:variables>
+				</ee:transform>
+					<!-- [STUDIO:"Logger"]<logger level="INFO" doc:name="Logger" doc:id="19c4b14c-0e56-416d-a3a9-f76f64fc0391" message="#[payload&#93;"/> [STUDIO] -->
+					<http:request method="POST" doc:name="calling EWS CreateRequest" doc:id="798f7001-7de0-4dd0-a486-a37002cd77ce" config-ref="EWS_activeProfiles_HTTP_Request_configuration" path="${ews.activeProfiles.path}" sendCorrelationId="ALWAYS" responseTimeout="900000">
+					<http:headers><![CDATA[#[output application/java
+---
+{
+	"Customer-Id" : vars.cxcRes.CXCCustomerID,
+	"Organization-Id" : "FTF",
+	"Client-Id" : "FirstTechFederal",
+	"Authorization" : "Bearer " ++ vars.ewsTokenRes.access_token,
+	"scope" : "profile-search",
+	"Request-Id" : uuid()
+}]]]></http:headers>
+							<http:response-validator>
+								<http:success-status-code-validator values="0..499" />
+							</http:response-validator>
+				</http:request>
+					<logger level="INFO" doc:name="Logger" doc:id="f7a22628-eb81-4479-a4e1-d9f940841245" message='#["Status "  ++ (attributes.statusCode default "") as String]'/>
+					<set-payload value="#[%dw 2.0&#10;output application/json&#10;---&#10;{&#10;    statusCode: attributes.statusCode,&#10;    response: payload&#10;}]" doc:name="Set Payload" doc:id="c8c2e178-f71c-4677-9cc9-4c781859a6a5" />
+					<!-- [STUDIO:"Logger"]<logger level="INFO" doc:name="Logger" doc:id="dffc319e-dffc-497e-ae05-9c7c8e9093cf" message="#[payload&#93;"/> [STUDIO] -->
+					<logger level="INFO" doc:name="After EWS call" doc:id="85c76927-9681-4434-b99c-0bbb8a62b1de" message='#["After calling EWS Endpoint #[flow.name]"]' />
+				</parallel-foreach>
+				<ee:transform doc:name="response" doc:id="72e9af04-7d8e-4a9c-b295-bfb1c5a662de">
+							<ee:message>
+			</ee:message>
+							<ee:variables>
+						<ee:set-variable variableName="ewsRes" ><![CDATA[%dw 2.0
+output application/json 
+---
+payload map $.payload]]></ee:set-variable>
+							</ee:variables>
+						</ee:transform>
+				<set-variable value="#[vars.ewsRes[-1].statusCode]" doc:name="Set Variable" doc:id="a9f7797c-fa43-4ebb-916f-7fbc00e2e1aa" variableName="statusCode"/>
+				<!-- [STUDIO:"Logger"]<logger level="INFO" doc:name="Logger" doc:id="b119590e-f2ef-4c6f-b6c7-2a1a580a8717" message="#[vars.ewsRes&#93;"/> [STUDIO] -->
+				<logger level="INFO" doc:name="Logger" doc:id="1d52886a-2532-432b-9fe9-dc8c81e95e4b" message="#[vars.statusCode]"/>
+				<choice doc:name="Choice" doc:id="828567c1-4119-480c-8408-11372d3bfea4" >
+					<when expression='#[vars.statusCode as String == "200"]'>
+						<ee:transform doc:name="final response" doc:id="d3943a8f-bd78-4a4b-8225-6fddd33d4ac9">
+					<ee:message>
+						<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"AlkMemberId": vars.requestPayload.AlkMemberId,
+	"TokenList": if ( sizeOf(vars.ewsRes.response.profiles default []) > 0 or sizeOf(vars.ewsRes.response.errors default []) > 0 ) ({
+		(profiles: flatten(vars.ewsRes.response.profiles)) if(sizeOf(vars.ewsRes.response.profiles default []) > 0),
+		(errors: flatten(vars.ewsRes.response.errors)) if(sizeOf(vars.ewsRes.response.errors default []) > 0)
+	}) else null,
+	"Error": false,
+	"ErrorCode": null,
+	"ErrorMsg": null
+}]]></ee:set-payload>
+					</ee:message>
+					<ee:variables>
+						<ee:set-variable variableName="httpStatus"><![CDATA[200]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+					</when>
+					<when expression='#[vars.statusCode as String == "429"]'>
+						<ee:transform doc:name="final response" doc:id="94fa2ac7-84b1-4fc2-a2c9-4a6a37b172c5" >
+							<ee:message >
+								<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"AlkMemberId": vars.requestPayload.AlkMemberId,
+	"TokenList": if ( sizeOf(vars.ewsRes.response.profiles default []) > 0 or sizeOf(vars.ewsRes.response.errors default []) > 0 ) ({
+		(profiles: flatten(vars.ewsRes.response.profiles)) if(sizeOf(vars.ewsRes.response.profiles default []) > 0),
+		(errors: flatten(vars.ewsRes.response.errors)) if(sizeOf(vars.ewsRes.response.errors default []) > 0)
+	}) else null,
+	"Error": true,
+	"ErrorCode": "429",
+	"ErrorMsg": "Too Many Requests"
+}]]></ee:set-payload>
+							</ee:message>
+							<ee:variables >
+								<ee:set-variable variableName="httpStatus" ><![CDATA[429]]></ee:set-variable>
+							</ee:variables>
+						</ee:transform>
+					</when>
+					<when expression='#[vars.statusCode as String == "413"]'>
+						<ee:transform doc:name="final response" doc:id="d983120a-b3fe-4aba-b24d-2b8c30a8308d" >
+							<ee:message >
+								<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"AlkMemberId": vars.requestPayload.AlkMemberId,
+	"TokenList": if ( sizeOf(vars.ewsRes.response.profiles default []) > 0 or sizeOf(vars.ewsRes.response.errors default []) > 0 ) ({
+		(profiles: flatten(vars.ewsRes.response.profiles)) if(sizeOf(vars.ewsRes.response.profiles default []) > 0),
+		(errors: flatten(vars.ewsRes.response.errors)) if(sizeOf(vars.ewsRes.response.errors default []) > 0)
+	}) else null,
+	"Error": true,
+	"ErrorCode": "413",
+	"ErrorMsg": "Request Entity Too Large"
+}]]></ee:set-payload>
+							</ee:message>
+							<ee:variables >
+								<ee:set-variable variableName="httpStatus" ><![CDATA[413]]></ee:set-variable>
+							</ee:variables>
+						</ee:transform>
+					</when>
+					<otherwise >
+						<ee:transform doc:name="final response" doc:id="6c1b15e7-b621-4ddf-9e11-7f9e0a35fe3a" >
+							<ee:message >
+								<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"AlkMemberId": vars.requestPayload.AlkMemberId,
+	"TokenList": if ( sizeOf(vars.ewsRes.response.profiles default []) > 0 or sizeOf(vars.ewsRes.response.errors default []) > 0 ) ({
+		(profiles: flatten(vars.ewsRes.response.profiles)) if(sizeOf(vars.ewsRes.response.profiles default []) > 0),
+		(errors: flatten(vars.ewsRes.response.errors)) if(sizeOf(vars.ewsRes.response.errors default []) > 0)
+	}) else null,
+	"Error": true,
+	"ErrorCode": "500",
+	"ErrorMsg": "Exception Occured"
+}]]></ee:set-payload>
+							</ee:message>
+							<ee:variables >
+								<ee:set-variable variableName="httpStatus" ><![CDATA[500]]></ee:set-variable>
+							</ee:variables>
+						</ee:transform>
+					</otherwise>
+				</choice>
+			</when>
+			<otherwise >
+				<ee:transform doc:name="Transform Message" doc:id="bfe5ebb6-bef4-4e14-a7d5-ca4d5109da3f" >
+					<ee:message >
+						<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+    "AlkMemberId": vars.requestPayload.AlkMemberId, 
+    "TokenList": "",
+    "Error": true,
+    "ErrorCode": "400",
+    "ErrorMsg": "Empty Token List"
+}]]></ee:set-payload>
+					</ee:message>
+					<ee:variables >
+						<ee:set-variable variableName="httpStatus" ><![CDATA[200]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+			</otherwise>
+
+			
+		</choice>
+		<async doc:name="Async" doc:id="22a9d922-39f3-4c3a-a490-0f8d858a6ee3" >
+			<flow-ref doc:name="app-debug-logging" doc:id="45d6c6ef-65d3-4aa9-a901-953e777cee82" name="app-debug-logging" />
+		</async>
+		<async doc:name="Async - End of the flow" doc:id="e61c6d04-d810-4b95-bdfb-2902180c952b" >
+			<ee:transform doc:name="set log variables" doc:id="32d469af-f0c3-488c-a256-9f24cf59e2ba" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["End of flow : "  ++ (flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="5166d524-4a1a-40bc-8059-7cacf58dd18a" name="common-logger" />
+		</async>
+	</sub-flow>	
+</mule>

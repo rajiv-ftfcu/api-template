@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:http="http://www.mulesoft.org/schema/mule/http"
+	xmlns:db="http://www.mulesoft.org/schema/mule/db" xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+http://www.mulesoft.org/schema/mule/db http://www.mulesoft.org/schema/mule/db/current/mule-db.xsd">
+	<sub-flow name="ModifyRecipientflow" doc:id="8c91532c-a472-41c4-8903-29a1456b022b" >
+		<logger level="INFO" doc:name="Logger" doc:id="1bbc3685-408d-4bc2-8743-95ff77156bed" message="#[vars.varAction]" />
+		<choice doc:name="varAction?" doc:id="30b038a9-1ef3-4805-93ff-391718d29929" >
+			<when expression="#[vars.varAction ~= 'activation']" >
+				<ee:transform doc:name="Get Token Status" doc:id="7a7bf275-9db2-4be2-af25-e44b67d4903d" >
+					<ee:message >
+						<ee:set-payload ><![CDATA[%dw 2.0
+output application/xml writeDeclaration=false
+ns soapenv http://schemas.xmlsoap.org/soap/envelope/
+ns rel http://clearxchange.com/release4_0
+ns ns0 http://clearxchange.com/release4_0
+ns xenc http://www.w3.org/2001/04/xmlenc#
+ns ns1 http://www.w3.org/2000/09/xmldsig#
+
+---
+soapenv#Envelope @("xmlns:rel": rel):{
+	soapenv#Header:{
+		
+	},
+	soapenv#Body:{
+		ns0#'GetTokenStatusRequest4.7' @("xmlns:xenc":xenc,"xmlns:ns1":ns1):{
+			ns0#'request-context':{
+				ns0#actor:{
+					ns0#'organization-id': p('clx.org'),
+					ns0#'is-customer-service': false,
+					ns0#'actor-id': ""
+				},
+				ns0#'request-id': uuid()
+			},
+			ns0#token: vars.inputPayload.Token
+		}
+		
+	}
+}]]></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+				<http:request method="POST" doc:name="call clx endpoint" doc:id="6913aa1a-6ede-485e-9f7d-def47be8261f" config-ref="CLX_HTTP_Request_configuration" path="${clx.path}" sendCorrelationId="ALWAYS" >
+					<http:headers ><![CDATA[#[{
+	"Content-Type" : "text/xml;charset=UTF-8"
+}]]]></http:headers>
+					<http:response-validator >
+						<http:success-status-code-validator values="200..505" />
+					</http:response-validator>
+				</http:request>
+				<set-variable value="#[%dw 2.0&#10;output application/json&#10;var strFirstName = payload.Envelope.Body.'GetTokenStatusResponse4.7'.'first-or-business-name'&#10;var strLastName = payload.Envelope.Body.'GetTokenStatusResponse4.7'.'last-name'&#10;---&#10;trim (strFirstName ++ &quot; &quot; ++ strLastName) default &quot;&quot;]" doc:name="varEnrolledAs" doc:id="d9491c58-89e9-468a-a858-a56bddb88dce" variableName="varEnrolledAs" />
+			</when>
+			<when expression="#[vars.varAction ~= 'deactivation']" >
+				<logger level="DEBUG" doc:name="Logger" doc:id="db694a19-dcff-41c1-bded-886be9e5e92d" message="varAction = deactivation" />
+			</when>
+			<otherwise >
+				<logger level="DEBUG" doc:name="Logger" doc:id="a9bfbb09-2d7c-4201-9e95-94c673cfbc1f" message="Invalid varAction - #[vars.varAction]" />
+				<raise-error doc:name="Raise error" doc:id="1356c2f9-7420-4daf-bb6d-4b8e70b2eeca" type="ERROR_ACTION:INVALID_ACTION" description='#["Invalid varAction -" ++  vars.varAction]' />
+			</otherwise>
+		</choice>
+		<ee:transform doc:name="Recipient Update Tx" doc:id="cfb430a7-3543-4a38-8c9e-35320733859c" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+	RecipientToken: vars.inputPayload.Token,
+	EnrolledAs: if(!isEmpty(vars.varEnrolledAs) or vars.varEnrolledAs != null) vars.varEnrolledAs else ""
+}]]></ee:set-payload>
+			</ee:message>
+			<ee:variables >
+				<ee:set-variable variableName="endpoint" ><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"path": p('ftCxcDataService.recipientUpdate'),
+	"method": "POST"
+}
+]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<logger level="DEBUG" doc:name="Logger" doc:id="9940061f-1eee-4d34-b1cb-a1c0b2586177" message="Recipient Update Rq- #[payload]" />
+		<flow-ref doc:name="Call FTCXC - RecipientUpdate " doc:id="387881dc-490c-4299-ba8a-0337a250273f" name="UnRegisterFTCXCdatabasecall" />
+	</sub-flow>
+</mule>

@@ -1,0 +1,668 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core" xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd">
+	<error-handler name="global-error-handler-http" doc:id="ea2c8083-7b89-435b-ac07-dcecf3142b0c" >
+		<on-error-continue enableNotifications="true" logException="true" doc:name="On Error Continue" doc:id="e9735f15-8610-485f-af1b-719b8366a841" type="*:BAD_REQUEST" >
+			<ee:transform doc:name="Error Details" doc:id="2e2280b4-4892-40fb-8e03-7b24aa1f9dde" >
+				<ee:message >
+					<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+
+---
+if ( vars.maskedReqPath ~= "/UpdateOverdraftOptInOut" ) {
+	"requestId": vars.ReqId,
+	"statusCode": 422,
+	"statusMessage": error.detailedDescription,
+	"success": "Failure"
+}
+else if ( vars.maskedReqPath ~= "/UpdateDrawAccount" ) {
+	"requestId": vars.ReqId,
+	"statusCode": 422,
+	"statusMessage": error.detailedDescription,
+	"success": "Failure"
+}
+else if ( vars.maskedReqPath ~= "/GetOVDPCheckingAccountFromDNA" ) {
+	"requestId": vars.ReqId,
+	"statusCode": 422,
+	"statusMessage": error.detailedDescription,
+	"success": "Failure"
+}
+else if ( vars.maskedReqPath ~= "/DNAPersonAgreementInquiry" ) {
+	"requestId": vars.ReqId,
+	"statusCode": 422,
+	"statusMessage": error.detailedDescription,
+	"success": "Failure"
+}
+else if (vars.maskedReqPath ~= "/GetPreapproval" and !(error.description contains "400"))
+{
+	
+	"requestId": vars.ReqId,
+	"statusCode": 422,
+	"statusMessage": error.detailedDescription,
+	"success": "Failure"
+	}
+	
+	else if (vars.maskedReqPath ~= "/GetPreapproval" and (error.description contains "400"))
+	{
+		  "status": "101",
+    	"riskTier": "",
+        "errorMessage": "Eloqua System Error, Unable to Validate Campaign."
+		
+	}
+else
+{
+	
+	"requestId": vars.ReqId,
+	"statusCode": 422,
+	"statusMessage": error.detailedDescription,
+	"success": "Failure"
+}]]></ee:set-payload>
+				</ee:message>
+				<ee:variables >
+					<ee:set-variable variableName="httpStatus" ><![CDATA[422]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<async doc:name="Async1" doc:id="74b07cca-f6f4-4373-bd2d-7e6fbd4dda19" >
+				<ee:transform doc:name="set log variables" doc:id="ea1426f1-014d-4598-9715-52f1ba853e4a" >
+					<ee:message />
+					<ee:variables >
+						<ee:set-variable variableName="logmessage" ><![CDATA["End the flow:  " ++(flow.name as String) ]]></ee:set-variable>
+						<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+						<ee:set-variable variableName="eventStatus" ><![CDATA['failure']]></ee:set-variable>
+						<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				<flow-ref doc:name="Flow Reference: common-logger" doc:id="d8112e06-a6da-49e6-a59b-f87177ce9d5f" name="common-logger" />
+			</async>
+			<async doc:name="Async2" doc:id="674f8cb3-44d3-415d-87ab-6dd671536610" >
+				<ee:transform doc:name="Transform Message" doc:id="41e24353-aebb-4650-ac16-91512cb6842e" >
+					<ee:message >
+						<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+
+{muleFlowName: flow.name,
+logmessage: "End of the flow:  " ++(flow.name as String),
+requestReceivedTime: now(),
+errorPayload: payload 	
+}]]></ee:set-payload>
+					</ee:message>
+					<ee:variables >
+						<ee:set-variable variableName="errorPayload" ><![CDATA[write(payload,'application/json')]]></ee:set-variable>
+						<ee:set-variable variableName="errorMessage" ><![CDATA[error.detailedDescription]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				<logger level="DEBUG" doc:name="Debug Logger" doc:id="49e45ec1-d54b-4779-bd27-8eb8dddf9aa3" message='#[%dw 2.0&#10;output application/json&#10;---&#10;Mule::lookup("debug-insert-into-db-with-payload", payload)]' category="com.mulesoft.ft.logging-levels.debug" />
+			</async>
+		</on-error-continue>
+		<on-error-continue enableNotifications="true" logException="true" doc:name="On Error Continue" doc:id="3587ca73-d28b-4ec9-8fe7-01f2e71bf333" type="APIKIT:NOT_FOUND">
+			<ee:transform doc:name="Error details" doc:id="6790d1b3-a8f2-4e9c-9185-8787b1df39c5" >
+				<ee:message >
+					<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+if (vars.maskedReqPath ~= "/UpdateOverdraftOptInOut")
+{
+	"requestId": vars.ReqId,
+	"statusCode": "404",
+	"statusMessage": error.detailedDescription,
+	"success": "Failure"
+}
+else if (vars.maskedReqPath ~= "/UpdateDrawAccount")
+{
+	"requestId": vars.ReqId,
+	"statusCode": "404",
+	"statusMessage": error.detailedDescription,
+	"success": "Failure"
+}
+else if (vars.maskedReqPath ~= "/GetOVDPCheckingAccountFromDNA")
+{
+	"requestId": vars.ReqId,
+	"statusCode": "404",
+	"statusMessage": error.detailedDescription,
+	"success": "Failure"
+}
+else
+{
+  "statusCode": 404,
+  "errorMessage": "Resource not found",
+  "statusMessage": error.detailedDescription,
+  "RequestId": vars.ReqId
+}
+]]></ee:set-payload>
+				</ee:message>
+				<ee:variables >
+					<ee:set-variable variableName="httpStatus" ><![CDATA[%dw 2.0
+output application/json
+---
+404]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<async doc:name="Async1" doc:id="db4d8ee1-673a-485d-8aaa-1ab229d895c3" >
+				<ee:transform doc:name="set log variables" doc:id="5cc04e2e-b98b-4bd9-9248-e3f0ab8948fd" >
+					<ee:message />
+					<ee:variables >
+						<ee:set-variable variableName="logmessage" ><![CDATA["End the flow:  " ++(flow.name as String) ]]></ee:set-variable>
+						<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+						<ee:set-variable variableName="eventStatus" ><![CDATA['failure']]></ee:set-variable>
+						<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				<flow-ref doc:name="Flow Reference: common-logger" doc:id="1070b0aa-196e-43bb-94eb-86cf1ea89053" name="common-logger" />
+			</async>
+			<async doc:name="Async2" doc:id="4e1e112c-dbcd-4a5b-9476-75fa20c27ea8" >
+				<ee:transform doc:name="Transform Message" doc:id="4f2def6f-6a09-4dd4-863c-4fd7603be236" >
+					<ee:message >
+						<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+
+{muleFlowName: flow.name,
+logmessage: "End of the flow:  " ++(flow.name as String),
+requestReceivedTime: now(),
+errorPayload: payload 	
+}]]></ee:set-payload>
+					</ee:message>
+					<ee:variables >
+						<ee:set-variable variableName="errorPayload" ><![CDATA[write(payload,'application/json')]]></ee:set-variable>
+						<ee:set-variable variableName="errorMessage" ><![CDATA[error.detailedDescription]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				<logger level="DEBUG" doc:name="Debug Logger" doc:id="9e42b7d8-7854-4eb7-b7e7-12c4be9e325d" message='#[%dw 2.0&#10;output application/json&#10;---&#10;Mule::lookup("debug-insert-into-db-with-payload", payload)]' category="com.mulesoft.ft.logging-levels.debug" />
+			</async>
+		</on-error-continue>	
+		<on-error-propagate enableNotifications="true" logException="true" doc:name="On Error Propagate" doc:id="3f070494-764f-4b31-932f-465bf21e2815" type="VALIDATION:ACCOUNT_NOT_FOUND">
+			<ee:transform doc:name="Error Details" doc:id="8e547391-18e5-4d5b-86c5-e4f56672480e" >
+				<ee:message >
+					<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+
+{
+  "statusCode": 404,
+  "statusMessage": "Account details not found" ,
+  "requestId": vars.ReqId
+}
+]]></ee:set-payload>
+				</ee:message>
+				<ee:variables >
+					<ee:set-variable variableName="httpStatus" ><![CDATA[404]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<async doc:name="Async" doc:id="53ff5deb-2340-4ba1-b961-c19d191a302d" >
+				<ee:transform doc:name="set log variables" doc:id="d2d5dc8e-cf2b-448f-b7b8-681261b37569" >
+					<ee:message />
+					<ee:variables >
+						<ee:set-variable variableName="logmessage" ><![CDATA["End the flow:  " ++(flow.name as String) ]]></ee:set-variable>
+						<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+						<ee:set-variable variableName="eventStatus" ><![CDATA['failure']]></ee:set-variable>
+						<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				<flow-ref doc:name="Flow Reference: common-logger" doc:id="0cedc1ad-f94f-40e0-8f34-32859e0022bc" name="common-logger" />
+			</async>
+			<async doc:name="Async1" doc:id="f38050ac-a381-457f-9d71-2bc377cd0d4c" >
+				<ee:transform doc:name="Transform Message" doc:id="02123323-c66b-4cd8-8579-2e4fff5ef79e" >
+					<ee:message >
+						<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+
+{muleFlowName: flow.name,
+logmessage: "End of the flow:  " ++(flow.name as String),
+requestReceivedTime: now(),
+errorPayload: payload 	
+}]]></ee:set-payload>
+					</ee:message>
+					<ee:variables >
+						<ee:set-variable variableName="errorPayload" ><![CDATA[write(payload,'application/json')]]></ee:set-variable>
+						<ee:set-variable variableName="errorMessage" ><![CDATA[error.detailedDescription]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				<logger level="DEBUG" doc:name="Debug Logger" doc:id="0e90430e-7f33-4e45-93d8-c21079256302" message='#[%dw 2.0&#10;output application/json&#10;---&#10;Mule::lookup("debug-insert-into-db-with-payload", payload)]' category="com.mulesoft.ft.logging-levels.debug" />
+			</async>
+		</on-error-propagate>			
+		<on-error-propagate enableNotifications="true" logException="true" doc:name="On Error Propagate" doc:id="b6df3d9d-40a5-4e14-a7f7-b5f6e598b1ca" type="VALIDATION:SAME_ORG_PARENTORG">
+			<ee:transform doc:name="Error Details" doc:id="f8273591-4a7f-4c9d-8ecb-406b436fed7a">
+				<ee:message>
+					<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+
+{
+	"requestId": vars.ReqId,
+	"statusCode": 422,
+	"statusMessage": error.detailedDescription,
+	"success": "Failure"
+}
+]]></ee:set-payload>
+				</ee:message>
+				<ee:variables>
+					<ee:set-variable variableName="httpStatus"><![CDATA[422]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<async doc:name="Async" doc:id="086217b0-5893-46a6-bf2b-402bd4bcc4a4">
+				<ee:transform doc:name="set log variables" doc:id="7c042d00-8a85-4157-b832-816ea279ba72">
+					<ee:message />
+					<ee:variables>
+						<ee:set-variable variableName="logmessage"><![CDATA["End the flow:  " ++(flow.name as String) ]]></ee:set-variable>
+						<ee:set-variable variableName="requestReceivedTime"><![CDATA[now()]]></ee:set-variable>
+						<ee:set-variable variableName="eventStatus"><![CDATA['failure']]></ee:set-variable>
+						<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				<flow-ref doc:name="Flow Reference: common-logger" doc:id="3074ab1c-a578-4f9a-89a1-80092ac8a820" name="common-logger" />
+			</async>
+			<async doc:name="Async1" doc:id="6cc0f522-1ea9-4113-9bd6-44ebd005057a">
+				<ee:transform doc:name="Transform Message" doc:id="3f7bcc6e-d2d9-4993-94aa-a057941f4303">
+					<ee:message>
+						<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	muleFlowName: flow.name,
+	logmessage: "End of the flow:  " ++(flow.name as String),
+	requestReceivedTime: now(),
+	errorPayload: payload
+}]]></ee:set-payload>
+					</ee:message>
+					<ee:variables>
+						<ee:set-variable variableName="errorPayload"><![CDATA[write(payload,'application/json')]]></ee:set-variable>
+						<ee:set-variable variableName="errorMessage"><![CDATA[error.detailedDescription]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				<logger level="DEBUG" doc:name="Debug Logger" doc:id="be846a4a-e169-428f-9c4f-710528d87afd" message='#[%dw 2.0&#10;output application/json&#10;---&#10;Mule::lookup("debug-insert-into-db-with-payload", payload)]' category="com.mulesoft.ft.logging-levels.debug" />
+			</async>
+		</on-error-propagate>
+		<on-error-continue enableNotifications="true" logException="true" doc:name="On Error Continue" doc:id="e5c7ade8-14a8-4501-9118-fe5c10f280b1" type="APIKIT:METHOD_NOT_ALLOWED">
+			<ee:transform doc:name="Error details" doc:id="8b3d4e19-3488-4194-8193-55f1a48e11f9">
+				<ee:message>
+					<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+if (vars.maskedReqPath ~= "/UpdateOverdraftOptInOut")
+{
+	"requestId": vars.ReqId,
+	"statusCode": 405,
+	"statusMessage": "Method not allowed",
+	"success": "Failure"
+}
+else if (vars.maskedReqPath ~= "/UpdateDrawAccount")
+{
+	"requestId": vars.ReqId,
+	"statusCode": 405,
+	"statusMessage": "Method not allowed",
+	"success": "Failure"
+}
+else if (vars.maskedReqPath ~= "/GetOVDPCheckingAccountFromDNA")
+{
+	"requestId": vars.ReqId,
+	"statusCode": 405,
+	"statusMessage": "Method not allowed",
+	"success": "Failure"
+}
+else
+{
+  "statusCode": 405,
+  "statusMessage": "Method not allowed",
+  "RequestId": vars.ReqId
+}
+]]></ee:set-payload>
+				</ee:message>
+				<ee:variables>
+					<ee:set-variable variableName="httpStatus"><![CDATA[405]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<async doc:name="Async" doc:id="53d131a6-8621-494a-9663-45e6d1d9f667">
+				<ee:transform doc:name="set log variables" doc:id="b911554e-1e55-43ca-b3d0-e5e1d66a206f">
+					<ee:message />
+					<ee:variables>
+						<ee:set-variable variableName="logmessage"><![CDATA["End the flow:  " ++(flow.name as String) ]]></ee:set-variable>
+						<ee:set-variable variableName="requestReceivedTime"><![CDATA[now()]]></ee:set-variable>
+						<ee:set-variable variableName="eventStatus"><![CDATA['failure']]></ee:set-variable>
+						<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				<flow-ref doc:name="Flow Reference: common-logger" doc:id="927cf2ee-6c0d-4c65-b48c-d9352f4aa78d" name="common-logger" />
+			</async>
+			<async doc:name="Async1" doc:id="83c107be-4a30-477e-a50a-588ced08aed1">
+				<ee:transform doc:name="Transform Message" doc:id="9289559b-fa59-4adb-8077-188c4cb6715f">
+					<ee:message>
+						<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+
+{muleFlowName: flow.name,
+logmessage: "End of the flow:  " ++(flow.name as String),
+requestReceivedTime: now(),
+errorPayload: payload 	
+}]]></ee:set-payload>
+					</ee:message>
+					<ee:variables>
+						<ee:set-variable variableName="errorPayload"><![CDATA[write(payload,'application/json')]]></ee:set-variable>
+						<ee:set-variable variableName="errorMessage"><![CDATA[error.detailedDescription]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				<logger level="DEBUG" doc:name="Debug Logger" doc:id="1dec6256-bd05-475d-b278-f45f143db45d" message='#[%dw 2.0&#10;output application/json&#10;---&#10;Mule::lookup("debug-insert-into-db-with-payload", payload)]' category="com.mulesoft.ft.logging-levels.debug" />
+			</async>
+		</on-error-continue>
+		<on-error-continue enableNotifications="true" logException="true" doc:name="On Error Continue" doc:id="64a90d77-06dd-4aec-8d2f-efdc83819668" type="HTTP:TIMEOUT, HTTP:CONNECTIVITY">
+			<ee:transform doc:name="Error Details" doc:id="f4b0243b-fe8e-4a18-9586-754a00fc760b">
+				<ee:message>
+					<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+if (vars.maskedReqPath ~= "/DNAPersonAgreementInquiry")
+{
+  "responses": {
+    "responseBase": [
+      {
+        "errors": {
+          "error": [
+            {
+              "errorMessage": error.detailedDescription,
+              "errorNumber": 100001,
+              "oraErrorMessage": "User-Defined Exception",
+              "rtxnExceptionMessage": "",
+              "rtxnExceptionNumber": ""
+            }
+          ]
+        },
+        "requestNumber": "",
+        "requestTypeCode": "7710",
+        "wasSuccessful": false,
+        "agreements": null,
+        "entityNumber": "",
+        "entityTypeCode": "",
+        "statementAccounts": null
+      }
+    ]
+  },
+  "userAuthentication": {
+    "errors": null,
+    "wasSuccessful": false
+  }
+}
+
+else {
+  "statusCode": 504,
+  "statusMessage": "Gateway Time Out",
+  "errorMessage":  error.detailedDescription,
+  "RequestId": vars.ReqId
+}]]></ee:set-payload>
+				</ee:message>
+				<ee:variables>
+					<ee:set-variable variableName="httpStatus"><![CDATA[504]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<async doc:name="Async1" doc:id="ed7d4a94-304c-4e4d-8d11-da3cb77f4fd5">
+				<ee:transform doc:name="set log variables" doc:id="2cca97b0-0172-4cb2-ae08-3d6463196a1f">
+					<ee:message />
+					<ee:variables>
+						<ee:set-variable variableName="logmessage"><![CDATA["End the flow:  " ++(flow.name as String) ]]></ee:set-variable>
+						<ee:set-variable variableName="requestReceivedTime"><![CDATA[now()]]></ee:set-variable>
+						<ee:set-variable variableName="eventStatus"><![CDATA['failure']]></ee:set-variable>
+						<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				<flow-ref doc:name="Flow Reference: common-logger" doc:id="00bf326b-e2b7-4cda-813f-e76fad85df1f" name="common-logger" />
+			</async>
+			<async doc:name="Async2" doc:id="a4f55500-e96e-464f-abbe-d1da394b98f5">
+				<ee:transform doc:name="Transform Message" doc:id="9e57540b-cff5-4793-92eb-37d7df284144">
+					<ee:message>
+						<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+
+{muleFlowName: flow.name,
+logmessage: "End of the flow:  " ++(flow.name as String),
+requestReceivedTime: now(),
+errorPayload: payload 	
+}]]></ee:set-payload>
+					</ee:message>
+					<ee:variables>
+						<ee:set-variable variableName="errorPayload"><![CDATA[write(payload,'application/json')]]></ee:set-variable>
+						<ee:set-variable variableName="errorMessage"><![CDATA[error.detailedDescription]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				<logger level="DEBUG" doc:name="Debug Logger" doc:id="54e7b460-e354-4385-ae97-7ae301cc9f6c" message='#[%dw 2.0&#10;output application/json&#10;---&#10;Mule::lookup("debug-insert-into-db-with-payload", payload)]' category="com.mulesoft.ft.logging-levels.debug" />
+			</async>
+		</on-error-continue>
+		<on-error-continue enableNotifications="true" logException="true" doc:name="On Error Continue" doc:id="6f8ae43c-6152-40cf-9884-708aa0c9b43c" type="MULE:EXPRESSION">
+			<ee:transform doc:name="Error Details" doc:id="647987e8-a94c-4e41-bc5b-e53e45a9ae08">
+				<ee:message>
+					<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+if (vars.maskedReqPath ~= "/UpdateOverdraftOptInOut")
+{
+	"requestId": vars.ReqId,
+	"statusCode": "500",
+	"statusMessage": error.detailedDescription,
+	"success": "Failure"
+}
+else if (vars.maskedReqPath ~= "/DNAPersonAgreementInquiry")
+{
+	"requestId": vars.ReqId,
+	"statusCode": "500",
+	"statusMessage": error.detailedDescription,
+	"success": "Failure"
+}
+else if (vars.maskedReqPath ~= "/UpdateDrawAccount")
+{
+	"requestId": vars.ReqId,
+	"statusCode": "500",
+	"statusMessage": error.detailedDescription,
+	"success": "Failure"
+}
+else if (vars.maskedReqPath ~= "/GetOVDPCheckingAccountFromDNA")
+{
+	"requestId": vars.ReqId,
+	"statusCode": "500",
+	"statusMessage": error.detailedDescription,
+	"success": "Failure"
+}
+else
+{
+  "statusCode": 400,
+  "statusMessage": "Bad Request"
+}
+]]></ee:set-payload>
+				</ee:message>
+				<ee:variables>
+					<ee:set-variable variableName="httpStatus"><![CDATA[500]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<async doc:name="Async" doc:id="9307910d-add9-4502-9753-ea1179ef18fd">
+				<ee:transform doc:name="set log variables" doc:id="2c837172-6242-4da2-a0de-c5b69ee39ea2">
+					<ee:message />
+					<ee:variables>
+						<ee:set-variable variableName="logmessage"><![CDATA["End the flow:  " ++(flow.name as String) ]]></ee:set-variable>
+						<ee:set-variable variableName="requestReceivedTime"><![CDATA[now()]]></ee:set-variable>
+						<ee:set-variable variableName="eventStatus"><![CDATA['failure']]></ee:set-variable>
+						<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				<flow-ref doc:name="Flow Reference: common-logger" doc:id="18a801e2-6520-4604-a69d-a03add3fce81" name="common-logger" />
+			</async>
+			<async doc:name="Async1" doc:id="80be31bf-198e-4aa1-a563-da6d0345ba19">
+				<ee:transform doc:name="Transform Message" doc:id="58f03b52-a2a5-4b3b-84b8-3094339be3ba">
+					<ee:message>
+						<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+
+{muleFlowName: flow.name,
+logmessage: "End of the flow:  " ++(flow.name as String),
+requestReceivedTime: now(),
+errorPayload: payload 	
+}]]></ee:set-payload>
+					</ee:message>
+					<ee:variables>
+						<ee:set-variable variableName="errorPayload"><![CDATA[write(payload,'application/json')]]></ee:set-variable>
+						<ee:set-variable variableName="errorMessage"><![CDATA[error.detailedDescription]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				<logger level="DEBUG" doc:name="Debug Logger" doc:id="d698a1d2-5176-4ffa-86dd-07d37fd8fca2" message='#[%dw 2.0&#10;output application/json&#10;---&#10;Mule::lookup("debug-insert-into-db-with-payload", payload)]' category="com.mulesoft.ft.logging-levels.debug" />
+			</async>
+		</on-error-continue>
+		<on-error-propagate enableNotifications="true" logException="true" doc:name="On Error Propagate" doc:id="a7c6ff79-77d3-409b-8fe3-1113e0521169" type="CUST:VALIDATION">
+			<ee:transform doc:name="Error Details" doc:id="8bf2aff3-fe01-4a2a-b22b-ae15e431ce10" >
+				<ee:message >
+					<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+
+{
+  "statusCode": payload.statusCode,
+  "statusMessage": payload.statusMessage,
+  "requestId": vars.ReqId
+}
+]]></ee:set-payload>
+				</ee:message>
+				<ee:variables >
+					<ee:set-variable variableName="httpStatus" ><![CDATA[422]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<async doc:name="Async" doc:id="855c5825-3f8f-4330-8b0e-b6dc5c060823" >
+				<ee:transform doc:name="set log variables" doc:id="abd4c451-f039-44f3-b1a5-963d6da2f854" >
+					<ee:message />
+					<ee:variables >
+						<ee:set-variable variableName="logmessage" ><![CDATA["End the flow:  " ++(flow.name as String) ]]></ee:set-variable>
+						<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+						<ee:set-variable variableName="eventStatus" ><![CDATA['failure']]></ee:set-variable>
+						<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				<flow-ref doc:name="Flow Reference: common-logger" doc:id="845fb4d7-3463-41bd-bcdd-db013122bd86" name="common-logger" />
+			</async>
+			<async doc:name="Async1" doc:id="668d233b-8c05-4149-8425-0dd88713378e" >
+				<ee:transform doc:name="Transform Message" doc:id="4e97cdc0-f219-4de5-bffd-b240a706b716" >
+					<ee:message >
+						<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+
+{muleFlowName: flow.name,
+logmessage: "End of the flow:  " ++(flow.name as String),
+requestReceivedTime: now(),
+errorPayload: payload 	
+}]]></ee:set-payload>
+					</ee:message>
+					<ee:variables >
+						<ee:set-variable variableName="errorPayload" ><![CDATA[write(payload,'application/json')]]></ee:set-variable>
+						<ee:set-variable variableName="errorMessage" ><![CDATA[error.detailedDescription]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				<logger level="DEBUG" doc:name="Debug Logger" doc:id="d1206cdc-d6e5-41fe-b460-bd04dde2e2a2" message='#[%dw 2.0&#10;output application/json&#10;---&#10;Mule::lookup("debug-insert-into-db-with-payload", payload)]' category="com.mulesoft.ft.logging-levels.debug" />
+			</async>
+		</on-error-propagate>
+		<on-error-continue enableNotifications="true" logException="true" doc:name="On Error Continue" doc:id="d9468abc-f7a6-4ce8-8501-64503c9a4700" type="ANY">
+			<ee:transform doc:name="Error Details" doc:id="de081d0e-0f22-4d0d-ab0e-60178d70c5e5">
+				<ee:message>
+					<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+var errorType = error.errorType default "" 
+var errordesc = error.detailedDescription default ""
+
+---
+if(attributes.requestUri =="/DNAGetMemberDetails")
+{
+    "requestId": vars.ReqId,
+    "error": true,
+    "errorDescription": error.detailedDescription
+}
+else if (vars.maskedReqPath ~= "/DNAPersonAgreementInquiry")
+{
+		"requestId": vars.ReqId,
+	"statusCode": 422,
+	"statusMessage": error.detailedDescription,
+	"success": "Failure"
+}
+else if (vars.maskedReqPath ~= "/UpdateOverdraftOptInOut")
+{
+	"requestId": vars.ReqId,
+	"statusCode": "500",
+	"statusMessage": error.detailedDescription,
+	"success": "Failure"
+}
+else if (vars.maskedReqPath ~= "/UpdateDrawAccount")
+{
+	"requestId": vars.ReqId,
+	"statusCode": "500",
+	"statusMessage": error.detailedDescription,
+	"success": "Failure"
+}
+else if (vars.maskedReqPath ~= "/GetOVDPCheckingAccountFromDNA")
+{
+	"requestId": vars.ReqId,
+	"statusCode": "500",
+	"statusMessage": error.detailedDescription,
+	"success": "Failure"
+}
+else if (vars.maskedReqPath ~= "/GetEmailByPersonNbr")
+{
+	"requestId": vars.ReqId,
+	"statusCode": "500",
+	"statusMessage": error.detailedDescription,
+	"success": false
+}
+else if (vars.maskedReqPath ~= "/GetPreapproval")
+{
+	
+	"status": "101",
+	"riskTier":"",
+	"errorMessage": "Eloqua System Error, Unable to Validate Campaign."
+	
+}
+else
+{
+  "statusCode": 500,
+  "statusMessage": error.detailedDescription,
+  "RequestId": vars.ReqId
+}
+]]></ee:set-payload>
+				</ee:message>
+				<ee:variables>
+					<ee:set-variable variableName="httpStatus"><![CDATA[500]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<async doc:name="Async1" doc:id="3771565f-8126-4f92-a7a1-416044f86937">
+				<ee:transform doc:name="set log variables" doc:id="17f48e53-4e03-45af-9974-97198212e107">
+					<ee:message />
+					<ee:variables>
+						<ee:set-variable variableName="logmessage"><![CDATA["End the flow:  " ++(flow.name as String) ]]></ee:set-variable>
+						<ee:set-variable variableName="requestReceivedTime"><![CDATA[now()]]></ee:set-variable>
+						<ee:set-variable variableName="eventStatus"><![CDATA['failure']]></ee:set-variable>
+						<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				<flow-ref doc:name="Flow Reference: common-logger" doc:id="f94e49e0-438e-4f59-8cfc-7c002b506638" name="common-logger" />
+			</async>
+			<async doc:name="Async2" doc:id="59b1c7b2-016e-4a9a-80f5-ae77c28c1e8e">
+				<ee:transform doc:name="Transform Message" doc:id="86fa8805-68ae-4e9b-969d-7cc5baaff8fe">
+					<ee:message>
+						<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+
+{muleFlowName: flow.name,
+logmessage: "End of the flow:  " ++(flow.name as String),
+requestReceivedTime: now(),
+errorPayload: payload 	
+}]]></ee:set-payload>
+					</ee:message>
+					<ee:variables>
+						<ee:set-variable variableName="errorPayload"><![CDATA[write(payload,'application/json')]]></ee:set-variable>
+						<ee:set-variable variableName="errorMessage"><![CDATA[error.detailedDescription]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				<logger level="DEBUG" doc:name="Debug Logger" doc:id="6dbd552e-7945-4ef1-add7-dd9f92ae784a" message='#[%dw 2.0&#10;output application/json&#10;---&#10;Mule::lookup("debug-insert-into-db-with-payload", payload)]' category="com.mulesoft.ft.logging-levels.debug" />
+			</async>
+		</on-error-continue>
+			
+	</error-handler>
+</mule>

@@ -1,0 +1,51 @@
+<?xml version="1.0" ?>
+<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+  <xsl:template match="/">
+    <html>
+      <head>
+        <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+        <title>P2P Application - HTML Email to the Business</title>
+        <style>
+        </style>
+      </head>
+      <body>
+        <p align="left">
+          <a href="https://www.firsttechfed.com">
+            <img src="https://www.firsttechfed.com/-/media/FirstTech-Web/external-images/LOGO-OLMB-1314914-Zelle-360x86-201120.png">
+            <img>
+              <xsl:attribute name="src">
+                <xsl:value-of select="//headerImage"/>
+              </xsl:attribute>
+            </img>
+          </a>
+          <table>
+            <tr>
+              <td height="150" width="800">
+                <b></b>
+                <p style="font-size:15px; color:black;font-family:Arial">
+                  Alert! DO NOT share this code with anyone. We will never ask you for this code. Verification Code: #[%dw 2.0 output text/plain ---vars.GenerateAuthCoderes.AuthCode]
+                   <xsl:value-of select="//element1"/> <br/>
+                  (expires in 3 minutes)
+                </p>
+              </td>
+              <br/>
+            </tr>
+          </table>
+          <table>
+            <tr>
+              <td height="100" width="800">
+                <p style="font-size:15px;color:black;font-family:Times New Roman">
+                  <span style="font-style:italic">Zelle</span> and the <span style="font-style:italic">Zelle</span> related marks are wholly owned by Early Warning Services, LLC and are used herein under license.
+                  <br /><br />
+                  First Tech Federal Credit Union
+                  <br/>
+                  PO Box 2100, Beaverton, OR 97075
+                </p>
+              </td>
+            </tr>
+          </table>
+        </p>
+      </body>
+    </html>
+  </xsl:template>
+</xsl:stylesheet>

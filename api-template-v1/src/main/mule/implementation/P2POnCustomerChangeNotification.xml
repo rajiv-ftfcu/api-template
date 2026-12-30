@@ -1,0 +1,432 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:s3="http://www.mulesoft.org/schema/mule/s3"
+	xmlns:db="http://www.mulesoft.org/schema/mule/db" xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns:http="http://www.mulesoft.org/schema/mule/http"
+	xmlns="http://www.mulesoft.org/schema/mule/core" xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="
+http://www.mulesoft.org/schema/mule/db http://www.mulesoft.org/schema/mule/db/current/mule-db.xsd http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+http://www.mulesoft.org/schema/mule/s3 http://www.mulesoft.org/schema/mule/s3/current/mule-s3.xsd">
+	<sub-flow name="P2POnCustomerChangeNotificationSub_Flow" doc:id="1a5d449e-5533-40ee-88c2-2b1b391d9b13" >
+		<async doc:name="Async - Start of the flow" doc:id="9203a81f-5209-4cd8-89a4-b10e1940f573">
+			<ee:transform doc:name="set log variables" doc:id="0414e0b1-b244-4ba0-88b1-a253668549c8">
+				<ee:message />
+				<ee:variables>
+					<ee:set-variable variableName="logmessage"><![CDATA["Start " ++(flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime"><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus"><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+					<ee:set-variable variableName="inputPayload" ><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="cebd7a3c-0a5f-47f5-81ca-780236992a8c" name="common-logger" />
+		</async>
+		<ee:transform doc:name="debug logging variables" doc:id="b56a3862-7f62-465d-9d6f-b700c5f59cfe">
+			<ee:message />
+			<ee:variables>
+				<ee:set-variable variableName="requestPayload"><![CDATA[payload]]></ee:set-variable>
+				<ee:set-variable variableName="logmessage"><![CDATA["Invoking the flow:  " ++ (flow.name as String)]]></ee:set-variable>
+				<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				<ee:set-variable variableName="requestReceivedTime"><![CDATA[now() >> 'PST']]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<set-variable value="#[%dw 2.0&#10;output text/plain&#10;import * from dw::core::Strings&#10;---&#10;&#10;(((read(payload, &quot;text/plain&quot;)) replace '&lt;?xml version=\&quot;1.0\&quot; encoding=\&quot;UTF-8\&quot;?&gt;' with '')) replace 'xmlns=\&quot;http://clearxchange.com/release4_0\&quot;' with '']" doc:name="varInputPayload" doc:id="8c36120c-628b-4e55-a329-f4966e4ef32e" variableName="varInputPayload"/>
+		<set-payload value='#[%dw 2.0&#10;output application/xml writeDeclaration=false&#10;import * from dw::core::Strings&#10;---&#10;read(vars.varInputPayload, "application/xml")]' doc:name="Set Payload" doc:id="4f49108d-509e-4218-a105-49544bf47c7f" />
+		<async doc:name="Async - Archive the file" doc:id="c6e4f7e3-d365-4f7f-af96-1199d1a32e55">
+				<set-variable value="#[%dw 2.0&#10;output application/java &#10;--- &#10;&#10;((&quot;Archive/&quot; ++ Mule::p('IBM.MQ.onCustomerChangeNotification') ++ &quot;/&quot; ++ uuid() ++ &quot;.xml&quot;) replace &quot;FTD&quot; with &quot;FTF&quot;) replace &quot;FTQ&quot; with &quot;FTF&quot;]" doc:name="Set File Name" doc:id="9eecfd52-bea9-4bef-be45-4b635bcfc0c4" variableName="fileName" />
+				<s3:put-object doc:name="Archive File" doc:id="f2ff4bb9-32a8-4e4f-b1e7-b4835a106f0f" config-ref="Amazon_S3_Configuration" bucketName="${aws.s3.bucket}" key="#[vars.fileName]" />
+				<logger level="INFO" doc:name="Logger" doc:id="b771e467-f2b0-4ad1-859f-f6a1e738b64d" message="Archived successfully in AWS - S3" />
+			</async>
+		<logger level="INFO" doc:name="startFlow-GetPaymentsForPaymentID" doc:id="160296f3-a731-4e25-8b68-ec24a9ffa7cc" message='"Start of the flow- Before calling  OnCustomerChangeNotification"' />
+		<set-variable value="#[payload]" doc:name="requestPayload" doc:id="96289877-d454-4e7b-ba5c-ea729b79b014" variableName="requestPayload"/>
+		<ee:transform doc:name="FTCXC GetCustomerInfo-request" doc:id="a3607667-187e-469d-a5d9-87a5a270c7b5">
+							<ee:message>
+								<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+
+---
+{
+    "GetByCXCPaymentProfileId": "false",
+    "GetByToken": "false",
+    "GetByCXCCustomerId": "true",
+    "CXCCustomerId": payload.'OnCustomerChangeNotification4.7'.customer.id
+}]]></ee:set-payload>
+							</ee:message>
+							<ee:variables>
+								<ee:set-variable variableName="endpoint"><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"path": p('ftCxcDataService.getCustomerInfo'),
+	"method": "POST"
+}]]></ee:set-variable>
+				<ee:set-variable variableName="strRestrict" ><![CDATA[%dw 2.0
+output application/json
+---
+vars.requestPayload."OnCustomerChangeNotification4.7".restricted.reason]]></ee:set-variable>
+				<ee:set-variable variableName="strRemoveRestrict " ><![CDATA[%dw 2.0
+output application/json
+---
+vars.requestPayload."OnCustomerChangeNotification4.7".'removed-restriction'.reason]]></ee:set-variable>
+							</ee:variables>
+						</ee:transform>
+		<flow-ref doc:name="call to FTCXCdb_getCustomerInfo" doc:id="3e5c7790-8357-4eb8-abd2-ad73ecc9055a" name="FTCXCdb_commmon" target="getCustomerInfo"/>
+		<ee:transform doc:name="updateCustomerInfo" doc:id="e1723d67-2647-4fc6-92b5-134ea4d2eaf8" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+
+---
+
+{
+		"ALKMemberId": vars.getCustomerInfo.CustomerInfo.ALKMemberId, 
+		Status: if(!isEmpty(vars.strRestrict))"R" else "A", 
+		ModifiedBy: vars.requestPayload.'OnCustomerChangeNotification4.7'.customer.id
+}]]></ee:set-payload>
+			</ee:message>
+			<ee:variables >
+				<ee:set-variable variableName="endpoint" ><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"path": p('ftCxcDataService.updateCustomerInfo'),
+	"method": "POST"
+}]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<flow-ref doc:name="updateCustomerInfo" doc:id="41eea663-4fb1-4232-8eb7-23aef8453190" target="updateCustomerInfo   " name="FTCXCdb_commmon" />
+		<ee:transform doc:name="GetAdminCustomerInfo" doc:id="ced85af6-4d4c-474c-93e7-3932ec82b375">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	AlkUserId: vars.getCustomerInfo.CustomerInfo.ALKMemberId
+	
+}]]></ee:set-payload>
+			</ee:message>
+			<ee:variables>
+				<ee:set-variable variableName="endpoint"><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"path": p('ftCxcDataService.GetCustomerInfo'),
+	"method": "POST"
+}]]></ee:set-variable>
+				<ee:set-variable variableName="varPersonNumber" ><![CDATA[%dw 2.0
+output application/json
+---
+vars.updateCustomerInfo.OSICoreId as String]]></ee:set-variable>
+				<ee:set-variable variableName="name" ><![CDATA[%dw 2.0
+output application/json
+---
+(vars.updateCustomerInfo.FirstName ++" " ++ vars.updateCustomerInfo.LastName)]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<flow-ref doc:name="getAdminCustomerInfo" doc:id="b3092ccf-705c-4d23-a0f1-89897b1a579b" name="FTCXCdb_commmon" target="adminCustomerInfo"/>
+		
+		<choice doc:name="Choice" doc:id="52c4ba88-a4d4-449a-bf52-0890fa9abe12" >
+			<when expression="#[!isEmpty(vars.strRestrict)]">
+				<foreach doc:name="For Each" doc:id="88c1ccf0-0345-4f2c-898a-f93151872c8f" collection="#[vars.adminCustomerInfo.TokenList]">
+					<ee:transform doc:name="tokenVariables" doc:id="cb1a5081-bcd5-4e50-b2ac-1271d4d0f3bb">
+			<ee:message>
+			</ee:message>
+			<ee:variables>
+				<ee:set-variable variableName="tokenValue"><![CDATA[%dw 2.0
+output application/json
+---
+payload.TokenValue]]></ee:set-variable>
+				<ee:set-variable variableName="tokenStatus"><![CDATA[%dw 2.0
+output application/json
+---
+payload.Status]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+	
+					<choice doc:name="Choice" doc:id="329daa5c-0025-416a-b243-ce2bee51a9d1" >
+						<when expression='#[vars.tokenStatus == "R"]'>
+							<logger level="DEBUG" doc:name="InSide forEach Token Restricted" doc:id="fcf442da-4b57-4040-8634-7c0c25dedb0d" message="InSide forEach Token Restricted  Status is #[vars.tokenStatus]"/>
+						</when>
+						<otherwise >
+					<logger level="DEBUG" doc:name="InSide forEach Token Restricted " doc:id="df886b82-2a17-4b99-be2b-e4af1898017c" message="InSide forEach Token Restricted  Status is #[vars.tokenStatus]" />
+							<ee:transform doc:name="tokenRequest" doc:id="70269021-1434-4fa0-93ca-f221642d3244" >
+						<ee:message >
+							<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+"MemberToken":vars.tokenValue, 
+"ActionType": "Restrict" 
+}]]></ee:set-payload>
+						</ee:message>
+						<ee:variables >
+							<ee:set-variable variableName="endpoint" ><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"path": p('ftCxcDataService.tokenUnEnroll'),
+	"method": "DELETE"
+}]]></ee:set-variable>
+						</ee:variables>
+					</ee:transform>
+							<flow-ref doc:name="getToken_FTCXCdb" doc:id="43de5d1a-e42f-4d97-9700-59914ca3a0a7" name="FTCXCdb_commmon"/>
+							<flow-ref doc:name="call-GetPreferredNotifdetails" doc:id="52ff3ab9-1e7b-43a3-9ad2-8194f3db6010" name="GetPreferredNotificationdetailsFlow" />
+							<ee:transform doc:name="emailVariables" doc:id="71f557b7-2c77-4bb0-a3c7-906da2397527">
+						<ee:message>
+						</ee:message>
+								<ee:variables>
+									<ee:set-variable variableName="toAddress"><![CDATA[%dw 2.0
+output application/json
+---
+Mule::p('email.p2p_toEmail')]]></ee:set-variable>
+									<ee:set-variable variableName="subject"><![CDATA[%dw 2.0
+output application/json
+---
+"P2P Token Changes on " ++ now() as String  {"format":"MMMM dd,yyyy hh:mm a"}]]></ee:set-variable>
+								</ee:variables>
+					</ee:transform>
+							<parse-template doc:name="Parse Template" doc:id="246d5dd8-510a-4dfc-831b-89c095e53caa" location="templates\email-P2PFirstAdminTokenChangesNotify.template" target="emailBody" targetValue="#[dw::core::Binaries::toBase64(payload as Binary)]" outputMimeType="text/plain" />
+							<flow-ref doc:name="send-EmailNotification_Admin" doc:id="7e96868f-509e-46ce-ab07-92c41083513f" name="send-EmailNotification" />
+							<choice doc:name="Choice" doc:id="a45361d0-c0b6-4ad7-b237-adab91f650ae">
+			<when expression='#[(vars.varNotifyTo contains("@"))]'>
+				<ee:transform doc:name="member_email_variables" doc:id="cf757d8b-8b0e-4f84-a070-c105cabea598">
+						<ee:message>
+						</ee:message>
+								<ee:variables>
+									<ee:set-variable variableName="toAddress"><![CDATA[%dw 2.0
+output application/json
+---
+if(Mule::p('env') ~= 'prod') vars.varNotifyTo else Mule::p('email.p2p_ToEmailAddress')]]></ee:set-variable>
+									<ee:set-variable variableName="subject"><![CDATA["Your Zelle® profile is locked"]]></ee:set-variable>
+								</ee:variables>
+					</ee:transform>
+				<parse-template doc:name="Parse Template" doc:id="ab9f67c0-5883-4074-b319-ec7a9caf0348" location="templates\email-P2PFirstAdminFraudTokenNotify_Member.template" targetValue="#[dw::core::Binaries::toBase64(payload as Binary)]" target="emailBody" outputMimeType="text/plain" />
+							<flow-ref doc:name="send-EmailNotification-member" doc:id="afb74b32-7c8d-429b-8f7c-0bfe0d27fd7f" name="send-EmailNotification" />
+			</when>
+			<otherwise>
+				<ee:transform doc:name="Construct SMS Body" doc:id="556a1894-40d6-4bab-8105-087878edf7c1">
+					<ee:message>
+					</ee:message>
+					<ee:variables>
+						<ee:set-variable variableName="SMSTo"><![CDATA[if(Mule::p('env') ~= 'prod') vars.varNotifyTo else Mule::p('sms.p2p_TestToPhone')]]></ee:set-variable>
+						<ee:set-variable variableName="SMSBody"><![CDATA[%dw 2.0
+import * from dw::core::Strings
+output application/json
+---
+"We wanted to let you know that your access to Zelle through the First Tech app has been restricted. There is an issue with your Zelle profile associated with "++ vars.tokenValue ++". We’re sorry for the inconvenience. For more information, send us a secure message within digital banking or call us at 855.855.8805."]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+							<flow-ref doc:name="Call twilio-implFlow" doc:id="6e3be89c-2e29-4024-bee5-9753733cdc32" name="twilio-implFlow" />
+			
+			</otherwise>
+		</choice>
+					
+						</otherwise>
+					</choice>
+	
+	
+	
+								</foreach>
+									
+			</when>
+			<otherwise >
+		<logger level="DEBUG" doc:name="Inside choiceRoter Unrestricted" doc:id="23bc2a2a-d06f-4cb8-9a88-4b6c965ed8d3" message="Inside choiceRoter Unrestricted"/>
+				<foreach doc:name="For Each" doc:id="cbcd57ba-3078-4abc-9c4c-6f57d02dadc2" collection="#[vars.adminCustomerInfo.TokenList]">
+					<ee:transform doc:name="Request Variables" doc:id="aa919101-f7b7-4e88-87be-1a15caa40ebd">
+			<ee:message>
+			</ee:message>
+			<ee:variables>
+				<ee:set-variable variableName="tokenValue"><![CDATA[%dw 2.0
+output application/json
+---
+payload.TokenValue]]></ee:set-variable>
+				<ee:set-variable variableName="tokenStatus"><![CDATA[%dw 2.0
+output application/json
+---
+payload.Status]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<choice doc:name="Choice" doc:id="cc0acfe3-f036-4f9e-92f2-dd3da02790f8" >
+						<when expression='#[vars.tokenStatus == "A"]'>
+							<logger level="DEBUG" doc:name="InSide forEach Token Unrestricted" doc:id="4e087a96-ed28-4da8-a944-96c4ffca57ed" message="InSide forEach Token Unrestricted  Status is #[vars.tokenStatus]"/>
+						</when>
+						<otherwise >
+							<logger level="DEBUG" doc:name="InSide forEach Token Unrestricted" doc:id="a91bd9c0-180a-4a1e-9db1-c256310710e2" message="InSide forEach Token Unrestricted  Status is #[vars.tokenStatus]"/>
+					<ee:transform doc:name="tokenRequest" doc:id="c4fb8c07-efa2-4a19-bbbc-1be388a70eb8" >
+						<ee:message >
+							<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+"MemberToken":vars.tokenValue, 
+"ActionType": "RemoveRestrict" 
+}]]></ee:set-payload>
+						</ee:message>
+						<ee:variables >
+							<ee:set-variable variableName="endpoint" ><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"path": p('ftCxcDataService.tokenUnEnroll'),
+	"method": "DELETE"
+}]]></ee:set-variable>
+						</ee:variables>
+					</ee:transform>
+							<flow-ref doc:name="getToken_FTCXCdb" doc:id="7dd8ebde-7612-4547-b594-f377a637c638" name="FTCXCdb_commmon"/>
+					
+						</otherwise>
+					</choice>
+					<async doc:name="Async" doc:id="1a629bfa-fa9a-4395-8b5f-4847bb4f238c" >
+								<ee:transform doc:name="updateTokenRequest" doc:id="6566cbee-cfe4-4352-9d03-3c67e2c5d1db" >
+									<ee:message >
+										<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+	RecipientToken: vars.tokenValue,
+	EnrolledAs: ""
+}]]></ee:set-payload>
+									</ee:message>
+									<ee:variables >
+										<ee:set-variable variableName="endpoint" ><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"path": p('ftCxcDataService.recipientUpdate'),
+	"method": "POST"
+}
+]]></ee:set-variable>
+								<ee:set-variable variableName="varAction" ><![CDATA["deactivation"]]></ee:set-variable>
+									</ee:variables>
+								</ee:transform>
+						<flow-ref doc:name="call to Update_FTCXCdb_commmon" doc:id="8a8938f0-7c0a-4c73-a23c-63e342acfebe" name="FTCXCdb_commmon"/>
+							</async>
+							<flow-ref doc:name="call-GetPreferredNotifdetails" doc:id="e09f05d2-7085-4f8b-8b9f-8b20339306e6" name="GetPreferredNotificationdetailsFlow" />
+							<logger level="DEBUG" doc:name="GetNotificationdetails" doc:id="36b49bd2-3e58-4c19-a6a4-f26e6596e84c" message="GetNotificationdetails..........#[vars.varNotifyTo]"/>
+					<choice doc:name="Choice" doc:id="2630333e-caeb-40e4-8cd6-addfad701b56" >
+			<when expression='#[(vars.varNotifyTo contains("@"))]'>
+				<ee:transform doc:name="emailVariables" doc:id="6cc52740-7c13-4d67-8fa3-fef919781cd6">
+								<ee:message>
+								</ee:message>
+								<ee:variables>
+									<ee:set-variable variableName="toAddress"><![CDATA[%dw 2.0
+output application/json
+---
+if(Mule::p('env') ~= 'prod') vars.varNotifyTo else Mule::p('email.p2p_ToEmailAddress')]]></ee:set-variable>
+									<ee:set-variable variableName="subject"><![CDATA["Your Zelle® access is no longer restricted "]]></ee:set-variable>
+								</ee:variables>
+							</ee:transform>
+							<parse-template doc:name="Parse Template" doc:id="799a3f91-cff7-40e7-a371-3578ebf84e08" location="templates\email-P2PFirstAdminTokenUnrestrictNotify_Member.template" targetValue="#[dw::core::Binaries::toBase64(payload as Binary)]" target="emailBody" outputMimeType="text/plain" />
+							<flow-ref doc:name="send-EmailNotification-member" doc:id="5c6e27e1-c3af-4601-989c-9755c7bf2134" name="send-EmailNotification" />
+			</when>
+			<otherwise >
+				<ee:transform doc:name="Construct SMS Body" doc:id="4c1de34f-48cf-4d3a-9f92-5727d6a50805">
+					<ee:message>
+					</ee:message>
+					<ee:variables >
+						<ee:set-variable variableName="SMSTo" ><![CDATA[if(Mule::p('env') ~= 'prod') vars.varNotifyTo else Mule::p('sms.p2p_TestToPhone')]]></ee:set-variable>
+						<ee:set-variable variableName="SMSBody" ><![CDATA[%dw 2.0
+import * from dw::core::Strings
+output application/json
+---
+"Your access to Zelle through the First Tech app has been restored but you must re-enroll to start sending or receiving money. For additional help, send us a secure message or call us at 855.855.8805."]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				<flow-ref doc:name="Call twilio-implFlow" doc:id="4b0f7e74-bd71-4fe3-9d99-caea242291af" name="twilio-implFlow"/>
+			
+			</otherwise>
+		</choice>
+	
+							
+														
+							</foreach>
+				<ee:transform doc:name="DNARequest" doc:id="1ae0d64c-f109-42b6-b0b2-f8c984a37b74">
+			<ee:message>
+				<ee:set-payload><![CDATA[
+%dw 2.0
+output application/json
+---
+{
+	in_persnbr: vars.varPersonNumber default ""        ,
+}
+]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+				<db:stored-procedure doc:name="Call Stored procedure" doc:id="543f4032-8963-43f5-b287-b41f7e4ab83a" config-ref="DNA_Database_Config">
+							<db:sql><![CDATA[{call PACK_DELETE_USERFIELD.PROC_DELETE_P2PE(:in_persnbr,:error_msg,:out_success)}]]></db:sql>
+							<db:input-parameters><![CDATA[#[payload]]]></db:input-parameters>
+							<db:output-parameters>
+								<db:output-parameter key="error_msg" type="VARCHAR" />
+								<db:output-parameter key="out_success" type="NUMERIC" />
+							</db:output-parameters>
+						</db:stored-procedure>
+									
+
+			</otherwise>
+		</choice>
+		<flow-ref doc:name="app-debug-logging" doc:id="689b2eb8-888e-4c2e-92f7-de3c79d38251" name="app-debug-logging" />
+		<async doc:name="Async - End of the flow" doc:id="c3009a6c-c82a-4388-9c47-ad2dc6215235" >
+			<ee:transform doc:name="set log variables" doc:id="f782d01c-19be-4d45-8229-71453829578f" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["End of flow : "  ++ (flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="bee11c00-3364-4056-a2a2-ade6e8e1608f" name="common-logger" />
+		</async>
+	</sub-flow>
+	<sub-flow name="FTCXCdb_commmon" doc:id="617f7741-2b98-46a7-8283-b779bd96f7fc" >
+		<logger level="INFO" doc:name="Before FTCXC endpoint" doc:id="ce4a1eb6-2450-4e28-991b-ff8e22939251" message='#["Before calling FTCXC  endpoint #[flow.name] "]' />
+		<try doc:name="Try" doc:id="4d682565-7089-409c-b8ad-7f49716d6fa7" >
+			<http:request method="#[vars.endpoint.method]" doc:name="Request to FTCXCDataService" doc:id="51e19dac-9a96-4e59-b8c9-12ba95758915" config-ref="FTCXCDataService_Request_configuration" path="#[vars.endpoint.path]" sendCorrelationId="ALWAYS" >
+				<http:headers ><![CDATA[#[output application/java
+---
+{
+	"Content-Type" : "application/json;charset=UTF-8"
+}]]]></http:headers>
+			</http:request>
+			<error-handler >
+				<on-error-propagate enableNotifications="true" logException="true" doc:name="On Error Propagate" doc:id="828dbe5f-1b92-467c-b5d2-2de90abcac9a" >
+					<raise-error doc:name="Raise error" doc:id="2d64be88-69e5-4813-bd6a-abc1326f955b" type="APP:BAD_REQUEST" description="#[payload.Message]" />
+				</on-error-propagate>
+			</error-handler>
+		</try>
+		<logger level="INFO" doc:name="After FTCXC endpoint" doc:id="865aa8bb-9220-4cd6-b3e1-75c7c6ed3cea" message='#["After calling FTCXC  endpoint #[flow.name] "]' />
+	</sub-flow>
+	<sub-flow name="send-EmailNotification" doc:id="97c715d1-cfca-477c-8d8b-edd7478e1731" >
+		<logger level="INFO" doc:name="Entered Notification Flow" doc:id="beef74ba-c6c1-4bff-85a7-c007ecbe7f99" message='#["Entered Notification Flow #[flow.name] "]' />
+		<ee:transform doc:name="EmailRequest" doc:id="bda3289f-fd50-465a-b001-2d3979526bd9" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+import lines from dw::core::Strings
+import * from dw::core::Binaries
+output application/json
+---
+{
+  "FromAddress": Mule::p('email.from'),
+  "ToAddresses": vars.toAddress,
+  "Subject": vars.subject default "" ,
+  "receiverName": "None",
+  "emailMessage": vars.emailBody default "",
+  "MessageId": "d6f8b100-a2a5-4c28-b621-e1c97b643586"
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<logger level="INFO" doc:name="Before calling  Email" doc:id="b527c098-7c54-458e-aca0-5405f406559b" message='#["Before calling Email endpoint #[flow.name] "]' />
+		<http:request method="POST" doc:name="send email notification" doc:id="ea57d613-5d07-4356-894c-9981bd187d78" config-ref="Invoke_email" path="${email.endpoint}" >
+			<http:headers ><![CDATA[#[{
+	client_id: p('utilityApi.clientId'),
+	client_secret: p('utilityApi.clientSecret'),
+	"Content-Type" : "application/json"
+}]]]></http:headers>
+		</http:request>
+		<logger level="INFO" doc:name="After calling  Email" doc:id="43689c67-a352-4ba3-8a61-59a48e19d064" message='#["After calling Email endpoint #[flow.name] "]' />
+	</sub-flow>
+</mule>

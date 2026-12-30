@@ -1,0 +1,1457 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns:tracing="http://www.mulesoft.org/schema/mule/tracing"
+	xmlns:s3="http://www.mulesoft.org/schema/mule/s3"
+	xmlns:ibm-mq="http://www.mulesoft.org/schema/mule/ibm-mq"
+	xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:apikit="http://www.mulesoft.org/schema/mule/mule-apikit"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns:http="http://www.mulesoft.org/schema/mule/http"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd http://www.mulesoft.org/schema/mule/mule-apikit http://www.mulesoft.org/schema/mule/mule-apikit/current/mule-apikit.xsd http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd 
+http://www.mulesoft.org/schema/mule/ibm-mq http://www.mulesoft.org/schema/mule/ibm-mq/current/mule-ibm-mq.xsd
+http://www.mulesoft.org/schema/mule/s3 http://www.mulesoft.org/schema/mule/s3/current/mule-s3.xsd
+http://www.mulesoft.org/schema/mule/tracing http://www.mulesoft.org/schema/mule/tracing/current/mule-tracing.xsd">
+	<http:listener-config
+		name="ft-p2p-papi-httpListenerConfig" basePath="${api.basepath}">
+		<http:listener-connection
+			host="${api.https.host}" port="${api.https.port}" />
+	</http:listener-config>
+
+
+	<apikit:config name="ft-p2p-papi-config"
+		api="resource::3cafe7e5-e18f-44f8-8063-af589b81163c:ft-p2p-papi:1.0.198:oas:zip:ft-p2p-papi.yaml"
+		outboundHeadersMapName="outboundHeaders"
+		httpStatusVarName="httpStatus" disableValidations="${api.disableValidations}">
+		<apikit:flow-mappings>
+			<apikit:flow-mapping resource="/v1/UpdateTokenInfo" action="post" content-type="application/json" flow-ref="post:\v1\UpdateTokenInfo:application\json:ft-p2p-process-api-config" />
+			<apikit:flow-mapping resource="/v1/RequestPayment" action="post" content-type="application/json" flow-ref="post:\v1\RequestPayment:application\json:ft-p2p-process-api-config" />
+			<apikit:flow-mapping resource="/v1/GetActiveProfiles" action="post" content-type="application/json" flow-ref="post:\v1\GetActiveProfiles:application\json:ft-p2p-process-api-config" />
+			<apikit:flow-mapping resource="/v1/UpdateCustomerInfo" action="post" flow-ref="post:\v1\UpdateCustomerInfo:application\json:ft-p2p-process-api-config" />
+			<apikit:flow-mapping resource="/v1/UpdatePmtReqStatus" action="post" content-type="application/json" flow-ref="post:\v1\UpdatePmtReqStatus:application\json:ft-p2p-process-api-config" />
+			<apikit:flow-mapping resource="/v1/UnblockCustomer" action="post" content-type="application/json" flow-ref="post:\v1\UnblockCustomer:application\json:ft-p2p-process-api-config" />
+			<apikit:flow-mapping resource="/v1/ValidateCustomer" action="post" content-type="application/json" flow-ref="post:\v1\ValidateCustomer:application\json:ft-p2p-process-api-config" />
+			<apikit:flow-mapping resource="/v1/FirstAdminLoginReport" action="post" content-type="application/json" flow-ref="post:\v1\FirstAdminLoginReport:application\json:ft-p2p-process-api-config" />
+			<apikit:flow-mapping resource="/v1/GetInfo" action="post" content-type="application/json" flow-ref="post:\v1\GetInfo:application\json:ft-p2p-process-api-config" />
+			<apikit:flow-mapping resource="/v1/FirstAdminUpdatePmtStatus" action="post" content-type="application/json" flow-ref="post:\v1\FirstAdminUpdatePmtStatus:application\json:ft-p2p-process-api-config" />
+			<apikit:flow-mapping resource="/v1/FirstAdminRestrictFraudToken" action="post" content-type="application/json" flow-ref="post:\v1\FirstAdminRestrictFraudToken:application\json:ft-p2p-process-api-config" />
+			<apikit:flow-mapping resource="/v1/FirstAdminUpdatePmtStatus" action="post" content-type="application/json" flow-ref="post:\v1\FirstAdminUpdatePmtStatus:application\json:ft-p2p-process-api-config" />
+			<apikit:flow-mapping resource="/v1/GetTokenActivities" action="post" content-type="application/json" flow-ref="post:\v1\GetTokenActivities:application\json:ft-p2p-process-api-config" />
+			<apikit:flow-mapping resource="/v1/FirstAdminTokenAudit" action="post" content-type="application/json" flow-ref="post:\v1\FirstAdminTokenAudit:application\json:ft-p2p-process-api-config" />
+			<apikit:flow-mapping resource="/v1/GetTokenStatus" action="post" content-type="application/json" flow-ref="post:\v1\GetTokenStatus:application\json:ft-p2p-process-api-config" />
+			<apikit:flow-mapping resource="/v1/FraudActivityReport" action="post" content-type="application/json" flow-ref="post:\v1\FraudActivityReport:application\json:ft-p2p-process-api-config" />
+			<apikit:flow-mapping resource="/v1/GetAmtLimit" action="post" content-type="application/json" flow-ref="post:\v1\GetAmtLimit:application\json:ft-p2p-process-api-config" />
+			<apikit:flow-mapping resource="/v1/GetLockedOutAccts" action="post" content-type="application/json" flow-ref="post:\v1\GetLockedOutAccts:application\json:ft-p2p-process-api-config" />
+			<apikit:flow-mapping resource="/v1/GetMemberInfoExt" action="post" content-type="application/json" flow-ref="post:\v1\GetMemberInfoExt:application\json:ft-p2p-process-api-config" />
+			<apikit:flow-mapping resource="/v1/FundsAvailability" action="post" content-type="application/json" flow-ref="post:\v1\FundsAvailability:application\json:ft-p2p-process-api-config" />
+			<apikit:flow-mapping resource="/v1/GetPmt" action="post" content-type="application/json" flow-ref="post:\v1\GetPmt:application\json:ft-p2p-process-api-config" />
+			<apikit:flow-mapping resource="/v1/GetRecipients" action="post" content-type="application/json" flow-ref="post:\v1\GetRecipients:application\json:ft-p2p-process-api-config" />
+			<apikit:flow-mapping resource="/v1/Reset2FACount" action="post" content-type="application/json" flow-ref="post:\v1\Reset2FACount:application\json:ft-p2p-process-api-config" />
+			<apikit:flow-mapping resource="/v2/ProcessExpiredPmt" action="get" flow-ref="get:\v2\ProcessExpiredPmt:application\json:ft-p2p-process-api-config" />
+			<apikit:flow-mapping resource="/v1/SubmitPmt" action="post" content-type="application/json" flow-ref="post:\v1\SubmitPmt:application\json:ft-p2p-process-api-config" />
+			<apikit:flow-mapping resource="/v1/UnRegisterToken" action="post" content-type="application/json" flow-ref="post:\v1\UnRegisterToken:application\json:ft-p2p-process-api-config" />
+			<apikit:flow-mapping resource="/v1/GetOrganizations" action="post" content-type="application/json" flow-ref="post:\v1\GetOrganizations:application\json:ft-p2p-process-api-config" />
+			<apikit:flow-mapping resource="/v1/MaintainRecipients" action="post" content-type="application/json" flow-ref="post:\v1\MaintainRecipients:application\json:ft-p2p-process-api-config" />
+			<apikit:flow-mapping resource="/v1/NotificationOfChange" action="post" content-type="application/json" flow-ref="post:\v1\NotificationOfChange:application\json:ft-p2p-process-api-config" />
+			<apikit:flow-mapping resource="/v1/RegisterToken" action="post" content-type="application/json" flow-ref="post:\v1\RegisterToken:application\json:ft-p2p-process-api-config" />
+			<apikit:flow-mapping resource="/v1/CancelPmt" action="post" content-type="application/json" flow-ref="post:\v1\CancelPmt:application\json:ft-p2p-process-api-config" />
+			<apikit:flow-mapping resource="/v1/GetPendingActivityForToken" action="post" content-type="application/json" flow-ref="post:\v1\GetPendingActivityForToken:application\json:ft-p2p-process-api-config" />
+			<apikit:flow-mapping resource="/v1/health" action="get" content-type="application/json" flow-ref="get:\v1\health:application\json:ft-p2p-process-api-config" />
+			<apikit:flow-mapping resource="/v1/TokenTransfer" action="post" content-type="application/json" flow-ref="post:\v1\TokenTransfer:application\json:ft-p2p-process-api-config" />
+			<apikit:flow-mapping resource="/v1/TokenRestriction" action="post" content-type="application/json" flow-ref="post:\v1\TokenRestriction:application\json:ft-p2p-process-api-config" />
+			<apikit:flow-mapping resource="/v1/TwoFactorAuth" action="post" content-type="application/json" flow-ref="post:\v1\TwoFactorAuth:application\json:ft-p2p-process-api-config" />
+			<apikit:flow-mapping resource="/v1/ValidateAuthCode" action="post" content-type="application/json" flow-ref="post:\v1\ValidateAuthCode:application\json:ft-p2p-process-api-config" />
+			<apikit:flow-mapping resource="/v1/CheckCXCConnection" action="post" content-type="application/json" flow-ref="post:\v1\CheckCXCConnection:application\json:ft-p2p-process-api-config" />
+			<apikit:flow-mapping resource="/v2/ProcessPendingNotification" action="get" flow-ref="get:\v2\ProcessPendingNotification:application\json:ft-p2p-process-api-config" />
+			<apikit:flow-mapping resource="/v1/AddToken" action="post" content-type="application/json" flow-ref="post:\v1\AddToken:application\json:ft-p2p-process-api-config" />
+			<apikit:flow-mapping resource="/v1/UpdateTierLimit" action="post" content-type="application/json" flow-ref="post:\v1\UpdateTierLimit:application\json:ft-p2p-process-api-config" />
+			<apikit:flow-mapping resource="/v1/GetTierLimit" action="post" content-type="application/json" flow-ref="post:\v1\GetTierLimit:application\json:ft-p2p-process-api-config" />
+			<apikit:flow-mapping resource="/v1/ValidateToken" action="post" content-type="application/json" flow-ref="post:\v1\ValidateToken:application\json:ft-p2p-process-api-config" />
+			<apikit:flow-mapping resource="/v1/MemberUserFields" action="post" content-type="application/json" flow-ref="post:\v1\MemberUserFields:application\json:ft-p2p-process-api-config" />
+			<apikit:flow-mapping resource="/v1/FirstAdminPmtUpdateAudit" action="post" content-type="application/json" flow-ref="post:\v1\FirstAdminPmtUpdateAudit:application\json:ft-p2p-process-api-config" />
+			<apikit:flow-mapping resource="/v1/CXPingCLX" action="post" flow-ref="post:\v1\CXPingCLX:application\json:ft-p2p-process-api-config" />
+			<apikit:flow-mapping resource="/v1/BlockCustomer" action="post" content-type="application/json" flow-ref="post:\v1\BlockCustomer:application\json:ft-p2p-process-api-config" />
+			<apikit:flow-mapping resource="/v1/ViewBlockedRelations" action="post" content-type="application/json" flow-ref="post:\v1\ViewBlockedRelations:application\json:ft-p2p-process-api-config" />
+			<apikit:flow-mapping resource="/v1/CheckRecipientBlock" action="post" content-type="application/json" flow-ref="post:\v1\CheckRecipientBlock:application\json:ft-p2p-process-api-config" />
+			<apikit:flow-mapping resource="/v2/reprocess/OnNewPaymentNotification" action="get" flow-ref="get:\v2\reprocess\OnNewPaymentNotification:application\json:ft-p2p-process-api-config" />
+			<apikit:flow-mapping resource="/v2/reprocess/OnOrganizationChangeNotification" action="get" flow-ref="get:\v2\reprocess\OnOrganizationChangeNotification:application\json:ft-p2p-process-api-config" />
+			<apikit:flow-mapping resource="/v2/reprocess/OnCustomerChangeNotification" action="get" flow-ref="get:\v2\reprocess\OnCustomerChangeNotification:application\json:ft-p2p-process-api-config" />
+			<apikit:flow-mapping resource="/v2/reprocess/OnPaymentStatusChangeNotification" action="get" flow-ref="get:\v2\reprocess\OnPaymentStatusChangeNotification:application\json:ft-p2p-process-api-config" />
+			<apikit:flow-mapping resource="/v2/reprocess/OnNewPaymentRequestNotification" action="get" flow-ref="get:\v2\reprocess\OnNewPaymentRequestNotification:application\json:ft-p2p-process-api-config" />
+			<apikit:flow-mapping resource="/v2/reprocess/OnPaymentRequestChangeNotification" action="get" flow-ref="get:\v2\reprocess\OnPaymentRequestChangeNotification:application\json:ft-p2p-process-api-config" />
+			<apikit:flow-mapping resource="/v2/reprocess/OnTokenStatusChangeNotification" action="get" flow-ref="get:\v2\reprocess\OnTokenStatusChangeNotification:application\json:ft-p2p-process-api-config" />
+			<apikit:flow-mapping resource="/v2/reprocess/OnPaymentChangeNotification" action="get" flow-ref="get:\v2\reprocess\OnPaymentStatusChangeNotification:application\json:ft-p2p-process-api-config" />
+		</apikit:flow-mappings>
+	</apikit:config>
+
+
+	<http:listener-config name="HTTP_Listener_config"
+		doc:name="HTTP Listener config"
+		doc:id="ecafa189-fd47-46ad-957b-5a49e2db0987">
+		<http:listener-connection host="0.0.0.0"
+			port="8082" />
+	</http:listener-config>
+	<flow name="ft-p2p-papi-main">
+		<http:listener path="${api.path}"
+			config-ref="ft-p2p-papi-httpListenerConfig">
+			<http:response
+				statusCode="#[vars.httpStatus default 200]">
+				<http:headers><![CDATA[#[if(!isEmpty(vars.headerReqId.RequestId)) vars.headerReqId else vars.outboundHeaders default {}]]]></http:headers>
+			</http:response>
+			<http:error-response
+				statusCode="#[vars.httpStatus default 500]">
+				<http:body><![CDATA[#[payload]]]></http:body>
+				<http:headers><![CDATA[#[vars.outboundHeaders default {}]]]></http:headers>
+			</http:error-response>
+		</http:listener>
+		<choice doc:name="Choice"
+			doc:id="e94416d9-e176-42e0-ab7f-bbaabeab0ead">
+			<when expression="#[(attributes.requestUri contains 'heartbeat') or (attributes.method == 'GET')]">
+				<ee:transform doc:name="Store Commom Vars"
+					doc:id="ea6208a9-f011-422f-9c8b-4710876fd73a">
+					<ee:message />
+					<ee:variables>
+						<ee:set-variable variableName="method"><![CDATA[attributes.method]]></ee:set-variable>
+						<ee:set-variable variableName="uripath"><![CDATA[attributes.requestUri]]></ee:set-variable>
+						<ee:set-variable variableName="maskedReqPath"><![CDATA[attributes.maskedRequestPath]]></ee:set-variable>
+						<ee:set-variable variableName="sourceIpAddress"><![CDATA[attributes.remoteAddress]]></ee:set-variable>
+						<ee:set-variable variableName="path"><![CDATA[(attributes.maskedRequestPath splitBy "/") [2]]]></ee:set-variable>
+						<ee:set-variable variableName="businessKey" ><![CDATA[%dw 2.0
+output application/java
+---
+if((attributes.method == 'GET') and (attributes.relativePath contains "/ProcessExpiredPmt")) {"ProcessType": "Expiration"}
+else if((attributes.method == 'GET') and (attributes.relativePath contains "/ProcessPendingNotification")) {"ProcessType": "Reminder"}
+else "unknown request"
+]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+			</when>
+			<otherwise>
+				<ee:transform doc:name="Store Vars"
+					doc:id="c6e329ee-7d83-4288-970b-72fb26b69946">
+					<ee:message />
+					<ee:variables>
+						<ee:set-variable variableName="method"><![CDATA[attributes.method]]></ee:set-variable>
+						<ee:set-variable variableName="uripath"><![CDATA[attributes.requestUri]]></ee:set-variable>
+						<ee:set-variable variableName="sourceIpAddress"><![CDATA[attributes.remoteAddress]]></ee:set-variable>
+						<ee:set-variable variableName="businessKey"><![CDATA[%dw 2.0
+import * from dw::core::Strings
+output application/json skipNullOn = "everywhere"
+
+fun replaceWithChar(data, character, repeatNum, sizeOfMaskString) = 
+	data replace  data with repeat(character, sizeOfMaskString)
+fun showLast4(inputData) = 
+    replaceWithChar(
+        substring(inputData,0, sizeOf(inputData)-4),
+        "X", sizeOf(inputData), sizeOf(inputData)-4) 
+        ++ last(inputData, 4)
+---
+
+if(attributes.relativePath contains "/CheckCXCConnection") {"AlkamiID": payload.AlkamiID}
+else if(attributes.relativePath contains "/UpdateCustomerInfo") {"AlkamiMemberId": if(isEmpty(payload.ALKMemberId) and isEmpty(payload.AlkUserId) and isEmpty(payload.AlkMemberId)) payload.CXCPaymentID default "" else if(isEmpty(payload.ALKMemberId) and isEmpty(payload.AlkMemberId)) payload.AlkUserId default "" else if(isEmpty(payload.AlkMemberId)) payload.ALKMemberId default "" else payload.AlkMemberId default ""}  
+else if(attributes.relativePath contains "/ValidateCustomer") {"AlkamiMemberId": if(isEmpty(payload.ALKMemberId) and isEmpty(payload.AlkUserId) and isEmpty(payload.AlkMemberId)) payload.CXCPaymentID default "" else if(isEmpty(payload.ALKMemberId) and isEmpty(payload.AlkMemberId)) payload.AlkUserId default "" else if(isEmpty(payload.AlkMemberId)) payload.ALKMemberId default "" else payload.AlkMemberId default ""}
+else if(attributes.relativePath contains "/UpdateTokenInfo") {"AlkMemberId": if(!isEmpty(payload.AlkMemberId)) payload.AlkMemberId default "" else ""}
+else if(attributes.relativePath contains "/GetTokenActivities") {"ALKMemberId": if(!isEmpty(payload.ALKMemberId)) payload.AlkMemberId default "" else ""}
+else if(attributes.relativePath contains "/FirstAdminUpdatePmtStatus") {"ActorId": payload.ActorId default ""} 
+else if(attributes.relativePath contains "/RequestPayment") {"AlkUserId": if(!isEmpty(payload.AlkUserId)) payload.AlkUserId default "" else ""}
+else if(attributes.relativePath contains "/GetActiveProfiles") {"AlkMemberId": if(!isEmpty(payload.AlkMemberId)) payload.AlkMemberId default "" else ""}
+else if(attributes.relativePath contains "/ValidateCustomer") {"AlkMemId": if(!isEmpty(payload.AlkMemId)) payload.AlkMemId default "" else ""}
+else if(attributes.relativePath contains "/FirstAdminLoginReport") {"LoginId": payload.LoginId default ""}
+else if(attributes.relativePath contains "/firstAdminRestrictFraudToken") {"Action": payload.Action}
+else if(attributes.relativePath contains "/ValidateToken") {"PhoneNNumber": if (!isEmpty(payload.Phone_Number)) payload.Phone_Number else ""}
+else if(attributes.relativePath contains "/TwoFactorAuth") {"AlkMemberId": payload.AlkMemberId default ""}
+else if(attributes.relativePath contains "/SubmitPmt") {"AlkUserId": if(!isEmpty(payload.AlkUserId)) payload.AlkUserId default "" else ""}
+else if((attributes.relativePath contains "/MaintainRecipients")) {AlkamiMemberId: payload.ALKMemberId default ""}
+else if(attributes.relativePath contains "/ValidateToken") {"PhoneNNumber": if (!isEmpty(payload.Phone_Number)) payload.Phone_Number else ""}
+else if(attributes.relativePath contains "/firstAdminRestrictFraudToken") {"Action": payload.Action}
+else if(attributes.relativePath contains "/GetPmt") {"CXCPaymentID": if (!isEmpty(payload.CXCPaymentID)) payload.CXCPaymentID else ""}
+else if(attributes.relativePath contains "/TwoFactorAuth") {"AlkMemberId": payload.AlkMemberId default ""}
+else if(attributes.relativePath contains "/FirstAdminLoginReport") {"LoginId": payload.LoginId default ""}
+else if(attributes.relativePath contains "/FirstAdminUpdatePmtStatus") {"ActorId": payload.ActorId default ""} 
+else if(attributes.relativePath contains "/GetOrganizations") {"ActorId": payload.ActorId default ""}
+else if(attributes.relativePath contains "/FraudActivityReport") {"FromDate":  payload.FromDate default ""} 
+else if(attributes.relativePath contains "/NotificationOfChange") {"CXCPaymentID": payload.CXCPaymentID default ""}
+else if(attributes.relativePath contains "/RegisterToken") {"AlkUserId": payload.AlkUserId default ""}
+else if((attributes.relativePath contains "/MaintainRecipients")) {AlkamiMemberId: payload.ALKMemberId default ""}
+else if(attributes.relativePath contains "/CheckCXCConnection") {"AlkamiID": payload.AlkamiID}
+else if(attributes.relativePath contains "/FirstAdminTokenAudit") {"AlkamiMemberId": if(isEmpty(payload.ALKMemberId) and isEmpty(payload.AlkUserId) and isEmpty(payload.AlkMemberId)) payload.CXCPaymentID default "" else if(isEmpty(payload.ALKMemberId) and isEmpty(payload.AlkMemberId)) payload.AlkUserId default "" else if(isEmpty(payload.AlkMemberId)) payload.ALKMemberId default "" else payload.AlkMemberId default ""} 
+else if(attributes.relativePath contains "/GetPendingActivityForToken") {"AlkMemberId": if (!isEmpty(payload.AlkMemberId)) payload.AlkMemberId else ""}
+else if(attributes.relativePath contains "/UpdatePmtReqStatus") {"CXCPaymentRequestId": payload.CXCPaymentRequestId default ""}
+else if(attributes.relativePath contains "/") {"AlkamiMemberId": if(isEmpty(payload.ALKMemberId) and isEmpty(payload.AlkUserId) and isEmpty(payload.AlkMemberId)) payload.CXCPaymentID default "" else if(isEmpty(payload.ALKMemberId) and isEmpty(payload.AlkMemberId)) payload.AlkUserId default "" else if(isEmpty(payload.AlkMemberId)) payload.ALKMemberId default "" else payload.AlkMemberId default ""}  
+else "unknown request"]]></ee:set-variable>
+
+						<ee:set-variable variableName="ReqId"><![CDATA[output application/json
+---
+if(attributes.method == 'GET') correlationId default uuid() else 
+(if(payload is Object and !isEmpty(payload.requestId)) payload.requestId 
+else if(payload is Object and !isEmpty(payload.requestID)) payload.requestID 
+else if(payload is Object and !isEmpty(payload.RequestId)) payload.RequestId 
+else if(payload is Object and !isEmpty(payload.RequestID)) payload.RequestID 
+else correlationId)]]></ee:set-variable>
+						<ee:set-variable variableName="maskedReqPath"><![CDATA[attributes.maskedRequestPath]]></ee:set-variable>
+						<ee:set-variable
+							variableName="requestReceivedTime"><![CDATA[%dw 2.0
+output application/java
+---
+now()]]></ee:set-variable>
+						<ee:set-variable variableName="inputPayload"><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-variable>
+						<ee:set-variable variableName="currentYear"><![CDATA[%dw 2.0
+output application/json
+---
+ now() as String {format: "yyyy"}]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+			</otherwise>
+		</choice>
+		<choice doc:name="ForbiddenAPIs"
+			doc:id="f17e00be-a483-4531-875d-8f21011452b8">
+			<when
+				expression="#[(Mule::p('forbiddenAPIs') splitBy &quot;,&quot;) contains vars.maskedReqPath]">
+				<raise-error doc:name="Raise error"
+					doc:id="596fbf46-7180-4a0e-aa54-a5e810b26374" type="FT:FORBIDDEN"
+					description="API not allowed" />
+			</when>
+		</choice>
+		<async doc:name="Async"
+			doc:id="7ddd3280-beda-414a-84e4-980a5aaff39b">
+			<ee:transform doc:name="set log variables"
+				doc:id="be8874e4-8719-4b2f-bdc9-6eab10f70b54">
+				<ee:message />
+				<ee:variables>
+					<ee:set-variable variableName="logmessage"><![CDATA["Start " ++(flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime"><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus"><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger"
+				doc:id="69556095-c031-4f3a-86aa-80cda7bcc3dc" name="common-logger" />
+		</async>
+
+		<logger level="INFO" doc:name="Logger" doc:id="0b79ec2e-171c-4d69-8571-ad63e5de549e" message="#[payload]" />
+		<apikit:router config-ref="ft-p2p-papi-config" />
+		<async doc:name="Async"
+			doc:id="9b3a2803-e8c8-4cb9-a587-97f01eaa1a0a">
+			<ee:transform doc:name="set log variables"
+				doc:id="af39f28a-bf0a-4ddb-b6c0-9d80350394b1">
+				<ee:message />
+				<ee:variables>
+					<ee:set-variable variableName="logmessage"><![CDATA["End " ++(flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime"><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus"><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+					<ee:set-variable variableName="responseSentTime"><![CDATA[%dw 2.0
+output application/java
+---
+vars.requestReceivedTime default now()]]></ee:set-variable>
+					<ee:set-variable variableName="responsePayload"><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger"
+				doc:id="5c72eb83-01d4-4df4-842a-dc1b6846f8ff" name="common-logger" />
+		</async>
+	</flow>
+	<flow name="ft-p2p-papi-console">
+		<http:listener path="/console/*"
+			config-ref="ft-p2p-papi-httpListenerConfig">
+
+			<http:error-response
+				statusCode="#[vars.httpStatus default 500]">
+				<http:body><![CDATA[#[payload]]]></http:body>
+				<http:headers><![CDATA[#[vars.outboundHeaders default {}]]]></http:headers>
+			</http:error-response>
+		</http:listener>
+
+		<apikit:console config-ref="ft-p2p-papi-config" />
+
+
+	</flow>
+	<flow name="get:\v1\health:ft-p2p-papi-config">
+		<logger level="INFO"
+			message="get:\heartbeat:ft-p2p-papi-config" />
+		<flow-ref doc:name="Flow Reference"
+			doc:id="354ba045-5f08-4c33-9639-be46a8508999" name="healthCheck" />
+	</flow>
+
+	<flow
+		name="post:\v1\TokenTransfer:application\json:ft-p2p-process-api-config"
+		doc:id="55d1fdbb-dce1-40e7-919a-8d35d435cfb6">
+		<logger level="INFO" doc:name="Logger"
+			doc:id="49a07d73-656b-42e6-b93b-704407b96f9c"
+			message="post:\TokenTransfer:application\json:ft-p2p-process-api-config" />
+		<flow-ref doc:name="call P2PTokenTransferFlow"
+			doc:id="c087a069-20cd-4119-b644-84afdf66147d"
+			name="P2PTokenTransferFlow" />
+	</flow>
+	<flow
+		name="post:\v1\GetActiveProfiles:application\json:ft-p2p-process-api-config"
+		doc:id="c81adb70-d501-42e9-93e4-f7348376a37e">
+		<logger level="INFO" doc:name="Logger"
+			doc:id="f7185059-ad13-4459-a277-c67c7129b84d"
+			message="post:\TokenTransfe:application\json:ft-p2p-process-api-config" />
+		<flow-ref doc:name="call to getactiveprofiles flow "
+			doc:id="bef86bb6-5186-473f-87d0-ff19cef15c90"
+			name="P2PGetActiveProfiles_Subflow" />
+	</flow>
+
+	<flow
+		name="post:\v1\RequestPayment:application\json:ft-p2p-process-api-config"
+		doc:id="53d13d9b-5d67-463f-a904-7856c12086ea">
+		<logger level="INFO" doc:name="Logger"
+			doc:id="4144f0a8-6732-4bbf-ba5c-2d8fb964a8cc"
+			message="post:\TokenTransfe:application\json:ft-p2p-process-api-config" />
+		<flow-ref doc:name="call to p2prequestpayment flow"
+			doc:id="7a4c67a7-914d-4be8-8a54-3116672cc462"
+			name="P2PRequestPayment_Subflow" />
+	</flow>
+
+	<flow
+		name="post:\v1\UpdatePmtReqStatus:application\json:ft-p2p-process-api-config"
+		doc:id="814411cd-9172-43b9-ab23-803900078359">
+		<logger level="INFO" doc:name="Logger"
+			doc:id="fc2b25ec-1169-4c41-b8ea-4c7cc75f0479"
+			message="post:\UpdatePmtReqStatus:application\json:ft-p2p-process-api-config" />
+		<flow-ref doc:name="P2PUpdatePmtReqStatus Sub_Flow Reference"
+			doc:id="c0e8956a-6495-404d-b806-896db84dc22e"
+			name="P2PUpdatePmtReqStatusSub_Flow" />
+	</flow>
+	<flow
+		name="post:\v1\TokenRestriction:application\json:ft-p2p-papi-config"
+		doc:id="4119bd00-7c35-46a9-a0d6-61f3a8a14d6d">
+		<logger level="INFO" doc:name="Logger"
+			doc:id="e3da4373-0066-4597-8dd4-d6ae210333cd"
+			message="post:\TokenRestriction:application\json:ft-p2p-papi-config" />
+		<flow-ref doc:name="P2PTokenRestrictionFlow"
+			doc:id="d5bd042f-8712-431e-a40b-c9a9213fec2a"
+			name="P2PTokenRestrictionFlow" />
+	</flow>
+	<flow
+		name="post:\v1\ValidateCustomer:application\json:ft-p2p-process-api-config"
+		doc:id="6ce0f721-17f6-4cbc-ba76-9f8c49767f38">
+		<flow-ref doc:name="call to P2PValidateCustomerSub_Flow"
+			doc:id="b0855927-3576-41f2-a557-c2049f3f4d30"
+			name="P2PValidateCustomerSub_Flow" />
+	</flow>
+	<flow
+		name="post:\v1\UpdateTokenInfo:application\json:ft-p2p-process-api-config"
+		doc:id="5d5f24f2-0eb0-46ec-927a-f17cd923b4f9">
+		<logger level="INFO" doc:name="Logger"
+			doc:id="eb1a15bc-ab15-4c20-b753-a58eedbe52d0"
+			message="post:\TokenTransfer:application\json:ft-p2p-process-api-config" />
+		<flow-ref doc:name="call P2PUpdateTokenInfo"
+			doc:id="a93ab9fc-eb53-4ccb-9a81-b705a09dd1c4"
+			name="P2PUpdateTokenInfo_Subflow" />
+	</flow>
+	<flow
+		name="post:\v1\FirstAdminLoginReport:application\json:ft-p2p-process-api-config"
+		doc:id="87764011-b7dd-491e-957e-8320b4c27579">
+		<logger level="INFO" doc:name="Logger"
+			doc:id="af1f1398-136c-4d1b-9c87-af4cc4fa7c3b"
+			message="post:\FirstAdminLoginReport:application\json:ft-p2p-process-api-config" />
+		<flow-ref doc:name="Call FirstAdminLoginReport flow"
+			doc:id="e0dbcdd4-ecac-4966-abaf-5c2bd033f76d"
+			name="FirstAdminLoginReport-connection" />
+	</flow>
+	<flow
+		name="post:\v1\FirstAdminPmtUpdateAudit:application\json:ft-p2p-process-api-config"
+		doc:id="868eb3cb-d9e4-4879-8244-9b1726ff93c9">
+		<flow-ref doc:name="p2pfirstAdminPmtUpdateAudit-connection"
+			doc:id="66cba9e9-b467-45d7-a975-79c5de635e52"
+			name="p2pfirstAdminPmtUpdateAudit-connection" />
+	</flow>
+	<flow
+		name="post:\v1\FirstAdminRestrictFraudToken:application\json:ft-p2p-process-api-config"
+		doc:id="a5e78c44-67cf-44c3-96c0-260d8219f0e6">
+		<logger level="INFO" doc:name="Logger"
+			doc:id="5dbedd1c-688b-4095-adc5-be698edc33ea"
+			message="post:\firstAdminRestrictFraudToken:application\json:ft-p2p-process-api-config" />
+		<flow-ref doc:name="Call firstAdminRestrictFraudTokenFlow"
+			doc:id="7886ac02-23be-49b8-9853-455493c8a123"
+			name="p2pFirstAdminRestrictFraudTokenFlow-flow" />
+	</flow>
+	<flow
+		name="post:\v1\GetTokenActivities:application\json:ft-p2p-process-api-config"
+		doc:id="e690be3e-d143-47ab-8047-3b0e0c627bb0">
+		<logger level="INFO" doc:name="Logger"
+			doc:id="f826379c-196b-466f-83a1-103d5673ccd1"
+			message="post:\GetTokenActivities:application\json:ft-p2p-process-api-config" />
+		<flow-ref doc:name="Call p2pGetTokenActivities-flow"
+			doc:id="3a8c7564-8a62-478f-b97d-186c5493b851"
+			name="p2pGetTokenActivities-flow" />
+	</flow>
+	<flow
+		name="post:\v1\FirstAdminTokenAudit:application\json:ft-p2p-process-api-config"
+		doc:id="179a81eb-28fc-4dc3-81ba-74471a9d3017">
+		<logger level="INFO" doc:name="Logger"
+			doc:id="8549c6fd-175c-4760-8b54-b76621dfecf4"
+			message="post:\FirstAdminTokenAudit:application\json:ft-p2p-process-api-config" />
+		<flow-ref doc:name="Call FirstAdminTokenAudit"
+			doc:id="5709be99-8a27-4bb6-8dd5-babf2890bfcf"
+			name="FirstAdminTokenAudit-connection" />
+	</flow>
+	<flow
+		name="post:\v1\FirstAdminUpdatePmtStatus:application\json:ft-p2p-process-api-config"
+		doc:id="ae5215e3-926f-489a-a3de-d755e7ca3dfe">
+		<logger level="INFO" doc:name="Logger"
+			doc:id="01075aa8-cbc7-46e2-8e40-9b5f684537f6"
+			message="post:\FirstAdminUpdatePmtStatus:application\json:ft-p2p-process-api-config" />
+		<flow-ref doc:name="Call FirstAdminUpdatePmtStatus"
+			doc:id="3ae1b079-d34e-4a54-9211-85584072a537"
+			name="FirstAdminUpdatePmtStatus-connection" />
+	</flow>
+	<flow
+		name="post:\v1\GetInfo:application\json:ft-p2p-process-api-config"
+		doc:id="c89b9628-3cea-4311-bb85-632597b6bdfd">
+		<flow-ref doc:name="P2GetP2Pinfo-connection"
+			doc:id="ae3197f7-eece-490d-9ced-040ecda5f0e5"
+			name="P2GetP2Pinfo-connection" />
+	</flow>
+	<flow
+		name="post:\v1\GetTokenStatus:application\json:ft-p2p-process-api-config"
+		doc:id="6b039685-0e18-4f59-8740-ce023e39653d">
+		<flow-ref doc:name="GetTokenStatus call"
+			doc:id="ee909cba-e6ff-44b6-b5cb-c9017dd5879f"
+			name="p2pGetTokenStatus-flow" />
+	</flow>
+	<flow
+		name="post:\v1\FraudActivityReport:application\json:ft-p2p-process-api-config"
+		doc:id="a9ef2c45-8052-4f58-a398-9b8ca28128c1">
+		<flow-ref doc:name="FraudActivityReport- call"
+			doc:id="dd2ee2ed-cc6c-4adb-b46f-4e9f999ad4bf"
+			name="FraudActivityReport" />
+	</flow>
+	<flow
+		name="post:\v1\GetAmtLimit:application\json:ft-p2p-process-api-config"
+		doc:id="b79cb048-0d0f-4958-bb03-67705c90ba44">
+		<flow-ref doc:name="p2pGetAmtLimit call"
+			doc:id="203392ab-b49d-40bf-9207-2734554f36e9" name="p2pGetAmtLimit" />
+	</flow>
+	<flow
+		name="post:\v1\GetLockedOutAccts:application\json:ft-p2p-process-api-config"
+		doc:id="e3fce013-fdd9-4679-b25a-253315e28b11">
+		<flow-ref doc:name="P2PGetLockedOutAccts-connection"
+			doc:id="3492446c-00ee-4a82-a9a2-4f497efa00fb"
+			name="P2PGetLockedOutAccts-connection" />
+	</flow>
+	<flow
+		name="post:\v1\GetPmt:application\json:ft-p2p-process-api-config"
+		doc:id="00d5e53f-c8f7-4e6a-b09b-184fb059822c">
+		<flow-ref doc:name="GetPmt call"
+			doc:id="f83ae376-3692-4423-835d-b78dfbeb732e" name="GetPmt-flow" />
+	</flow>
+	<flow
+		name="post:\v1\GetRecipients:application\json:ft-p2p-process-api-config"
+		doc:id="e9078352-e9dc-449b-8091-3df0ec520fbe">
+		<flow-ref doc:name="p2pGetRecipients call"
+			doc:id="e4544130-92fc-409c-b82a-222289a5d3e0"
+			name="P2PGetRecipients-connection" />
+	</flow>
+
+	<flow
+		name="post:\v1\ValidateToken:application\json:ft-p2p-process-api-config">
+		<ee:transform doc:name="inputRequest">
+			<ee:message doc:id="cde8694e-f4c9-40b8-a037-c6c604a67864">
+				<!-- Add your DataWeave script here -->
+			</ee:message>
+			<ee:variables>
+				<ee:set-variable variableName="inputRequest"><![CDATA[ %dw 2.0 output application/json --- payload ]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<flow-ref doc:name="Flow Reference"
+			doc:id="93ffa682-63fa-4cd0-bf7d-9f97294ba8ad" name="P2PValidateToken" />
+	</flow>
+
+
+	<!-- [STUDIO:"ft-p2p-process-apiFlow1"]<flow name="ft-p2p-process-apiFlow1"
+		doc:id="71796ce8-8d36-46dd-bbd5-0257c1fb3f93">
+		<ibm-mq:listener doc:name="On New Message" 
+			doc:id="2af76518-2b38-4257-a0d7-1a5088507462" config-ref="IBM_MQ_Config" 
+			destination="${IBM.MQ.paymentRequestqueueName}"> <ibm-mq:consumer-type > 
+			<ibm-mq:queue-consumer /> </ibm-mq:consumer-type> </ibm-mq:listener>
+		<http:listener doc:name="Listener"
+			doc:id="6dfcc8c4-df95-465a-b2a1-622ea5bf0c9d"
+			config-ref="HTTP_Listener_config" path="/test1" />
+		<logger level="INFO" doc:name="Logger"
+			doc:id="2e0b4276-c1ca-4998-916a-14a1cb9ceeb3"
+			message='#["MQ Connection established"&#93;' />
+		<ee:transform doc:name="input payload"
+			doc:id="1d54f1f2-5b8e-410d-ac4e-71b5ae027e1c">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+&#45;&#45;-
+payload&#93;&#93;></ee:set-payload>
+
+			</ee:message>
+			<ee:variables>
+				<ee:set-variable variableName="inputRequest"><![CDATA[ %dw 2.0 output application/json &#45;&#45;- payload &#93;&#93;></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<flow-ref doc:name="post-P2PValidateToken"
+			doc:id="4ac4b7e4-ad0e-47f5-9a4c-c9f1f122a968" name="P2PValidateToken" />
+	</flow> [STUDIO] -->
+	<flow
+		name="post:\v1\Reset2FACount:application\json:ft-p2p-process-api-config">
+		<flow-ref doc:name="p2pReset2FACount"
+			doc:id="b9798729-4aaa-43e6-99e1-d592739a919c" name="p2pReset2FACount" />
+	</flow>
+	<flow
+		name="post:\v1\ValidateAuthCode:application\json:ft-p2p-process-api-config">
+		<logger level="INFO"
+			message="post:\ValidateAuthCode:application\json:ft-p2p-process-api-config" />
+		<flow-ref doc:name="p2pValidateAuthCodeFlow"
+			doc:id="ff62cfa5-522d-4997-9dc0-92dea98f5106"
+			name="p2pValidateAuthCode_Flow" />
+	</flow>
+	<flow
+		name="get:\v2\ProcessExpiredPmt:application\json:ft-p2p-process-api-config"
+		doc:id="7859e069-93ca-4e65-bc53-9b56e6eaea21">
+		<logger level="INFO" doc:name="Logger"
+			doc:id="354a86de-8515-4609-81cf-c3c3298dd0be"
+			message="post:\ProcessExpiredPmt:application\json:ft-p2p-process-api-config" />
+		<flow-ref doc:name="P2PProcessExpiredPmtFlow"
+			doc:id="20b33907-34fb-4448-8715-90888b570845"
+			name="P2PProcessExpiredPmtFlow" />
+	</flow>
+	<flow
+		name="post:\v1\UpdateTierLimit:application\json:ft-p2p-process-api-config">
+		<ee:transform doc:name="inputRequest"
+			doc:id="ad973e01-6168-490b-80c0-9bae245f1a6a">
+			<ee:message>
+			</ee:message>
+			<ee:variables>
+				<ee:set-variable variableName="inputRequest"><![CDATA[ %dw 2.0 output application/json --- payload ]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<flow-ref doc:name="post-p2pUpdateTierLimit-Connection"
+			doc:id="0b477b9f-1648-40f7-886f-3a9da3faa67f"
+			name="p2pUpdateTierLimit-Connection" />
+	</flow>
+	<flow
+		name="post:\v1\TwoFactorAuth:application\json:ft-p2p-process-api-config">
+		<logger level="INFO"
+			message="post:\TwoFactorAuth:application\json:ft-p2p-process-api-config" />
+		<flow-ref doc:name="Call TwoFactorAuth"
+			doc:id="80b289bd-04f5-400c-8f1a-6ead67ad8a50"
+			name="TwoFactorAuth-connection" />
+	</flow>
+	<flow
+		name="post:\v1\MemberUserFields:application\json:ft-p2p-process-api-config">
+		<logger level="INFO"
+			message="post:\MemberUserFields:application\json:ft-p2p-process-api-config" />
+		<flow-ref doc:name="p2pMemberUserFieldsFlow"
+			doc:id="98edc479-bca7-4a9e-adaa-aaa8fe10d3f7"
+			name="p2pMemberUserFields_Flow" />
+	</flow>
+	<flow
+		name="post:\v1\GetTierLimit:application\json:ft-p2p-process-api-config">
+		<flow-ref doc:name="p2p2-tier-limit-subflow"
+			doc:id="77fe7fad-af66-4f82-a9a6-1f149b040f4f" name="p2p2-tier-limit" />
+	</flow>
+
+	<flow
+		name="post:\v1\SubmitPmt:application\json:ft-p2p-process-api-config"
+		doc:id="1ddedb8c-f6b2-422a-9b21-8b74c4e2c29b">
+		<flow-ref doc:name="call to p2psubmitpmt"
+			doc:id="b202a4ca-c504-4130-acd2-02503ee49164"
+			name="p2pSubmitPmt_Subflow" />
+	</flow>
+	<flow
+		name="post:\v1\MaintainRecipients:application\json:ft-p2p-process-api-config"
+		doc:id="9fb1ffa6-24cf-40ea-b71c-5e694cd48552">
+		<logger level="INFO" doc:name="Logger"
+			doc:id="626118db-b86a-4621-8741-c1771e5e45ef"
+			message="post:\MaintainRecipients:application\json:ft-p2p-process-api-config" />
+		<flow-ref doc:name="Call P2PMaintain Recipients Sub  Flow"
+			doc:id="7747dcfd-f5f8-411b-8677-1e412944ddbf"
+			name="P2PMaintainRecipientsSubFlow" />
+	</flow>
+	<flow
+		name="post:\v1\CancelPmt:application\json:ft-p2p-process-api-config"
+		doc:id="02bce27f-21a8-4cfc-8d9b-b3d134fdea0b">
+		<flow-ref doc:name="p2pcancelpmt-subflow"
+			doc:id="2ad4c5e1-a708-4289-84bb-8cd4de5fa06a" name="p2pcancelpmt" />
+	</flow>
+	<flow
+		name="post:\v1\NotificationOfChange:application\json:ft-p2p-process-api-config"
+		doc:id="e007ec19-ddd9-4c54-b3dc-c584272b2877">
+		<flow-ref doc:name="P2PNotificationOfChangeFlow-subflow"
+			doc:id="c264de75-08a5-415e-b85e-b59c4bbadc59"
+			name="P2PNotificationOfChangeFlow" />
+	</flow>
+	<flow
+		name="post:\v1\UnRegisterToken:application\json:ft-p2p-process-api-config"
+		doc:id="f5202fd4-0b9a-42be-91ed-28aae3f58f49">
+		<logger level="INFO" doc:name="Logger"
+			doc:id="25a3f59a-7b39-4299-a623-0b720b5d2e81"
+			message="get:\UnRegisterToken:application\json:ft-p2p-process-api-config" />
+		<flow-ref doc:name="Call P2P UnRegister Token Flow"
+			doc:id="a486d95c-523d-4523-b051-4291bbc236aa"
+			name="P2PUnRegisterTokenFlow" />
+	</flow>
+	<flow
+		name="post:\v1\GetPendingActivityForToken:application\json:ft-p2p-process-api-config">
+		<logger level="INFO"
+			message="post:\GetPendingActivityForToken:application\json:ft-p2p-process-api-config" />
+		<flow-ref doc:name="Call GetPendingActivityForToken_Subflow"
+			doc:id="b1c571a3-64a0-43df-9550-4f9d89713b94"
+			name="GetPendingActivityForToken_Subflow" />
+	</flow>
+	<flow
+		name="post:\v1\GetOrganizations:application\json:ft-p2p-process-api-config"
+		doc:id="ef8f7351-d599-428a-bdd2-267bbc0ca10e">
+		<logger level="INFO" doc:name="Logger"
+			doc:id="f5836f0d-7b6a-485d-a689-ed75856bcd56"
+			message="post:\PendingPaymentNotification:application\json:ft-p2p-process-api-config" />
+		<flow-ref doc:name="P2PGetOrganizations"
+			doc:id="b0ba9ba1-6f69-4548-b314-5761adca5f3a"
+			name="P2PGetOrganizations_Subflow" />
+	</flow>
+	<flow
+		name="post:\v1\RegisterToken:application\json:ft-p2p-process-api-config"
+		doc:id="1eafda44-e4fe-4249-ab79-1135bc10b3cc">
+		<flow-ref doc:name="P2PNotificationOfChangeFlow-subflow"
+			doc:id="3d41e1f3-16a8-430f-b774-65294be70bc8"
+			name="P2PRegisterTokenFlow" />
+	</flow>
+
+	<flow
+		name="post:\v1\CXPingCLX:application\json:ft-p2p-process-api-config">
+		<logger level="INFO"
+			message="post:\CXPingCLX:application\json:ft-p2p-process-api-config" />
+		<flow-ref doc:name="Flow CXPing-CLX"
+			doc:id="e07e5006-4aab-4d88-b818-47edf1c8f498" name="CXPing-CLX" />
+	</flow>
+	<flow
+		name="post:\v1\CheckCXCConnection:application\json:ft-p2p-process-api-config">
+		<logger level="INFO"
+			message="post:\CheckCXCConnection:application\json:ft-p2p-process-api-config" />
+		<flow-ref doc:name="check-ftcxcdataservice-connection"
+			doc:id="51f39e29-c1c0-462c-a22f-a68e6be2d9e7"
+			name="check-ftcxcdataservice-connection" />
+	</flow>
+	<flow
+		name="post:\v1\FundsAvailability:application\json:ft-p2p-process-api-config">
+		<logger level="INFO"
+			message="post:\FundsAvailability:application\json:ft-p2p-process-api-config" />
+		<flow-ref doc:name="p2pFundsAvailabilityFlow"
+			doc:id="f54d442f-1adf-4664-a328-c890de148d4e"
+			name="p2pFundsAvailabilityFlow" />
+	</flow>
+	<flow name="post:\v1\GetLockedOutAccts:ft-p2p-process-api-config"
+		doc:id="2560aa6b-29c5-4a13-98cb-cf497a5bd18d">
+		<flow-ref doc:name="P2PGetLockedOutAccts-connection-post"
+			doc:id="4f3d61e7-df33-4c4e-860a-7cac0bcd506c"
+			name="P2PGetLockedOutAccts-connection" />
+	</flow>
+	<flow
+		name="post:\v1\FirstAdminPmtUpdateAudit:ft-p2p-process-api-config"
+		doc:id="94cc34f4-1fbe-4bff-8392-385315c33124">
+		<flow-ref doc:name="p2pfirstAdminPmtUpdateAudit-connection"
+			doc:id="ee7dffb5-5818-42ed-bf37-2c37c882537c"
+			name="p2pfirstAdminPmtUpdateAudit-connection" />
+	</flow>
+
+	<flow name="post:\v1\GetRecipients:ft-p2p-process-api-config"
+		doc:id="bb70faaf-0a80-4523-ab33-802ecef0e71b">
+		<flow-ref doc:name="P2PGetRecipients-connection-post"
+			doc:id="dfca7101-d8f1-4130-9825-f63104cb652f"
+			name="P2PGetRecipients-connection" />
+	</flow>
+	<flow
+		name="post:\v1\GetMemberInfoExt:application\json:ft-p2p-process-api-config">
+		<logger level="INFO"
+			message="post:\v1\GetMemberInfoExt:application\json:ft-p2p-process-api-config" />
+		<flow-ref doc:name="Call p2pGetMemberInfoExt-flow"
+			doc:id="07f6aaa8-d6fb-4748-89ca-1c0e1b56771c"
+			name="p2pGetMemberInfoExt-flow" />
+	</flow>
+	<flow
+		name="post:\v1\AddToken:application\json:ft-p2p-process-api-config">
+		<logger level="INFO"
+			message="post:\v1\AddToken:application\json:ft-p2p-process-api-config" />
+		<flow-ref doc:name="call to P2PAddToken"
+			doc:id="23249303-4174-4838-8030-dd23e915be36" name="p2pAddToken" />
+	</flow>
+	<flow
+		name="get:\v2\ProcessPendingNotification:application\json:ft-p2p-process-api-config"
+		doc:id="f7d21dc0-c185-4fab-bcb0-b7567bd1b6fe">
+		<logger level="INFO" doc:name="Logger"
+			doc:id="2729c4af-fde2-4cff-a5b5-4ed0a5184f76"
+			message="post:\v2\PendingPaymentNotification:application\json:ft-p2p-process-api-config" />
+		<flow-ref doc:name="P2PPendingPaymentNotification"
+			doc:id="efa8072c-5cce-4c07-b4a8-c4cf98876c7b"
+			name="P2PPendingPaymentNotification" />
+	</flow>
+	<flow
+		name="post:\v1\UpdateCustomerInfo:application\json:ft-p2p-process-api-config"
+		doc:id="704f2e2b-7d69-44ac-b1fc-51c1526b2bd4">
+		<flow-ref doc:name="call to p2pUpdatecustomerInfo_Subflow"
+			doc:id="59fa74cd-dcab-4f75-aaec-cae07f21ae89"
+			name="p2pUpdatecustomerInfo_Subflow" />
+
+	</flow>
+	<flow name="ft-p2p-process-api-P2PGetDebitTransactionRecord"
+		doc:id="0b0ce294-a4ab-4c67-86c6-186ebd81092e">
+		<ibm-mq:listener doc:name="On New Message -debitNetworkTransactionRecon" doc:id="7061ad30-22b0-4fb2-9e1d-98020cfaae27" config-ref="IBM_MQ_Config" destination="${IBM.MQ.debitNetworkTransactionRecon}" ackMode="IMMEDIATE" numberOfConsumers="1" >
+			<ibm-mq:consumer-type >
+				<ibm-mq:queue-consumer />
+			</ibm-mq:consumer-type>
+		</ibm-mq:listener>
+		<logger level="INFO" doc:name="Logger"
+			doc:id="20c0d327-39ab-48b5-af4c-f2ca950bbc91"
+			message='#["MQ Connection established"]' />
+		<logger level="INFO" doc:name="Logger" doc:id="1d897c8e-7f0f-4e72-8d65-751323617ba4" message="#[payload]"/>
+		<flow-ref
+			doc:name="P2PGetDebitTransactionRecordSub_Flow call"
+			doc:id="b3497a6b-9d5b-48aa-91d6-12bc1bafc1ea"
+			name="P2PGetDebitTransactionRecordSub_Flow" />
+		<error-handler ref="global-error-handler" />
+
+	</flow>
+	<flow name="ft-p2p-process-api-OnPaymentRequestChangeNotification"
+		doc:id="acecaab1-426d-48c9-b7cc-6511c144f0f4" initialState="${IBM.MQ.initialState}">
+		<ibm-mq:listener
+			doc:name="On Payment Request Change"
+			doc:id="1c95a38a-223c-4d87-874b-d77f68b50ab7"
+			config-ref="IBM_MQ_Config"
+			destination="${IBM.MQ.changePaymentRequestqueueName}"
+			ackMode="IMMEDIATE" numberOfConsumers="1">
+			<ibm-mq:consumer-type>
+				<ibm-mq:queue-consumer />
+			</ibm-mq:consumer-type>
+		</ibm-mq:listener>
+		<logger level="INFO" doc:name="Logger"
+			doc:id="6ff24e8f-2a3b-4ff4-84d4-e31787277af1"
+			message='#["On Payment Request Change Notification::MQ Connection established"]' />
+		<flow-ref
+			doc:name="onPayment Request Change Notification Flow Reference"
+			doc:id="696ea2d0-55ac-4d28-9c1e-af5526361c9c"
+			name="OnPaymentRequestChangeNotificationFlow" />
+	</flow>
+	<flow name="ft-p2p-process-api-OnNewPaymentNotification"
+		doc:id="1b86d943-8da5-4bff-a336-5519eb6691ea" initialState="${IBM.MQ.initialState}">
+		<ibm-mq:listener doc:name="OnNewPaymentNotification"
+			doc:id="ba3ea5a2-877c-481a-a029-12bafe29bd5f"
+			config-ref="IBM_MQ_Config"
+			destination="${IBM.MQ.onNewPaymentNotification}" ackMode="IMMEDIATE"
+			numberOfConsumers="1">
+			<ibm-mq:consumer-type>
+				<ibm-mq:queue-consumer />
+			</ibm-mq:consumer-type>
+		</ibm-mq:listener>
+		<logger level="INFO" doc:name="MQ Connection"
+			doc:id="8707de94-60ad-486e-82e2-f83e83d233f7"
+			message='#["On New Payment Notification::MQ Connection established"]' />
+		<ee:transform doc:name="input payload"
+			doc:id="4760219e-36e7-4544-bda8-9d94795b676b">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<logger level="INFO" doc:name="Logger"
+			doc:id="9a0921a9-4058-45b4-ac1b-d841d60684ac"
+			message="After Converting Request into Json format......#[payload]" />
+		<flow-ref doc:name="onNewPaymentNotificationSub_Flow call"
+			doc:id="73e9d567-256a-424e-9dec-e36073a1bc94"
+			name="P2POnNewPaymentNotificationSub_Flow" />
+		<error-handler ref="global-error-handler" />
+	</flow>
+
+
+	<flow name="ft-p2p-process-api-OnOrganizationChangeNotification"
+		doc:id="e4196283-67ba-4584-a44a-666c1ec0bd1c" initialState="${IBM.MQ.initialState}">
+		<ibm-mq:listener doc:name="On Organization Change"
+			doc:id="a0d75ee2-4c88-407c-a8f5-5043ffea5846"
+			config-ref="IBM_MQ_Config" destination="${IBM.MQ.OrgChangequeueName}"
+			ackMode="IMMEDIATE" numberOfConsumers="1">
+			<ibm-mq:consumer-type>
+				<ibm-mq:queue-consumer />
+			</ibm-mq:consumer-type>
+		</ibm-mq:listener>
+		<!-- [STUDIO:"Listener"]<http:listener doc:name="Listener" doc:id="c34c12b6-8577-4168-9b87-58b33cfa2f10" 
+			config-ref="ft-p2p-papi-httpListenerConfig" path="/test"/> [STUDIO] -->
+		<logger level="INFO" doc:name="MQ Connection established"
+			doc:id="1c3fd1b6-4400-4b5f-a82a-de942bf1a6cb"
+			message='#["On Organization Change Notification::MQ Connection established"]' />
+		<logger level="INFO" doc:name="Logger- input payload" doc:id="b2b6c516-1a0e-4793-b89f-b4028ae430e4" message="#[payload]"/>
+		<flow-ref doc:name="OnOrganizationChangeNotification call"
+			doc:id="1e838e0a-74e6-462f-a50a-3d0220d1898d"
+			name="P2POnOrganizationChangeNotification_Subflow" />
+	</flow>
+	<flow name="ft-p2p-process-api-OnCustomerChangeNotification"
+		doc:id="58fc2721-74b3-47b1-aef1-b8a7455017fc" initialState="${IBM.MQ.initialState}">
+		<ibm-mq:listener
+			doc:name="OnCustomerChangeNotification"
+			doc:id="60904ba8-e5e0-4079-84fe-56a6c181a6fa"
+			config-ref="IBM_MQ_Config"
+			destination="${IBM.MQ.onCustomerChangeNotification}"
+			ackMode="IMMEDIATE" numberOfConsumers="1">
+			<ibm-mq:consumer-type>
+				<ibm-mq:queue-consumer />
+			</ibm-mq:consumer-type>
+		</ibm-mq:listener>
+		<logger level="INFO" doc:name="MQ Request"
+			doc:id="b106e2b4-b186-4e3b-afcc-241903991a91"
+			message='#["On Customer Change Notification::MQ Connection established"]' />
+		<ee:transform doc:name="input payload"
+			doc:id="137d9e45-e80e-4548-a7bc-376dfa6976d9">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<flow-ref doc:name="P2POnCustomerChangeNotification call"
+			doc:id="601187e0-5637-4eda-90c6-be3e7e901b5c"
+			name="P2POnCustomerChangeNotificationSub_Flow" />
+		<error-handler ref="global-error-handler" />
+	</flow>
+	<flow name="ft-p2p-process-api-OnNewPaymentRequestNotification"
+		doc:id="100b3076-356c-474a-9bea-3790100b42da" initialState="${IBM.MQ.initialState}">
+		<ibm-mq:listener doc:name="On New Payment Request"
+			doc:id="d8cd221a-d1a2-41ba-9035-18f18cdc9fa8"
+			config-ref="IBM_MQ_Config"
+			destination="${IBM.MQ.paymentRequestqueueName}" ackMode="IMMEDIATE"
+			numberOfConsumers="1">
+			<ibm-mq:consumer-type>
+				<ibm-mq:queue-consumer />
+			</ibm-mq:consumer-type>
+			<ibm-mq:reply-to-response
+				persistentDelivery="false" disableMessageId="false"
+				disableMessageTimestamp="false" sendCorrelationId="ALWAYS" />
+		</ibm-mq:listener>
+		<logger level="INFO" doc:name="MQ Connection established"
+			doc:id="44f5ce48-0be9-402e-84bc-5bd162185f78"
+			message='#["On New Payment Request Notification::MQ Connection established"]' />
+		<flow-ref doc:name="OnNewPaymentRequestNotification call"
+			doc:id="a1907ad0-a2a9-46e4-9092-11ce07b6c37d"
+			name="P2POnNewPaymentRequestNotification_Subflow" />
+	</flow>
+	<flow name="ft-p2p-process-api-OnPaymentStatusChangeNotification"
+		doc:id="e37bf530-a965-4f35-9d16-5e2d96cb1541" initialState="${IBM.MQ.initialState}">
+		<ibm-mq:listener doc:name="On Payment Status Change"
+			doc:id="4dafbf1e-1cf1-49ce-bb26-225d09cab6e1"
+			config-ref="IBM_MQ_Config"
+			destination="${IBM.MQ.PaymentStatusChange}" ackMode="IMMEDIATE"
+			numberOfConsumers="1">
+			<ibm-mq:consumer-type>
+				<ibm-mq:queue-consumer />
+			</ibm-mq:consumer-type>
+			<ibm-mq:reply-to-response
+				persistentDelivery="false" disableMessageId="false"
+				disableMessageTimestamp="false" sendCorrelationId="ALWAYS" />
+		</ibm-mq:listener>
+		<logger level="INFO" doc:name="PaymentChangeMQLogger"
+			doc:id="c1de3811-bd51-421b-8922-3a4a1b56d314"
+			message='#["On Payment Status change Notification::MQ Connection established"]' />
+		<flow-ref doc:name="P2POnPaymentStatusChangeNotification"
+			doc:id="62d1e14e-b68a-4b4f-80b5-a2f571caa644"
+			name="P2POnPaymentStatusChangeNotification_Subflow" />
+	</flow>
+	<flow name="ft-p2p-process-api-OnTokenStatusChangeNotification"
+		doc:id="23f93acc-ef6f-46fe-8e55-6ede97deeffc" initialState="${IBM.MQ.initialState}">
+		<ibm-mq:listener
+			doc:name="On Token Status Change Notification"
+			doc:id="f29c9983-041e-41da-9611-68841ff6c5d3"
+			config-ref="IBM_MQ_Config" destination="${IBM.MQ.TokenStatusChange}"
+			ackMode="IMMEDIATE" numberOfConsumers="1">
+			<ibm-mq:consumer-type>
+				<ibm-mq:queue-consumer />
+			</ibm-mq:consumer-type>
+			<ibm-mq:reply-to-response
+				sendCorrelationId="ALWAYS" outboundContentType="text/plain"
+				persistentDelivery="false" disableMessageId="false"
+				disableMessageTimestamp="false" />
+		</ibm-mq:listener>
+		<logger level="INFO" doc:name="Logger"
+			doc:id="612c5153-7428-4e33-bdfc-8a249c080877"
+			message='#["OnTokenStatusChange-MQ Connection established"]' />
+		<flow-ref doc:name="P2POnTokenStatusChangeNotification"
+			doc:id="32e960a3-f74c-47b4-98cf-b7c6dc67e717"
+			name="P2POnTokenStatusChangeNotification_Subflow" />
+	</flow>
+	<!-- ========================================================= Reprocess 
+		Flow: OnOrganizationChangeNotification ========================================================= -->
+	<flow
+		name="get:\v2\reprocess\OnOrganizationChangeNotification:application\json:ft-p2p-process-api-config"
+		doc:id="8ed177ff-e878-45c7-89df-3b7e13c4a6ea">
+
+		<!-- Build S3 File Path for Reprocessing -->
+		<set-variable doc:name="Build AWS File Path"
+			variableName="awsFilePath"
+			doc:id="dc1316cd-4da6-46c5-a3fd-5ca49979583f"
+			value="#[output application/java&#10;---&#10;((p('aws.s3.reprocessFolder') ++ '/' ++ p('IBM.MQ.OrgChangequeueName') ++ '/') replace &quot;FTD&quot; with &quot;FTF&quot;) replace &quot;FTQ&quot; with &quot;FTF&quot;]" />
+
+		<!-- List Files in S3 Folder -->
+		<s3:list-objects doc:name="List Files from S3 Folder"
+			config-ref="Amazon_S3_Configuration" bucketName="${aws.s3.bucket}"
+			doc:id="9b7dfc80-2124-4fd9-befb-96d16376bcf5"
+			prefix="#[vars.awsFilePath]" />
+
+		<!-- Transform S3 Object Metadata -->
+		<ee:transform doc:name="Transform S3 Object Metadata"
+			doc:id="5fa7e3b3-ffd1-4545-9b68-62467c527152">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+((flatten([payload])) map {
+  filePath: $.key,
+  fileName: trim(((($.key splitBy "/")[-1]) splitBy ".xml")[0])
+}) filter $.filePath != vars.awsFilePath]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+
+		<!-- Check If S3 Files Exist and not folder -->
+		<choice doc:name="Check If S3 Files Exist and not folder">
+			<when expression="#[sizeOf(payload) > 0]">
+				<logger level="INFO" doc:name="Log File Count"
+					message="Total Number of files received - #[sizeOf(payload)] at #[now() as String]"
+					doc:id="ebd4096a-8e6d-4c0f-bcaa-0ce905b73409" />
+				<parallel-foreach
+					doc:name="Process Each S3 File in Parallel" collection="#[payload]">
+					<tracing:with-correlation-id
+						doc:name="Assign Correlation ID per File"
+						correlationId='#[(correlationId default uuid()) ++ "." ++ payload.fileName]'>
+						<set-variable doc:name="Store Local File Metadata"
+							variableName="localPayload" value="#[payload]"
+							doc:id="d58e8349-9082-4a81-b0da-8672c824e0d6" />
+						<logger level="INFO" doc:name="Log Reprocess Start"
+							message="Reprocessing request received for file #[vars.localPayload.fileName]. Invoking the flow."
+							doc:id="60e89f5f-2581-4308-9982-9f5701b845d6" />
+						<s3:get-object doc:name="Read S3 File Content"
+							config-ref="Amazon_S3_Configuration"
+							bucketName="${aws.s3.bucket}" key="#[payload.filePath]"
+							doc:id="127b22a6-eb4a-4609-aa9d-c965f8f4c73d" />
+						<flow-ref
+							doc:name="Invoke Organization Change Processing Flow"
+							name="ft-p2p-process-api-OnOrganizationChangeNotification"
+							doc:id="e6c2e83a-4041-4c3d-9872-1ce5d52338c4" />
+						<async doc:name="Delete S3 File Async">
+							<s3:delete-object doc:name="Delete S3 File"
+								config-ref="Amazon_S3_Configuration"
+								bucketName="${aws.s3.bucket}"
+								doc:id="50e68be2-04fd-4dcd-97e5-6552b11e7fa3"
+								key="#[vars.localPayload.filePath]" />
+							<logger level="INFO" doc:name="Log Delete Response"
+								message="File delete response - #[output application/json --- payload]"
+								doc:id="3e742637-38de-4227-857d-f28b92da0484" />
+						</async>
+					</tracing:with-correlation-id>
+				</parallel-foreach>
+			</when>
+			<otherwise>
+				<logger level="INFO" doc:name="Log Zero Files Found"
+					message="Total records are 0 so not processing the flow"
+					doc:id="0ae0a4e4-15c6-4b54-805d-0b00166b5a81" />
+			</otherwise>
+		</choice>
+
+		<!-- Final Response -->
+		<set-payload doc:name="Set Success Response"
+			value='#[output application/json --- {"message":"onOrganizationChangeNotification re-process completed successfully"}]'
+			doc:id="33e79c70-1465-4212-85ae-b794c37f16a3" />
+	</flow>
+
+	<!-- ========================================================= Reprocess 
+		Flow: OnNewPaymentRequestNotification ========================================================= -->
+	<flow
+		name="get:\v2\reprocess\OnNewPaymentRequestNotification:application\json:ft-p2p-process-api-config"
+		doc:id="faef8782-2a65-4852-a933-920e08e046ce">
+
+		<set-variable doc:name="Build AWS File Path"
+			variableName="awsFilePath"
+			doc:id="e5b437d3-84df-4fd8-b1df-921dc26e5c1e"
+			value="#[output application/java&#10;---&#10;((p('aws.s3.reprocessFolder') ++ '/' ++ p('IBM.MQ.paymentRequestqueueName') ++ '/') replace &quot;FTD&quot; with &quot;FTF&quot;) replace &quot;FTQ&quot; with &quot;FTF&quot;]" />
+
+		<s3:list-objects doc:name="List Files from S3 Folder"
+			config-ref="Amazon_S3_Configuration" bucketName="${aws.s3.bucket}"
+			doc:id="45114b37-c08a-4230-8cea-e560c9d13f00"
+			prefix="#[vars.awsFilePath]" />
+
+		<ee:transform doc:name="Transform S3 Object Metadata"
+			doc:id="9cf0b247-784b-4dc0-aa84-36cdf25360f0">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+((flatten([payload])) map {
+  filePath: $.key,
+  fileName: trim(((($.key splitBy "/")[-1]) splitBy ".xml")[0])
+}) filter $.filePath != vars.awsFilePath]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+
+		<choice doc:name="Check If S3 Files Exist and not folder"
+			doc:id="f13a9939-5268-494e-a48f-eebd79fe4679">
+			<when expression="#[sizeOf(payload) > 0]">
+				<logger level="INFO" doc:name="Log File Count"
+					message="Total Number of files received - #[sizeOf(payload)] at #[now() as String]"
+					doc:id="40e411df-e678-4c2e-963e-b66279f6816a" />
+				<parallel-foreach
+					doc:name="Process Each S3 File in Parallel" collection="#[payload]">
+					<tracing:with-correlation-id
+						doc:name="Assign Correlation ID per File"
+						correlationId='#[(correlationId default uuid()) ++ "." ++ payload.fileName]'>
+						<set-variable doc:name="Store Local File Metadata"
+							variableName="localPayload" value="#[payload]"
+							doc:id="65203b12-b677-44cc-bce5-b3057dc6715c" />
+						<logger level="INFO" doc:name="Log Reprocess Start"
+							message="Reprocessing request received for file #[vars.localPayload.fileName]. Invoking the flow."
+							doc:id="b3596cde-17c0-4e78-b7c7-851c6bc84f25" />
+						<s3:get-object doc:name="Read S3 File Content"
+							config-ref="Amazon_S3_Configuration"
+							bucketName="${aws.s3.bucket}"
+							doc:id="b7695035-6f7a-45ac-a091-e3513fd35181"
+							key="#[payload.filePath]" />
+						<flow-ref
+							doc:name="Invoke New Payment Request Processing Flow"
+							name="ft-p2p-process-api-OnNewPaymentRequestNotification"
+							doc:id="0f0179f4-cdcf-4105-a8be-ed2fd455a836" />
+						<async doc:name="Delete S3 File Async">
+							<s3:delete-object doc:name="Delete S3 File"
+								config-ref="Amazon_S3_Configuration"
+								bucketName="${aws.s3.bucket}"
+								doc:id="0957d5be-e9dd-4a52-a1a5-d64113bdc486"
+								key="#[vars.localPayload.filePath]" />
+							<logger level="INFO" doc:name="Log Delete Response"
+								message="File delete response - #[output application/json --- payload]"
+								doc:id="ed84a803-d9be-4a6e-926d-abd4a154d10b" />
+						</async>
+					</tracing:with-correlation-id>
+				</parallel-foreach>
+			</when>
+			<otherwise>
+				<logger level="INFO" doc:name="Log Zero Files Found"
+					message="Total records are 0 so not processing the flow"
+					doc:id="ba3d04ee-12e3-428e-be96-cc665b1d7dfb" />
+			</otherwise>
+		</choice>
+
+		<set-payload doc:name="Set Success Response"
+			value='#[output application/json --- {"message":"onNewPaymentRequestNotification re-process completed successfully"}]'
+			doc:id="e471b92f-d225-4e4f-9dd9-b55049588230" />
+	</flow>
+
+	<!-- ========================================================= Reprocess 
+		Flow: OnPaymentStatusChangeNotification ========================================================= -->
+	<flow
+		name="get:\v2\reprocess\OnPaymentStatusChangeNotification:application\json:ft-p2p-process-api-config"
+		doc:id="45c1c0f0-e6a9-4dcd-bfc7-d2dd7c180fee">
+
+		<set-variable doc:name="Build AWS File Path"
+			variableName="awsFilePath"
+			doc:id="73d85830-bfb2-4fd6-8d23-cdc5c7935f67"
+			value="#[output application/java&#10;---&#10;((p('aws.s3.reprocessFolder') ++ '/' ++ p('IBM.MQ.PaymentStatusChange') ++ '/') replace &quot;FTD&quot; with &quot;FTF&quot;) replace &quot;FTQ&quot; with &quot;FTF&quot;]" />
+
+		<s3:list-objects doc:name="List Files from S3 Folder"
+			config-ref="Amazon_S3_Configuration"
+			doc:id="657c1813-9a22-40c5-88a1-de77958bf99f"
+			bucketName="${aws.s3.bucket}" prefix="#[vars.awsFilePath]" />
+
+		<ee:transform doc:name="Transform S3 Object Metadata"
+			doc:id="e9578d51-7548-4a3d-ba84-83d0e698f5fc">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+((flatten([payload])) map {
+  filePath: $.key,
+  fileName: trim(((($.key splitBy "/")[-1]) splitBy ".xml")[0])
+}) filter $.filePath != vars.awsFilePath]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+
+		<choice doc:name="Check If S3 Files Exist and not folder"
+			doc:id="6d622763-cf5a-4147-a700-0806f8c5bb2a">
+			<when expression="#[sizeOf(payload) > 0]">
+				<logger level="INFO" doc:name="Log File Count"
+					message="Total Number of files received - #[sizeOf(payload)] at #[now() as String]"
+					doc:id="7bfb838a-0180-4f3a-8c87-8bf0afc35b30" />
+				<parallel-foreach
+					doc:name="Process Each S3 File in Parallel" collection="#[payload]">
+					<tracing:with-correlation-id
+						doc:name="Assign Correlation ID per File"
+						correlationId='#[(correlationId default uuid()) ++ "." ++ payload.fileName]'>
+						<set-variable doc:name="Store Local File Metadata"
+							variableName="localPayload" value="#[payload]"
+							doc:id="b74f1920-3fe4-4331-a6d2-8f55c428c9d7" />
+						<logger level="INFO" doc:name="Log Reprocess Start"
+							message="Reprocessing request received for file #[vars.localPayload.fileName]. Invoking the flow."
+							doc:id="ae6dad07-cab1-415d-9b91-db1c1b469984" />
+						<s3:get-object doc:name="Read S3 File Content"
+							config-ref="Amazon_S3_Configuration"
+							bucketName="${aws.s3.bucket}"
+							doc:id="9275a2cd-f53c-4c97-9451-d5b05fa51db8"
+							key="#[payload.filePath]" />
+						<flow-ref
+							doc:name="Invoke Payment Status Change Processing Flow"
+							name="ft-p2p-process-api-OnPaymentStatusChangeNotification"
+							doc:id="2631b914-f503-49d2-81b9-6aed9bd0f7fb" />
+						<async doc:name="Delete S3 File Async">
+							<s3:delete-object doc:name="Delete S3 File"
+								config-ref="Amazon_S3_Configuration"
+								bucketName="${aws.s3.bucket}"
+								doc:id="4102df7b-5dee-4082-a6fd-5724ef9f1462"
+								key="#[vars.localPayload.filePath]" />
+							<logger level="INFO" doc:name="Log Delete Response"
+								doc:id="a9e5468a-0a29-4d16-902e-e321873dab13"
+								message="File delete response - #[output application/json --- payload]" />
+						</async>
+					</tracing:with-correlation-id>
+				</parallel-foreach>
+			</when>
+			<otherwise>
+				<logger level="INFO" doc:name="Log Zero Files Found"
+					doc:id="37aa8afd-0c7e-4c6a-9475-68aee35b0a11"
+					message="Total records are 0 so not processing the flow" />
+			</otherwise>
+		</choice>
+
+		<set-payload doc:name="Set Success Response"
+			doc:id="adb78ffa-540d-497f-afbe-1c34ba6d3737"
+			value='#[output application/json --- {"message":"onPaymentStatusChangeNotification re-process completed successfully"}]' />
+	</flow>
+
+	<!-- ========================================================= Reprocess 
+		Flow: OnTokenStatusChangeNotification ========================================================= -->
+	<flow
+		name="get:\v2\reprocess\OnTokenStatusChangeNotification:application\json:ft-p2p-process-api-config">
+
+		<set-variable doc:name="Build AWS File Path"
+			variableName="awsFilePath"
+			doc:id="f39237cb-73f1-4bbb-857b-96f78cd2ab77"
+			value="#[output application/java&#10;---&#10;((p('aws.s3.reprocessFolder') ++ '/' ++ p('IBM.MQ.TokenStatusChange') ++ '/') replace &quot;FTD&quot; with &quot;FTF&quot;) replace &quot;FTQ&quot; with &quot;FTF&quot;]" />
+
+		<s3:list-objects doc:name="List Files from S3 Folder"
+			config-ref="Amazon_S3_Configuration" bucketName="${aws.s3.bucket}"
+			doc:id="07093572-686c-4a1c-b3d2-30b70bdab6f8"
+			prefix="#[vars.awsFilePath]" />
+
+		<ee:transform doc:name="Transform S3 Object Metadata"
+			doc:id="4f67603b-1c61-40ea-a62a-54ca7f6834ef">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+((flatten([payload])) map {
+  filePath: $.key,
+  fileName: trim(((($.key splitBy "/")[-1]) splitBy ".xml")[0])
+}) filter $.filePath != vars.awsFilePath]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+
+		<choice doc:name="Check If S3 Files Exist and not folder"
+			doc:id="059add12-c855-45de-8484-96063a74a9cb">
+			<when expression="#[sizeOf(payload) > 0]">
+				<logger level="INFO" doc:name="Log File Count"
+					message="Total Number of files received - #[sizeOf(payload)] at #[now() as String]"
+					doc:id="c44c44f6-c3d4-4c10-903f-3767be887ace" />
+				<parallel-foreach
+					doc:name="Process Each S3 File in Parallel" collection="#[payload]">
+					<tracing:with-correlation-id
+						doc:name="Assign Correlation ID per File"
+						correlationId='#[(correlationId default uuid()) ++ "." ++ payload.fileName]'>
+						<set-variable doc:name="Store Local File Metadata"
+							variableName="localPayload" value="#[payload]"
+							doc:id="d37fabc8-de65-4849-9bd1-af883da713f9" />
+						<logger level="INFO" doc:name="Log Reprocess Start"
+							message="Reprocessing request received for file #[vars.localPayload.fileName]. Invoking the flow."
+							doc:id="9c657016-1bb6-4c56-88ed-2ab85f0c0a7a" />
+						<s3:get-object doc:name="Read S3 File Content"
+							config-ref="Amazon_S3_Configuration"
+							bucketName="${aws.s3.bucket}"
+							doc:id="444f00bd-a42a-4594-8a8c-50cf0d2f2bd0"
+							key="#[payload.filePath]" />
+						<flow-ref
+							doc:name="Invoke Token Status Change Processing Flow"
+							name="ft-p2p-process-api-OnTokenStatusChangeNotification"
+							doc:id="ca1ddbee-35b3-4a5c-b4c9-fccf147997de" />
+						<async doc:name="Delete S3 File Async">
+							<s3:delete-object doc:name="Delete S3 File"
+								config-ref="Amazon_S3_Configuration"
+								bucketName="${aws.s3.bucket}"
+								doc:id="fdd1ab2a-057d-40d6-87db-c0fe328db08b"
+								key="#[vars.localPayload.filePath]" />
+							<logger level="INFO" doc:name="Log Delete Response"
+								message="File delete response - #[output application/json --- payload]"
+								doc:id="9d794201-073d-4826-8baf-ed5c9ae7948e" />
+						</async>
+					</tracing:with-correlation-id>
+				</parallel-foreach>
+			</when>
+			<otherwise>
+				<logger level="INFO" doc:name="Log Zero Files Found"
+					message="Total records are 0 so not processing the flow"
+					doc:id="9138e59a-95c6-4dd8-8a36-7f42f4c99aa3" />
+			</otherwise>
+		</choice>
+
+		<set-payload doc:name="Set Success Response"
+			doc:id="d16fad7c-bfd5-4365-ba05-120ccbd041e3"
+			value='#[output application/json --- {"message":"onTokenStatusChangeNotification re-process completed successfully"}]' />
+	</flow>
+
+	<!-- ========================================================= Reprocess 
+		Flow: OnPaymentRequestChangeNotification ========================================================= -->
+	<flow
+		name="get:\v2\reprocess\OnPaymentRequestChangeNotification:application\json:ft-p2p-process-api-config"
+		doc:id="cc8183f9-0f4e-451e-8145-50d750973f98">
+
+		<set-variable doc:name="Build AWS File Path"
+			variableName="awsFilePath"
+			doc:id="dd25de8e-0d7f-4467-93a4-1946952b5e19"
+			value="#[output application/java&#10;---&#10;((p('aws.s3.reprocessFolder') ++ '/' ++ p('IBM.MQ.changePaymentRequestqueueName') ++ '/') replace &quot;FTD&quot; with &quot;FTF&quot;) replace &quot;FTQ&quot; with &quot;FTF&quot;]" />
+
+		<s3:list-objects doc:name="List Files from S3 Folder"
+			config-ref="Amazon_S3_Configuration" bucketName="${aws.s3.bucket}"
+			doc:id="d6e45ed4-d82d-4fcb-b279-530b6fc58293"
+			prefix="#[vars.awsFilePath]" />
+
+		<ee:transform doc:name="Transform S3 Object Metadata"
+			doc:id="2ba7e7e4-6d7c-4044-8340-050e763ca8dc">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+((flatten([payload])) map {
+  filePath: $.key,
+  fileName: trim(((($.key splitBy "/")[-1]) splitBy ".xml")[0])
+}) filter $.filePath != vars.awsFilePath]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+
+		<choice doc:name="Check If S3 Files Exist and not folder"
+			doc:id="fbc71316-4013-48c6-a17a-ae14a6f73b18">
+			<when expression="#[sizeOf(payload) > 0]">
+				<logger level="INFO" doc:name="Log File Count"
+					message="Total Number of files received - #[sizeOf(payload)] at #[now() as String]"
+					doc:id="e0aa999e-d18d-4c33-8800-5f8fdc5a5362" />
+				<parallel-foreach
+					doc:name="Process Each S3 File in Parallel" collection="#[payload]">
+					<tracing:with-correlation-id
+						doc:name="Assign Correlation ID per File"
+						correlationId='#[(correlationId default uuid()) ++ "." ++ payload.fileName]'>
+						<set-variable doc:name="Store Local File Metadata"
+							variableName="localPayload" value="#[payload]"
+							doc:id="2ba5db3e-9172-4459-80b9-68453af5c794" />
+						<logger level="INFO" doc:name="Log Reprocess Start"
+							message="Reprocessing request received for file #[vars.localPayload.fileName]. Invoking the flow."
+							doc:id="767a887e-89e5-4e0c-93df-9ed8ccd082d5" />
+						<s3:get-object doc:name="Read S3 File Content"
+							config-ref="Amazon_S3_Configuration"
+							bucketName="${aws.s3.bucket}"
+							doc:id="40be55bb-c913-4bde-b95e-ea0079e61767"
+							key="#[payload.filePath]" />
+						<flow-ref
+							doc:name="Invoke Payment Request Change Processing Flow"
+							name="ft-p2p-process-api-OnPaymentRequestChangeNotification"
+							doc:id="08a980d4-8f77-4707-95f8-550b4fad96ab" />
+						<async doc:name="Delete S3 File Async">
+							<s3:delete-object doc:name="Delete S3 File"
+								config-ref="Amazon_S3_Configuration"
+								bucketName="${aws.s3.bucket}"
+								doc:id="666441e3-2097-4b32-9a46-e1eb88151256"
+								key="#[vars.localPayload.filePath]" />
+							<logger level="INFO" doc:name="Log Delete Response"
+								message="File delete response - #[output application/json --- payload]"
+								doc:id="6b71253d-1c5d-43cc-b00b-5e8acc0787de" />
+						</async>
+					</tracing:with-correlation-id>
+				</parallel-foreach>
+			</when>
+			<otherwise>
+				<logger level="INFO" doc:name="Log Zero Files Found"
+					message="Total records are 0 so not processing the flow"
+					doc:id="28e5f406-8f8d-48b1-808b-ac3e6549a3c6" />
+			</otherwise>
+		</choice>
+
+		<set-payload doc:name="Set Success Response"
+			value='#[output application/json --- {"message":"onPaymentRequestChangeNotification re-process completed successfully"}]'
+			doc:id="44a9119f-4c36-4067-adc6-9f0866e9be3f" />
+	</flow>
+
+	<!-- ========================================================= Reprocess 
+		Flow: OnNewPaymentNotification ========================================================= -->
+	<flow
+		name="get:\v2\reprocess\OnNewPaymentNotification:application\json:ft-p2p-process-api-config"
+		doc:id="38ea8bca-eaf3-4546-884b-3d46b8db57b1">
+
+		<set-variable doc:name="Build AWS File Path"
+			variableName="awsFilePath"
+			doc:id="e3fbcaea-5903-4000-93ff-9819b7403591"
+			value="#[output application/java&#10;---&#10;((p('aws.s3.reprocessFolder') ++ '/' ++ p('IBM.MQ.onNewPaymentNotification') ++ '/') replace &quot;FTD&quot; with &quot;FTF&quot;) replace &quot;FTQ&quot; with &quot;FTF&quot;]" />
+
+		<s3:list-objects doc:name="List Files from S3 Folder"
+			config-ref="Amazon_S3_Configuration" bucketName="${aws.s3.bucket}"
+			doc:id="cd0bc383-d929-414b-895a-26983a6510b9"
+			prefix="#[vars.awsFilePath]" />
+
+		<ee:transform doc:name="Transform S3 Object Metadata"
+			doc:id="ae4d5731-f6d2-4759-92d7-224b23956d06">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+((flatten([payload])) map {
+  filePath: $.key,
+  fileName: trim(((($.key splitBy "/")[-1]) splitBy ".xml")[0])
+}) filter $.filePath != vars.awsFilePath]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+
+		<choice doc:name="Check If S3 Files Exist and not folder"
+			doc:id="78b73853-07c1-4697-a037-44282d004091">
+			<when expression="#[sizeOf(payload) > 0]">
+				<logger level="INFO" doc:name="Log File Count"
+					message="Total Number of files received - #[sizeOf(payload)] at #[now() as String]"
+					doc:id="27485676-e0f7-4e6e-aea6-207366cfd807" />
+				<parallel-foreach
+					doc:name="Process Each S3 File in Parallel" collection="#[payload]">
+					<tracing:with-correlation-id
+						doc:name="Assign Correlation ID per File"
+						correlationId='#[(correlationId default uuid()) ++ "." ++ payload.fileName]'>
+						<set-variable doc:name="Store Local File Metadata"
+							variableName="localPayload" value="#[payload]"
+							doc:id="a8f0e09d-e81d-4918-b96a-17e466ff71b3" />
+						<logger level="INFO" doc:name="Log Reprocess Start"
+							message="Reprocessing request received for file #[vars.localPayload.fileName]. Invoking the flow."
+							doc:id="5312982f-3200-4c15-bc81-96f7783b3a60" />
+						<s3:get-object doc:name="Read S3 File Content"
+							config-ref="Amazon_S3_Configuration"
+							bucketName="${aws.s3.bucket}" key="#[payload.filePath]"
+							doc:id="3e0433ec-a83f-4835-9580-aff645001690" />
+						<flow-ref doc:name="Invoke New Payment Processing Flow"
+							name="ft-p2p-process-api-OnNewPaymentNotification"
+							doc:id="2ac29fd1-5689-43a5-8bf1-f6ca88edb3e6" />
+						<async doc:name="Delete S3 File Async">
+							<s3:delete-object doc:name="Delete S3 File"
+								config-ref="Amazon_S3_Configuration"
+								bucketName="${aws.s3.bucket}"
+								doc:id="457fa48e-85be-4dc2-ab0a-f355a78c61dd"
+								key="#[vars.localPayload.filePath]" />
+							<logger level="INFO" doc:name="Log Delete Response"
+								message="File delete response - #[output application/json --- payload]"
+								doc:id="09d2a75e-2a7a-4ced-b7f0-12f2f427aa1f" />
+						</async>
+					</tracing:with-correlation-id>
+				</parallel-foreach>
+			</when>
+			<otherwise>
+				<logger level="INFO" doc:name="Log Zero Files Found"
+					message="Total records are 0 so not processing the flow"
+					doc:id="2833f259-45dc-4c7e-b255-d086ad9e9153" />
+			</otherwise>
+		</choice>
+
+		<set-payload doc:name="Set Success Response"
+			value='#[output application/json --- {"message":"onNewPaymentNotification re-process completed successfully"}]'
+			doc:id="5ee4b2d3-f2d2-44d1-98ed-3c81a110d230" />
+	</flow>
+
+	<!-- ========================================================= Reprocess 
+		Flow: OnCustomerChangeNotification ========================================================= -->
+	<flow
+		name="get:\v2\reprocess\OnCustomerChangeNotification:application\json:ft-p2p-process-api-config"
+		doc:id="73cbbde7-50a3-434f-821f-12e013fd3957">
+
+		<set-variable doc:name="Build AWS File Path"
+			variableName="awsFilePath"
+			doc:id="073b572e-eebe-4710-ab20-681929605754"
+			value="#[output application/java&#10;---&#10;((p('aws.s3.reprocessFolder') ++ '/' ++ p('IBM.MQ.onCustomerChangeNotification') ++ '/') replace &quot;FTD&quot; with &quot;FTF&quot;) replace &quot;FTQ&quot; with &quot;FTF&quot;]" />
+
+		<s3:list-objects doc:name="List Files from S3 Folder"
+			config-ref="Amazon_S3_Configuration" bucketName="${aws.s3.bucket}"
+			doc:id="cb176942-f614-4eb0-84bf-6bc0ca128b12"
+			prefix="#[vars.awsFilePath]" />
+
+		<ee:transform doc:name="Transform S3 Object Metadata"
+			doc:id="178c01e8-8a35-4d99-bf19-34696db4014a">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+((flatten([payload])) map {
+	filePath: $.key,
+	fileName: trim(((($.key splitBy "/")[-1]) splitBy ".xml")[0])
+}) filter $.filePath != vars.awsFilePath]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+
+		<choice doc:name="Check If S3 Files Exist and not folder">
+			<when expression="#[sizeOf(payload) > 0]">
+				<logger level="INFO" doc:name="Log File Count"
+					message="Total Number of files received - #[sizeOf(payload)] at #[now() as String]"
+					doc:id="c37a8cd4-ad1c-44fd-96ab-ec363b8a75a6" />
+				<parallel-foreach
+					doc:name="Process Each S3 File in Parallel" collection="#[payload]"
+					doc:id="083e180d-2844-4204-b4af-f0c3b5f62148">
+					<tracing:with-correlation-id
+						doc:name="Assign Correlation ID per File"
+						correlationId='#[(correlationId default uuid()) ++ "." ++ payload.fileName]'>
+						<set-variable doc:name="Store Local File Metadata"
+							variableName="localPayload" value="#[payload]"
+							doc:id="491dce5d-df2c-4e00-94e7-e05a1e17e29b" />
+						<logger level="INFO" doc:name="Log Reprocess Start"
+							message="Reprocessing request received for file #[vars.localPayload.fileName]. Invoking the flow."
+							doc:id="45661077-d50b-4fee-977e-cb12270f2ce1" />
+						<s3:get-object doc:name="Read S3 File Content"
+							config-ref="Amazon_S3_Configuration"
+							bucketName="${aws.s3.bucket}" key="#[payload.filePath]"
+							doc:id="e2383b6b-06d8-453f-a5d1-32543fd0238d" />
+						<flow-ref
+							doc:name="Invoke Customer Change Processing Flow"
+							name="ft-p2p-process-api-OnCustomerChangeNotification"
+							doc:id="6721532f-58ba-4d4d-b80f-b08c61529cfd" />
+						<async doc:name="Delete S3 File Async">
+							<s3:delete-object doc:name="Delete S3 File"
+								config-ref="Amazon_S3_Configuration"
+								bucketName="${aws.s3.bucket}"
+								key="#[vars.localPayload.filePath]" />
+							<logger level="INFO" doc:name="Log Delete Response"
+								message="File delete response - #[output application/json --- payload]"
+								doc:id="15354c2f-f993-4653-b6f4-4d72d7ce2997" />
+						</async>
+					</tracing:with-correlation-id>
+				</parallel-foreach>
+			</when>
+			<otherwise>
+				<logger level="INFO" doc:name="Log Zero Files Found"
+					message="Total records are 0 so not processing the flow"
+					doc:id="6ac51dd9-d51d-4e29-b7d4-4c0516082f6c" />
+			</otherwise>
+		</choice>
+
+		<set-payload doc:name="Set Success Response"
+			doc:id="c9ee5ae7-559a-4975-a06f-ca6e0c580c16"
+			value='#[output application/json --- {"message":"onCustomerChangeNotification re-process completed successfully"}]' />
+	</flow>
+	<flow name="post:\v1\UnblockCustomer:application\json:ft-p2p-process-api-config" doc:id="e097bfb4-417e-4763-be93-a3367f969229" >
+		<logger level="INFO" doc:name="Logger" doc:id="df2bbb88-5506-4926-bc76-8222956415c7" message="post:\v1\UnBlockCustomer:application\json:ft-p2p-process-api-config" />
+		<flow-ref doc:name="Call unblockCustomer_subflow" doc:id="f369389a-8fb1-4264-823f-3cfac67302d4" name="unBlockCustomerSub_Flow" />
+	</flow>
+	<flow name="post:\v1\BlockCustomer:application\json:ft-p2p-process-api-config" doc:id="1b8f485d-291d-4557-8674-f03c70d22b6a" >
+		<logger level="INFO" doc:name="Logger" doc:id="855e5b04-da3f-4483-820a-334e77d3b855" message="post:\v1\BlockCustomer:application\json:ft-p2p-process-api-config" />
+		<flow-ref doc:name="Call blockCustomer_subflow" doc:id="fe283668-95b4-48eb-813c-a33aecb00c86" name="blockCustomerSub_Flow" />
+	</flow>
+	<flow name="post:\v1\ViewBlockedRelations:application\json:ft-p2p-process-api-config" doc:id="a95ff219-94b9-467d-b8d2-c6647a30ceaa" >
+		<logger level="INFO" doc:name="Logger" doc:id="0d78eebc-fbde-408f-81dc-9231db081114" message="post:\v1\ViewBlockedRelations:application\json:ft-p2p-process-api-config" />
+		<flow-ref doc:name="Call viewBlockedRelations_subFlow" doc:id="b3bb5e19-9e3c-4b16-aee6-2d9cd1d1883a" name="viewBlockedRelationsSub_Flow" />
+	</flow>
+	<flow name="post:\v1\CheckRecipientBlock:application\json:ft-p2p-process-api-config" doc:id="880ab1bb-3f7f-4f64-b9ce-c95d87d2a53c" >
+		<logger level="INFO" doc:name="Logger" doc:id="8c11b19e-edbd-4612-a376-da5f41890a39" message="post:\v1\CheckRecipientBlock:application\json:ft-p2p-process-api-config" />
+		<flow-ref doc:name="Call checkRecipientBlock_subFlow" doc:id="fc2e3285-0fb3-44cf-812d-a5e321b096b7" name="checkRecipientBlockSub_Flow"/>
+	</flow>
+</mule>

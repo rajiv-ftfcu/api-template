@@ -1,0 +1,430 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:http="http://www.mulesoft.org/schema/mule/http" xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd">
+	<sub-flow name="dna-rest-servicetoken" doc:id="e479e423-1121-4ec4-9fa9-af1bc5bb7096" >
+		<logger level="INFO" doc:name="Logger" doc:id="9b390ce8-6dcd-468b-9779-fa7d5328b616" message='#["Before calling DNA Service Token in flow #[flow.name]"]'/>
+		<http:request method="POST" doc:name="Request" doc:id="82cad425-c1f2-4c0e-845d-65b7c56e98a0" path="${dnarest.path}" config-ref="DNARest_Config">
+			<http:headers ><![CDATA[#[output application/java
+---
+{
+	"Authorization" : "Basic "++ p('dnarest.basicauth'),
+	"Accept" : "application/json;version=2",
+	"Content-Type" : "application/json"
+}]]]></http:headers>
+		</http:request>
+		<logger level="INFO" doc:name="Logger" doc:id="a6be0751-5ea4-459e-b99c-69882cb1dd2d" message='#["After calling DNA Service Token in flow #[flow.name]"]'/>
+	</sub-flow>
+	<sub-flow name="dna-rest-overrideservicetoken" doc:id="c48650de-1ca8-460a-9819-29cf8ef32898" >
+		<logger level="INFO" doc:name="Logger" doc:id="a9c256d4-107b-4eb0-b6c3-7d10b0dd0378" message='#["Before calling DNA Override Service Token in flow #[flow.name]"]' />
+		<http:request method="POST" doc:name="Request" doc:id="c495a355-a64c-4ac0-9aff-40983d60d46f" config-ref="DNARest_Config" path="${dnarest.overridepath}" >
+			<http:headers ><![CDATA[#[output application/java
+---
+{
+	"Accept" : "application/json",
+	"Content-Type" : "application/json"
+}]]]></http:headers>
+		</http:request>
+		<logger level="INFO" doc:name="Logger" doc:id="863d7be2-5ea2-4bc0-bc11-ce1d3631f763" message='#["After calling DNA Override Service Token in flow #[flow.name]"]' />
+	</sub-flow>
+	<sub-flow name="dna-serviceFeeTransaction" doc:id="fba2194a-5d35-45f2-a958-fdbb31ba9655" >
+		<async doc:name="Async - Start of the flow" doc:id="2b332bfb-54d3-4d6e-ba1d-545229d7835f">
+			<ee:transform doc:name="set log variables" doc:id="29b9910b-013d-460a-bce4-28cb442ee123">
+				<ee:message />
+				<ee:variables>
+					<ee:set-variable variableName="logmessage"><![CDATA["Start " ++(flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime"><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus"><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="dd829577-736c-43e3-8da6-95371575f545" name="common-logger" />
+		</async>
+		<ee:transform doc:name="Transform Message" doc:id="d4b30a0e-454d-4188-990b-db8b303f69b1">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+  "grant_type": "password",
+  "scope": "offline_access",
+  "service_account_id": p('dnarest.generateToken.serviceAccountId'),
+  "device_name": p('dnarest.generateToken.deviceName')
+}
+]]></ee:set-payload>
+			</ee:message>
+			<ee:variables >
+				<ee:set-variable variableName="orgPayload" ><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<flow-ref doc:name="Call dna-rest-servicetoken" doc:id="8384dd3e-bd6f-4d3d-951d-b53124334aa1" name="dna-rest-servicetoken" target="token"/>
+		<ee:transform doc:name="Transform Message" doc:id="94be0b88-c9e5-40a2-8231-d41d99ae8161" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+vars.orgPayload.transactions map ((item, index) -> item)
+]]></ee:set-payload>
+			</ee:message>
+			<ee:variables >
+				<ee:set-variable variableName="serviceToken" ><![CDATA[output json
+---
+vars.token.access_token]]></ee:set-variable>
+				<ee:set-variable variableName="finalOutput" ><![CDATA[[]]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<foreach doc:name="For Each" doc:id="da981c1a-2aab-456a-ada0-e54fa20e777f" collection="#[payload]">
+			<set-variable value="#[payload]" doc:name="Set originalPayload" doc:id="c26414fe-0876-4ec5-a657-4b59079ebca2" variableName="originalPayload"/>
+			<http:request method="POST" doc:name="Request accountUpdateKey" doc:id="6e1c98a4-6bf4-4751-a63d-a5bcd8f10049" config-ref="DNARest_Config" path="${dnarest.dnaServiceTransactions.accountUpdateKey}" target="accountUpdateKeyResponse">
+			<http:body ><![CDATA[#[{
+    "AcctNbr": vars.originalPayload.accountNumber
+}]]]></http:body>
+				<http:headers><![CDATA[#[output application/java
+---
+{
+	"Authorization" : "Bearer "++ vars.serviceToken,
+	"Content-Type": "application/json",
+	"X-ApiChannelId" : p('dnarest.dnaServiceTransactions.X-ApiChannelId')
+}]]]></http:headers>
+		</http:request>
+			<ee:transform doc:name="Transform Message" doc:id="6dc7e5f7-85ae-42a5-b6c0-ba6f5b270920" >
+				<ee:message >
+					<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+  "messageHeader": {
+    "updateKey": vars.accountUpdateKeyResponse.messageHeader.updateKey,
+    "messageId": vars.accountUpdateKeyResponse.messageHeader.messageId
+  },
+  "messageBody": {
+    "accountNumber": vars.originalPayload.accountNumber,
+    "serviceChargeCode": vars.originalPayload.serviceChargeCode,
+    "transactionAmount": vars.originalPayload.transactionAmount,
+    "isReversal": vars.originalPayload.isReversal,
+    "reversalTransactionNumber": vars.originalPayload.reversalTransactionNumber,
+    "effectiveDate": vars.originalPayload.effectiveDate
+  }
+}]]></ee:set-payload>
+				</ee:message>
+			</ee:transform>
+			<http:request method="POST" doc:name="Request serviceTransactions" doc:id="23a28827-fd3a-4370-ae6d-fe69d48e2134" config-ref="DNARest_Config" path="${dnarest.dnaServiceTransactions.serviceTransactions}" target="serviceTransactionsResponse">
+			<http:headers><![CDATA[#[output application/java
+---
+{
+	"Authorization" : "Bearer "++ vars.serviceToken,
+	"Content-Type": "application/json",
+	"X-ApiChannelId" : p('dnarest.dnaServiceTransactions.X-ApiChannelId')
+}]]]></http:headers>
+				<http:response-validator >
+					<http:success-status-code-validator values="200..599" />
+				</http:response-validator>
+		</http:request>
+			<choice doc:name="Choice" doc:id="67701e1d-f461-4ebf-ae0d-f4c165afb96c" >
+				<when expression='#[vars.serviceTransactionsResponse.message ~= "Override Requested"]'>
+					<ee:transform doc:name="Transform Message" doc:id="acc8c878-b731-48fb-8c31-49ea87285e06">
+						<ee:message>
+							<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+    "user_id": p('dnarest.GetOverrideTokenReq.userId'),
+    "password": p('dnarest.GetOverrideTokenReq.password'),
+    "prodnbr": p('dnarest.GetOverrideTokenReq.prodnbr'),
+    "environment": p('dnarest.GetOverrideTokenReq.environment')
+}
+]]></ee:set-payload>
+						</ee:message>
+					</ee:transform>
+					<flow-ref doc:name="call dna-rest-overrideservicetoken" doc:id="c4430092-803b-46c0-973a-9efce0f0d22f" name="dna-rest-overrideservicetoken" target="overrideToken"/>
+					<ee:transform doc:name="Transform Message" doc:id="d708903b-41d0-4e7f-8c5c-25c163adec51">
+						<ee:message>
+							<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+  "messageHeader": {
+    "updateKey": vars.accountUpdateKeyResponse.messageHeader.updateKey,
+    "messageId": vars.accountUpdateKeyResponse.messageHeader.messageId,
+    "Override": {
+      "Note": "Override for INAC reversal",
+      "IsRemoteOverride": "False",
+      "Token": "Bearer " ++ vars.overrideToken
+    }
+  },
+  "messageBody": {
+    "accountNumber": vars.originalPayload.accountNumber,
+    "serviceChargeCode": vars.originalPayload.serviceChargeCode,
+    "transactionAmount": vars.originalPayload.transactionAmount,
+    "isReversal": vars.originalPayload.isReversal,
+    "reversalTransactionNumber": vars.originalPayload.reversalTransactionNumber,
+    "effectiveDate": vars.originalPayload.effectiveDate,
+    "overrides": vars.serviceTransactionsResponse.overrideRequest map ((item, index) -> 
+        {
+            "accountNumber": item.accountNbr,
+            "transactionExceptionNumber": item.transactionExceptionNbr
+        }
+    )
+  }
+}]]></ee:set-payload>
+						</ee:message>
+					</ee:transform>
+					<http:request method="POST" doc:name="Request serviceTransactions" doc:id="c7a78f2b-2777-439c-a15a-574992e54e08" config-ref="DNARest_Config" path="${dnarest.dnaServiceTransactions.serviceTransactions}" >
+						<http:headers ><![CDATA[#[output application/java
+---
+{
+	"Authorization" : "Bearer "++ vars.serviceToken,
+	"Content-Type": "application/json",
+	"X-ApiChannelId" : p('dnarest.dnaServiceTransactions.X-ApiChannelId')
+}]]]></http:headers>
+					</http:request>
+					<ee:transform doc:name="success response" doc:id="c42d1a2d-4db4-42c7-8bd7-fa64c32b0713" >
+						<ee:message >
+							<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+ 
+    {
+        "accountNumber": vars.originalPayload.accountNumber,
+        "reversalTransactionNumber": vars.originalPayload.reversalTransactionNumber,
+        "success": true,
+        "transactionReference": payload.messageBody.transactionReference
+    }
+    
+
+]]></ee:set-payload>
+						</ee:message>
+					</ee:transform>
+				</when>
+				<otherwise >
+					<ee:transform doc:name="Success and fail scenario" doc:id="0fe95259-acf9-4c0e-8cd0-e30eb3405428" >
+						<ee:message >
+							<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+if(isEmpty(vars.serviceTransactionsResponse.message))
+{
+    "accountNumber": vars.originalPayload.accountNumber,
+     "reversalTransactionNumber": vars.originalPayload.reversalTransactionNumber,
+     "success": true,
+     "transactionReference": vars.serviceTransactionsResponse.messageBody.transactionReference
+}
+else
+{
+    "accountNumber": vars.originalPayload.accountNumber,
+    "reversalTransactionNumber": vars.originalPayload.reversalTransactionNumber,
+    "success": false,
+    "error": vars.serviceTransactionsResponse.message
+}]]></ee:set-payload>
+						</ee:message>
+					</ee:transform>
+				</otherwise>
+			</choice>
+			<ee:transform doc:name="Transform Message" doc:id="541ec9bf-7a55-41b0-bd13-d73d90af51a0" >
+				<ee:message >
+				</ee:message>
+				<ee:variables >
+					<ee:set-variable variableName="finalOutput" ><![CDATA[%dw 2.0
+output application/json
+---
+vars.finalOutput + payload]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+		</foreach>
+		<ee:transform doc:name="Response" doc:id="c38fa190-e9ac-415c-a2f2-49cfbf25d21e" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+    "requestId": vars.ReqId,
+    "transactions": vars.finalOutput
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<async doc:name="Async - End of the flow" doc:id="c4cea837-da7e-4eb5-900a-47c9c2c23542" >
+			<ee:transform doc:name="set log variables" doc:id="264b7baa-aa03-453e-bb01-2b2cb4d235bf" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["End of flow : "  ++ (flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="54afa76e-f956-46a4-9859-4332ff41763e" name="common-logger" />
+		</async>
+	</sub-flow>
+	<sub-flow name="dna-rest-reversetransaction" doc:id="7818fb54-25c5-4ec5-9082-6ec8e21bef8c" >
+		<async doc:name="Async - Start of the flow" doc:id="e812e045-8c86-4ccc-b755-b5fa3a6a19c0" >
+			<ee:transform doc:name="set log variables" doc:id="0ae4c263-431c-4602-a3f0-4282366f5b8c" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["Start " ++(flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="95a8e441-04ee-47e2-9cbb-a2fc8fef7ea7" name="common-logger" />
+		</async>
+		<set-variable value="#[payload]" doc:name="Set Variable" doc:id="2ca44811-88e8-49f9-a090-e52fb1725505" variableName="originalPayload"/>
+		<ee:transform doc:name="Transform Message" doc:id="a52fbe85-8ac7-4931-8195-d7e09db7b94d" >
+			<ee:message >
+			</ee:message>
+			<ee:variables >
+				<ee:set-variable variableName="varFinalOutput" ><![CDATA[[]]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<foreach doc:name="For Each: transactions" doc:id="4780d3e4-d452-4ce4-bc77-42e4cc75ef6e" collection="#[payload.transactions]">
+			<set-variable value="#[payload]" doc:name="Set Variable" doc:id="c0219f0c-098f-4562-aad1-ad10d75f424b" variableName="transPayload"/>
+			<ee:transform doc:name="Extract AcctNo, ReverseTransNo" doc:id="6ccb147f-be26-4ffe-99f8-3bb3dbab1614" >
+				<ee:message >
+				</ee:message>
+				<ee:variables >
+					<ee:set-variable variableName="varAcctNo" ><![CDATA[payload.accountNumber]]></ee:set-variable>
+					<ee:set-variable variableName="varReverseTransNo" ><![CDATA[payload.reversalTransactionNumber]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<ee:transform doc:name="Transform Message" doc:id="81f54b3d-7fa5-41f9-8f6e-7659bd414bca" >
+				<ee:message >
+					<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+  "grant_type": "password",
+  "scope": "offline_access",
+  "service_account_id": p('dnarest.generateToken.serviceAccountId'),
+  "device_name": p('dnarest.generateToken.deviceName')
+}
+]]></ee:set-payload>
+				</ee:message>
+				<ee:variables >
+					<ee:set-variable variableName="orgPayload" ><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Call dna-rest-servicetoken" doc:id="78324097-f9d5-4845-8f6a-e90af3f5ce84" name="dna-rest-servicetoken" target="token" />
+			<ee:transform doc:name="Extract accessToken" doc:id="fef6dbbb-6f19-4514-b49d-d0740654944d" >
+				<ee:message >
+				</ee:message>
+				<ee:variables >
+					<ee:set-variable variableName="varAccessToken" ><![CDATA[vars.token.access_token]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<http:request method="POST" doc:name="Request accountUpdateKey" doc:id="11e7f50e-7f32-44e0-af9d-74013345c612" config-ref="DNARest_Config" path="${dnarest.dnaServiceTransactions.accountUpdateKey}">
+				<http:body ><![CDATA[#[{
+    "AcctNbr": vars.varAcctNo
+}]]]></http:body>
+				<http:headers ><![CDATA[#[output application/java
+---
+{
+	"Authorization" : "Bearer "++ vars.varAccessToken,
+	"Content-Type": "application/json",
+	"X-ApiChannelId" : p('dnarest.dnaServiceTransactions.X-ApiChannelId')
+}]]]></http:headers>
+			</http:request>
+			<ee:transform doc:name="Extract UpdatedKey" doc:id="b1a2296a-ff91-4379-8d50-36044c2ebd6a" >
+				<ee:message >
+				</ee:message>
+				<ee:variables >
+					<ee:set-variable variableName="varUpdatedkey" ><![CDATA[payload.messageHeader.updateKey]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<ee:transform doc:name="Transform Message" doc:id="a6c29437-d4d2-41ae-8039-0f04ecb19e07" >
+				<ee:message >
+					<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+    "messageHeader": {
+      "updateKey": vars.varUpdatedKey
+    },
+    "messageBody": {
+      "transactions": [{
+        "accountNumber": vars.varAcctNo,
+        "transactionTypeCode": vars.transPayload.transactionTypeCode,
+        "transactionStatusCode": vars.transPayload.transactionStatusCode,
+        "transactionAmount": vars.transPayload.transactionAmount,
+        "reversalTransactionNumber": vars.varReverseTransNo
+      }],
+      "funds": vars.originalPayload.funds
+					map (funds,index) ->{
+        "fundTypeCode": funds.fundTypeCode,
+        "fundTypeDetailCode": funds.fundTypeDetailCode,
+        "clearingCategoryCode": funds.clearingCategoryCode,
+        "sequenceNumber": funds.sequenceNumber,
+        "amount": funds.amount
+      }
+    }
+}]]></ee:set-payload>
+				</ee:message>
+			</ee:transform>
+			<http:request method="POST" doc:name="Request ReverseTransactions" doc:id="bcdb2e42-a840-42e1-8c79-3ade253834b9" config-ref="DNARest_Config" path="${dnarest.reverseTransactions}" responseTimeout="1200000">
+				<http:headers><![CDATA[#[output application/java
+---
+{
+	"Authorization" : "Bearer "++ vars.varAccessToken,
+	"Content-Type": "application/json",
+	"X-ApiChannelId" : p('dnarest.dnaServiceTransactions.X-ApiChannelId')
+}]]]></http:headers>
+					<http:response-validator>
+						<http:success-status-code-validator values="200..599" />
+					</http:response-validator>
+			</http:request>
+			<ee:transform doc:name="Transform Message" doc:id="cb5953a7-9d48-48f3-9875-661b5139280a" >
+				<ee:message >
+					<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+        "accountNumber": vars.varAcctNo,
+        "reversalTransactionNumber": vars.varReverseTransNo,
+        "success": if(!isEmpty(payload.exceptionId)) false else if(!isEmpty(payload.brokenRules[0].message)) false else if (!isEmpty(payload.httpError)) false else true,
+        "error": if(!isEmpty(payload.brokenRules[0].message)) payload.brokenRules[0].message else if (!isEmpty(payload.httpError)) (payload.httpError ++ " - " ++ payload.message) else ""
+}]]></ee:set-payload>
+				</ee:message>
+			</ee:transform>
+			<ee:transform doc:name="Transform Message" doc:id="5370176b-9d97-4366-91ee-63717426a517" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="varFinalOutput" ><![CDATA[%dw 2.0
+output application/json
+---
+vars.varFinalOutput + payload]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+		</foreach>
+		<ee:transform doc:name="Response" doc:id="584799da-7227-4477-9502-5a7fc0fe452c" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+    "requestId": vars.ReqId,
+    "transactions": vars.varFinalOutput
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<async doc:name="Async - End of the flow" doc:id="9906d050-0531-42d3-93dc-46cf6b8b1bc3" >
+			<ee:transform doc:name="set log variables" doc:id="e06879ca-d811-4ac7-84f7-a0817cc9fcb2" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["End of flow : "  ++ (flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="e2fa6c3c-7fff-4352-9f08-b44785a138c4" name="common-logger" />
+		</async>
+	</sub-flow>
+</mule>

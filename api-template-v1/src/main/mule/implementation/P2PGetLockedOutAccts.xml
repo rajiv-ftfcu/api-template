@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:wsc="http://www.mulesoft.org/schema/mule/wsc" xmlns:http="http://www.mulesoft.org/schema/mule/http"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns="http://www.mulesoft.org/schema/mule/core" xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+http://www.mulesoft.org/schema/mule/wsc http://www.mulesoft.org/schema/mule/wsc/current/mule-wsc.xsd">
+	<sub-flow name="P2PGetLockedOutAccts-connection" doc:id="31707faa-c9b2-4e06-8412-35cdb239c9b4" >
+		<async doc:name="Async" doc:id="df0352ce-247d-4ee1-8779-55b30cef2edd" >
+			<ee:transform doc:name="set log variables" doc:id="4f0aabc4-6a9a-4289-9096-824408973bfe" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["Start " ++(flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="e74d4f6b-a7e2-47d1-b1ce-9d882afc79ed" name="common-logger" />
+		</async>
+		<logger level="INFO" doc:name="Before P2PGetLockedOutAccts Call" doc:id="2c5cb6e1-1cda-4864-abdd-ea591d82620e" message='#["Before calling P2PGetLockedOutAccts endpoint #[flow.name] "]' />
+		<ee:transform doc:name="IntialPayload" doc:id="7e85a668-f28f-43c3-bd1f-e12399ad18cf" >
+			<ee:message />
+			<ee:variables >
+				<ee:set-variable variableName="inputPayloadReq" ><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<logger level="INFO" doc:name="calling to DNA Core Api" doc:id="01ca21aa-cf30-44b1-97f9-d9bbbace2be5" message='#["calling to DNA Core Api endpoint #[flow.name] "]' />
+		<ee:transform doc:name="Request Payload to DNA CoreAPi" doc:id="bebf0f0d-6d7f-430d-ac41-ea65e38e1e0a" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+    "requests": {
+        "requestBase": vars.inputPayloadReq.Accounts.AccountNumber map ((item, index) -> {
+          accountNumber: item      
+            } )
+    }
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<logger level="INFO" doc:name="Before CXC Call" doc:id="5372872b-a3fd-4df8-8fd5-73a13816a3a1" message='#["calling to CXC endpoint #[flow.name] "]' />
+		<http:request method="POST" doc:name="Request to DNACoreAPI" doc:id="15fdab90-98e1-448b-93ea-b2195d847b17" config-ref="DNACoreAPIcall" path="${utilityApi.DNAAccountLockoutList}" >
+			<http:headers ><![CDATA[#[{
+	client_id: p('utilityApi.clientId'),
+	client_secret: p('utilityApi.clientSecret'),
+	"Content-Type" : "application/json"
+}]]]></http:headers>
+		</http:request>
+		<ee:transform doc:name="Transform Message" doc:id="0eb68285-54ed-4497-9071-5fadb3ccc42d" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-payload>
+			</ee:message>
+			<ee:variables >
+				<ee:set-variable variableName="DNAResponse" ><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<logger level="INFO" doc:name="After DNA Core Api Call" doc:id="5ed1a2bf-bd2b-4745-b176-e8e81a692735" message='#["After calling DNA Core Api endpoint #[flow.name] "]' />
+		<ee:transform doc:name="Final Response" doc:id="a5e5b4b9-7919-4d12-ba33-a6086a5cb82d" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+    "LockedAccount": vars.inputPayloadReq.Accounts.AccountNumber map ((item, index) -> {
+        "AccountNumber": item,
+        "IsLockedOut": if (payload.responses.responseBase[index].lockOuts.lockOut.lockOutFlagCode != null) true else false
+    })
+}]]></ee:set-payload>
+			</ee:message>
+			<ee:variables />
+		</ee:transform>
+		<async doc:name="Async - End of the flow" doc:id="806fd133-6b21-4f87-a2f2-c75c9c4d2771" >
+			<ee:transform doc:name="set log variables" doc:id="9619ae8a-48f1-47d4-bd79-48dd6a9119d8" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["End of flow : "  ++ (flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="1f0812b0-e0a5-413a-822e-bb6a4cd33b51" name="common-logger" />
+		</async>
+	</sub-flow>
+</mule>

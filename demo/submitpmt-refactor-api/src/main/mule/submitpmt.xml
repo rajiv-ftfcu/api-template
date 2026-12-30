@@ -1,0 +1,285 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd">
+	<!-- The whole payment on one page. A step that rejects the payment sets vars.outcome, and the later steps are skipped.
+	     The name is the one used today, so both callers (the API and the token status notification) keep working. -->
+	<sub-flow name="p2pSubmitPmt_Subflow">
+		<set-variable doc:name="Keep the request" variableName="requestPayload" value="#[payload]" />
+		<set-variable doc:name="Existing payment?" variableName="isExisting" value="#[payload.ExistingPayment == true]" />
+		<try doc:name="One error handler for SubmitPmt">
+			<set-variable doc:name="Log: REQUEST_RECEIVED" variableName="log" value="#[{ step: &quot;REQUEST_RECEIVED&quot;, outcome: if (vars.isExisting) &quot;existing payment&quot; else &quot;new payment&quot; }]" />
+			<flow-ref doc:name="Write log" name="submitpmt-log" />
+			<flow-ref doc:name="1. Entry checks" name="check-request" />
+			<choice doc:name="Still OK?">
+				<when expression="#[vars.outcome == null]">
+					<flow-ref doc:name="2. Recipient check" name="check-recipient" />
+				</when>
+			</choice>
+			<choice doc:name="Still OK?">
+				<when expression="#[vars.outcome == null]">
+					<flow-ref doc:name="3. Fraud check" name="check-fraud" />
+				</when>
+			</choice>
+			<choice doc:name="Still OK?">
+				<when expression="#[vars.outcome == null]">
+					<flow-ref doc:name="4. Pay by recipient type" name="pay-by-recipient-type" />
+				</when>
+			</choice>
+			<flow-ref doc:name="5. Response" name="send-response" />
+			<error-handler>
+				<on-error-propagate doc:name="Log once, then pass on the original error" enableNotifications="true" logException="false" type="ANY">
+					<flow-ref doc:name="Log the error" name="log-error" />
+				</on-error-propagate>
+			</error-handler>
+		</try>
+	</sub-flow>
+
+	<!-- Entry checks: payment ID, live count, duplicate and memo (diagram S1) -->
+	<sub-flow name="check-request">
+		<choice doc:name="Payment ID valid?">
+			<when expression="#[vars.isExisting and vars.requestPayload.CXCPaymentID == null]">
+				<raise-error doc:name="No payment ID" type="SUBMITPMT:BAD_REQUEST" description="required key [CXCPaymentID] not found" />
+			</when>
+			<when expression="#[vars.isExisting and !(vars.requestPayload.CXCPaymentID matches /^[a-zA-Z0-9]{12,12}$/)]">
+				<raise-error doc:name="Bad payment ID" type="SUBMITPMT:BAD_REQUEST" description="CXCPaymentID string does not match pattern ^$|^[a-zA-Z0-9]{12,12}$" />
+			</when>
+		</choice>
+		<choice doc:name="New payment?">
+			<when expression="#[!vars.isExisting]">
+				<set-variable doc:name="Call: FTCXC CheckCountAndDuplicate" variableName="operation" value="#[&quot;FTCXC CheckCountAndDuplicate&quot;]" />
+				<ee:transform doc:name="Count check request">
+					<ee:message>
+						<ee:set-payload resource="dwl/live-count.dwl" />
+					</ee:message>
+				</ee:transform>
+				<flow-ref doc:name="Call FTCXC" name="call-ftcxc" target="liveCount" />
+			</when>
+		</choice>
+		<set-variable doc:name="Allowed?" variableName="isAllowed" value="#[vars.isExisting or vars.liveCount.AllowTransaction == true]" />
+		<set-variable doc:name="Duplicate?" variableName="isDuplicate" value="#[!vars.isExisting and vars.liveCount.IsDuplicate != false]" />
+		<async doc:name="Background: update recipient">
+			<set-variable doc:name="Call: FTCXC Recipient/Modify" variableName="operation" value="#[&quot;FTCXC Recipient/Modify&quot;]" />
+			<ee:transform doc:name="Recipient request">
+				<ee:message>
+					<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	Action: "UPDATE",
+	RecipientToken: vars.requestPayload.RecipientToken,
+	ALKMemberId: vars.requestPayload.AlkUserId
+}]]></ee:set-payload>
+				</ee:message>
+			</ee:transform>
+			<flow-ref doc:name="Call FTCXC" name="call-ftcxc" />
+		</async>
+		<set-variable doc:name="Call: FTCXC Customer/GetByALKMemberId" variableName="operation" value="#[&quot;FTCXC Customer/GetByALKMemberId&quot;]" />
+		<ee:transform doc:name="Customer request">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{ ALKMemberId: vars.requestPayload.AlkUserId }]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<flow-ref doc:name="Call FTCXC" name="call-ftcxc" target="customer" />
+		<set-variable doc:name="Customer ID" variableName="customerId" value="#[lower(vars.customer.CXCCustomerID) default uuid()]" />
+		<set-variable doc:name="New payment ID" variableName="paymentId" value="#[p(&quot;clx.org&quot;) ++ ((1 to 9) map ((i) -> &quot;ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789&quot;[randomInt(36)]) joinBy &quot;&quot;)]" />
+		<choice doc:name="Allowed and not a duplicate?">
+			<when expression="#[!vars.isAllowed]">
+				<set-variable doc:name="Log: LIVE_COUNT" variableName="log" value="#[{ step: &quot;LIVE_COUNT&quot;, outcome: &quot;another payment is in progress&quot;, level: &quot;ERROR&quot;, errorCategory: &quot;VALIDATION&quot; }]" />
+				<flow-ref doc:name="Write log" name="submitpmt-log" />
+				<flow-ref doc:name="Reset live count" name="reset-live-count" />
+				<set-variable doc:name="Result: error" variableName="outcome" value="#[{ ErrorCode: &quot;system-error&quot;, Error: true, CXCPaymentID: null, AcceptanceMode: vars.recipient.acceptanceMode, TokenType: vars.tokenType }]" />
+			</when>
+			<when expression="#[vars.isDuplicate]">
+				<flow-ref doc:name="reject-duplicate" name="reject-duplicate" />
+			</when>
+			<when expression="#[!isEmpty(vars.requestPayload.Memo)]">
+				<flow-ref doc:name="check-memo" name="check-memo" />
+			</when>
+			<otherwise>
+				<set-variable doc:name="Log: ENTRY_CHECKS" variableName="log" value="#[{ step: &quot;ENTRY_CHECKS&quot;, outcome: &quot;passed&quot; }]" />
+				<flow-ref doc:name="Write log" name="submitpmt-log" />
+			</otherwise>
+		</choice>
+	</sub-flow>
+
+	<sub-flow name="check-memo">
+		<set-variable doc:name="Call: FTCXC Memo/Validate" variableName="operation" value="#[&quot;FTCXC Memo/Validate&quot;]" />
+		<ee:transform doc:name="Memo request">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{ Memo: vars.requestPayload.Memo }]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<flow-ref doc:name="Call FTCXC" name="call-ftcxc" target="memoCheck" />
+		<choice doc:name="Memo valid?">
+			<when expression="#[vars.memoCheck.MemoIsValid != true]">
+				<set-variable doc:name="Log: MEMO" variableName="log" value="#[{ step: &quot;MEMO&quot;, outcome: &quot;invalid memo&quot;, level: &quot;ERROR&quot;, errorCategory: &quot;VALIDATION&quot; }]" />
+				<flow-ref doc:name="Write log" name="submitpmt-log" />
+				<flow-ref doc:name="Reset live count" name="reset-live-count" />
+				<set-variable doc:name="Result: error" variableName="outcome" value="#[{ ErrorCode: &quot;Invalid Memo&quot;, Error: true, CXCPaymentID: null, AcceptanceMode: vars.recipient.acceptanceMode, TokenType: vars.tokenType }]" />
+			</when>
+			<otherwise>
+				<set-variable doc:name="Log: ENTRY_CHECKS" variableName="log" value="#[{ step: &quot;ENTRY_CHECKS&quot;, outcome: &quot;passed&quot; }]" />
+				<flow-ref doc:name="Write log" name="submitpmt-log" />
+			</otherwise>
+		</choice>
+	</sub-flow>
+
+	<!-- Kept as today: this response spells the field Errorcode, not ErrorCode -->
+	<sub-flow name="reject-duplicate">
+		<set-variable doc:name="Log: DUPLICATE" variableName="log" value="#[{ step: &quot;DUPLICATE&quot;, outcome: &quot;duplicate payment&quot;, level: &quot;ERROR&quot;, errorCategory: &quot;VALIDATION&quot; }]" />
+		<flow-ref doc:name="Write log" name="submitpmt-log" />
+		<flow-ref doc:name="Read recipient from CLX" name="validate-recipient" />
+		<set-variable doc:name="Result: duplicate" variableName="outcome" value="#[{ Error: true, Errorcode: &quot;System Initiated - Duplicate transaction&quot;, AcceptanceMode: null, TokenType: null }]" />
+		<flow-ref doc:name="Save as failed" name="save-payment-duplicate" />
+		<flow-ref doc:name="Reset live count" name="reset-live-count" />
+		<set-variable doc:name="Add payment ID" variableName="outcome" value="#[vars.outcome ++ { CXCPaymentID: vars.payment.CXCPaymentID }]" />
+	</sub-flow>
+
+	<sub-flow name="validate-recipient">
+		<set-variable doc:name="Call: CLX ValidateRecipientRequest4.6" variableName="operation" value="#[&quot;CLX ValidateRecipientRequest4.6&quot;]" />
+		<ee:transform doc:name="Validate recipient request">
+			<ee:message>
+				<ee:set-payload resource="dwl/clx-validate-recipient.dwl" />
+			</ee:message>
+		</ee:transform>
+		<flow-ref doc:name="Call CLX" name="call-clx" target="clxValidateRes" />
+		<ee:transform doc:name="Read the CLX reply">
+			<ee:message />
+			<ee:variables>
+				<ee:set-variable variableName="recipient" resource="dwl/recipient.dwl" />
+			</ee:variables>
+		</ee:transform>
+	</sub-flow>
+
+	<!-- Recipient check (diagram S2) -->
+	<sub-flow name="check-recipient">
+		<flow-ref doc:name="Validate recipient" name="validate-recipient" />
+		<choice doc:name="Recipient valid?">
+			<when expression="#[vars.recipient.status != &quot;success&quot;]">
+				<set-variable doc:name="Log: RECIPIENT" variableName="log" value="#[{ step: &quot;RECIPIENT&quot;, outcome: vars.recipient.failureCode, level: &quot;ERROR&quot;, errorCategory: &quot;CLX&quot; }]" />
+				<flow-ref doc:name="Write log" name="submitpmt-log" />
+				<flow-ref doc:name="Reset live count" name="reset-live-count" />
+				<set-variable doc:name="Result: error" variableName="outcome" value="#[{ ErrorCode: vars.recipient.failureCode, Error: true, AcceptanceMode: vars.recipient.acceptanceMode, TokenType: vars.recipient.tokenStatus }]" />
+			</when>
+			<otherwise>
+				<ee:transform doc:name="Recipient type">
+					<ee:message />
+					<ee:variables>
+						<ee:set-variable variableName="tokenType" resource="dwl/token-type.dwl" />
+					</ee:variables>
+				</ee:transform>
+				<set-variable doc:name="Log: RECIPIENT" variableName="log" value="#[{ step: &quot;RECIPIENT&quot;, outcome: &quot;validated&quot; }]" />
+				<flow-ref doc:name="Write log" name="submitpmt-log" />
+			</otherwise>
+		</choice>
+	</sub-flow>
+
+	<!-- Fraud check (diagram S2). Kept as today: if EFMS fails, the payment is allowed. Now it is logged as an ERROR. -->
+	<sub-flow name="check-fraud">
+		<choice doc:name="Can we ask EFMS?">
+			<when expression="#[vars.recipient.riskScoreStatus == &quot;success&quot; and !isEmpty(vars.requestPayload.EFMSContent.TransactionId)]">
+				<try doc:name="Fraud check must not stop the payment">
+					<set-variable doc:name="Call: EFMS Payments" variableName="operation" value="#[&quot;EFMS Payments&quot;]" />
+					<ee:transform doc:name="Fraud check request">
+						<ee:message>
+							<ee:set-payload resource="dwl/efms-request.dwl" />
+						</ee:message>
+					</ee:transform>
+					<flow-ref doc:name="Call EFMS" name="call-efms" target="efms" />
+					<error-handler>
+						<on-error-continue doc:name="Log it, then continue" enableNotifications="true" logException="false" type="ANY">
+							<flow-ref doc:name="Log the error" name="log-error" />
+						</on-error-continue>
+					</error-handler>
+				</try>
+			</when>
+		</choice>
+		<set-variable doc:name="Kept as today: no answer means allow" variableName="fraudDecision" value="#[if (vars.efms.additionalData != null) vars.efms.additionalData.Response else &quot;allow&quot;]" />
+		<choice doc:name="Risk score?">
+			<when expression="#[vars.recipient.riskScoreStatus == &quot;success&quot;]">
+				<async doc:name="Background: save risk score">
+					<set-variable doc:name="Call: FTCXC EWSRiskEvaluation/Insert" variableName="operation" value="#[&quot;FTCXC EWSRiskEvaluation/Insert&quot;]" />
+					<ee:transform doc:name="Risk score request">
+						<ee:message>
+							<ee:set-payload resource="dwl/risk-evaluation.dwl" />
+						</ee:message>
+					</ee:transform>
+					<flow-ref doc:name="Call FTCXC" name="call-ftcxc" />
+				</async>
+			</when>
+		</choice>
+		<choice doc:name="Declined?">
+			<when expression="#[vars.fraudDecision == &quot;decline&quot;]">
+				<set-variable doc:name="Log: FRAUD_CHECK" variableName="log" value="#[{ step: &quot;FRAUD_CHECK&quot;, outcome: &quot;declined&quot;, level: &quot;ERROR&quot;, errorCategory: &quot;EFMS&quot; }]" />
+				<flow-ref doc:name="Write log" name="submitpmt-log" />
+				<set-variable doc:name="Result: error" variableName="outcome" value="#[{ ErrorCode: &quot;Precondition Failed - payment declined&quot;, Error: true, CXCPaymentID: vars.paymentId }]" />
+				<flow-ref doc:name="Save as failed" name="save-payment-declined" />
+				<flow-ref doc:name="Reset live count" name="reset-live-count" />
+			</when>
+			<otherwise>
+				<set-variable doc:name="Log: FRAUD_CHECK" variableName="log" value="#[{ step: &quot;FRAUD_CHECK&quot;, outcome: if (vars.efms == null) &quot;no answer, allowed&quot; else vars.fraudDecision }]" />
+				<flow-ref doc:name="Write log" name="submitpmt-log" />
+			</otherwise>
+		</choice>
+	</sub-flow>
+
+	<sub-flow name="pay-by-recipient-type">
+		<choice doc:name="Recipient type?">
+			<when expression="#[vars.tokenType == &quot;RealTime&quot; and !vars.isExisting]">
+				<flow-ref doc:name="RealTime, new" name="pay-realtime" />
+			</when>
+			<when expression="#[vars.tokenType == &quot;RealTime&quot;]">
+				<flow-ref doc:name="RealTime, existing" name="pay-realtime-existing" />
+			</when>
+			<when expression="#[vars.tokenType == &quot;Standard&quot; and !vars.isExisting]">
+				<flow-ref doc:name="Standard, new" name="pay-standard" />
+			</when>
+			<when expression="#[vars.tokenType == &quot;Standard&quot;]">
+				<flow-ref doc:name="Standard, existing" name="pay-standard-existing" />
+			</when>
+			<when expression="#[vars.tokenType == &quot;Restricted&quot;]">
+				<set-variable doc:name="Log: RECIPIENT" variableName="log" value="#[{ step: &quot;RECIPIENT&quot;, outcome: &quot;restricted&quot;, level: &quot;ERROR&quot;, errorCategory: &quot;VALIDATION&quot; }]" />
+				<flow-ref doc:name="Write log" name="submitpmt-log" />
+				<flow-ref doc:name="Reset live count" name="reset-live-count" />
+				<set-variable doc:name="Result: error" variableName="outcome" value="#[{ ErrorCode: &quot;token-is-restricted&quot;, Error: true, CXCPaymentID: vars.paymentId }]" />
+			</when>
+			<otherwise>
+				<flow-ref doc:name="Unknown" name="pay-unknown" />
+			</otherwise>
+		</choice>
+	</sub-flow>
+
+	<!-- One builder for all 20 responses -->
+	<sub-flow name="send-response">
+		<choice doc:name="Do we have a result?">
+			<when expression="#[vars.outcome != null]">
+				<choice doc:name="Success?">
+					<when expression="#[vars.outcome.Error == false]">
+						<set-variable doc:name="Log: COMPLETED" variableName="log" value="#[{ step: &quot;COMPLETED&quot;, outcome: &quot;success&quot; }]" />
+						<flow-ref doc:name="Write log" name="submitpmt-log" />
+					</when>
+					<otherwise>
+						<set-variable doc:name="Log: COMPLETED" variableName="log" value="#[{ step: &quot;COMPLETED&quot;, outcome: vars.outcome.ErrorCode default vars.outcome.Errorcode, level: &quot;ERROR&quot; }]" />
+						<flow-ref doc:name="Write log" name="submitpmt-log" />
+					</otherwise>
+				</choice>
+				<ee:transform doc:name="Build the response">
+					<ee:message>
+						<ee:set-payload resource="dwl/response.dwl" />
+					</ee:message>
+				</ee:transform>
+			</when>
+		</choice>
+		<set-variable doc:name="Kept as today: always 200" variableName="httpStatus" value="#[200]" />
+	</sub-flow>
+</mule>

@@ -1,0 +1,129 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd">
+	<!-- Standard, new payment: send, then debit (diagram S4).
+	     Kept as today (defect 1): if the debit fails, the member is still told it worked. Now there is an ERROR log for it. -->
+	<sub-flow name="pay-standard">
+		<flow-ref doc:name="Save as sent" name="save-payment-sent" />
+		<flow-ref doc:name="Send to CLX" name="add-payment" />
+		<choice doc:name="Accepted by CLX?">
+			<when expression="#[vars.clxResult.status == &quot;success&quot;]">
+				<flow-ref doc:name="Debit member" name="debit-member" />
+				<choice doc:name="Debit worked?">
+					<when expression="#[vars.debit.responses.responseBase.wasSuccessful[0] ~= true]">
+						<async doc:name="Background: save DNA number">
+							<set-variable doc:name="Call: FTCXC Payment/UpdateRTXN" variableName="operation" value="#[&quot;FTCXC Payment/UpdateRTXN&quot;]" />
+							<ee:transform doc:name="DNA number request">
+								<ee:message>
+									<ee:set-payload resource="dwl/rtxn-update.dwl" />
+								</ee:message>
+							</ee:transform>
+							<flow-ref doc:name="Call FTCXC" name="call-ftcxc-direct" />
+						</async>
+					</when>
+					<otherwise>
+						<set-variable doc:name="Log: DEBIT" variableName="log" value="#[{ step: &quot;DEBIT&quot;, outcome: &quot;failed, but the payment was already sent&quot;, level: &quot;ERROR&quot;, errorCategory: &quot;DNA&quot; }]" />
+						<flow-ref doc:name="Write log" name="submitpmt-log" />
+					</otherwise>
+				</choice>
+				<async doc:name="Background: tell the member">
+					<try doc:name="A message failure never stops the payment">
+						<flow-ref doc:name="Notify" name="notify-standard" />
+						<error-handler>
+							<on-error-continue doc:name="Log it" enableNotifications="true" logException="false" type="ANY">
+								<flow-ref doc:name="Log the error" name="log-error" />
+							</on-error-continue>
+						</error-handler>
+					</try>
+				</async>
+				<set-variable doc:name="Result: success" variableName="outcome" value="#[{ Error: false, CXCPaymentID: vars.payment.CXCPaymentID, (PaymentRequestID: vars.requestPayload.PaymentRequestID) if (vars.requestPayload.PaymentRequestID != null), AcceptanceMode: vars.recipient.acceptanceMode, TokenType: vars.tokenType }]" />
+				<async doc:name="Background: reset live count">
+					<flow-ref doc:name="Reset live count" name="reset-live-count" />
+				</async>
+			</when>
+			<otherwise>
+				<flow-ref doc:name="Mark as failed" name="mark-payment-failed" />
+				<flow-ref doc:name="Reset live count" name="reset-live-count" />
+				<set-variable doc:name="Result: error" variableName="outcome" value="#[{ ErrorCode: vars.clxResult.description, Error: true, CXCPaymentID: vars.paymentId, AcceptanceMode: vars.recipient.acceptanceMode, TokenType: vars.tokenType }]" />
+			</otherwise>
+		</choice>
+	</sub-flow>
+
+	<!-- Standard, existing payment: release the hold, then debit (diagram S7).
+	     Kept as today: defect 2 (goes on after a CLX rejection) and the second hold release. -->
+	<sub-flow name="pay-standard-existing">
+		<flow-ref doc:name="Update to sent" name="update-payment-sent" />
+		<flow-ref doc:name="Tell CLX" name="change-payment-status" />
+		<choice doc:name="Accepted by CLX?">
+			<when expression="#[vars.clxResult.status ~= &quot;success&quot;]">
+				<ee:transform doc:name="Find hold request">
+					<ee:message>
+						<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{ requests: { requestBase: {
+	accountNumber: vars.payment.SenderAccountNo,
+	holdCode: p('submitpmt.holdType'),
+	isIRB: false
+} } }]]></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+				<set-variable doc:name="Call: find hold" variableName="operation" value="#[&quot;DNA DNAAccountHoldsInquiry&quot;]" />
+				<flow-ref doc:name="Call DNA" name="call-dna" target="foundHold" />
+				<ee:transform doc:name="Release the hold we found">
+					<ee:message />
+					<ee:variables>
+						<ee:set-variable variableName="release" resource="dwl/release-found-hold.dwl" />
+					</ee:variables>
+				</ee:transform>
+				<flow-ref doc:name="Release hold" name="release-hold" />
+			</when>
+			<otherwise>
+				<set-variable doc:name="Log: PAYMENT_STATUS" variableName="log" value="#[{ step: &quot;PAYMENT_STATUS&quot;, outcome: &quot;rejected by CLX, but the flow goes on&quot;, level: &quot;ERROR&quot;, errorCategory: &quot;CLX&quot; }]" />
+				<flow-ref doc:name="Write log" name="submitpmt-log" />
+			</otherwise>
+		</choice>
+		<choice doc:name="Release error?">
+			<when expression="#[vars.hold.responses.responseBase.errors.Error.ErrorMessage != null]">
+				<set-variable doc:name="Hold is inactive" variableName="holdRecord" value="#[{ status: &quot;Inactive&quot;, sequenceNumber: vars.hold.responses.responseBase.sequenceNumber }]" />
+			</when>
+			<otherwise>
+				<ee:transform doc:name="Kept as today: release again, dated tomorrow">
+					<ee:message />
+					<ee:variables>
+						<ee:set-variable variableName="release" resource="dwl/release-next-day.dwl" />
+					</ee:variables>
+				</ee:transform>
+				<flow-ref doc:name="Release hold again" name="release-hold" />
+				<set-variable doc:name="Hold is inactive" variableName="holdRecord" value="#[{ status: &quot;Inactive&quot;, sequenceNumber: vars.hold.responses.responseBase[0].sequenceNumber }]" />
+			</otherwise>
+		</choice>
+		<flow-ref doc:name="Save hold" name="save-hold" target="savedHold" />
+		<flow-ref doc:name="Debit member" name="debit-member" />
+		<choice doc:name="Debit worked?">
+			<when expression="#[vars.debit.responses.responseBase[0].wasSuccessful == &quot;true&quot; or vars.debit.responses.responseBase[0].wasSuccessful == true]">
+				<set-variable doc:name="Call: FTCXC Payment/UpdateRTXN" variableName="operation" value="#[&quot;FTCXC Payment/UpdateRTXN&quot;]" />
+				<ee:transform doc:name="DNA number request">
+					<ee:message>
+						<ee:set-payload resource="dwl/rtxn-update.dwl" />
+					</ee:message>
+				</ee:transform>
+				<flow-ref doc:name="Call FTCXC" name="call-ftcxc-direct" />
+				<flow-ref doc:name="Notify the member" name="notify-standard-existing" />
+				<set-variable doc:name="Result: success" variableName="outcome" value="#[{ Error: false, CXCPaymentID: null, (PaymentRequestID: vars.requestPayload.PaymentRequestID) if (vars.requestPayload.PaymentRequestID != null), AcceptanceMode: vars.recipient.acceptanceMode, TokenType: vars.tokenType }]" />
+			</when>
+			<otherwise>
+				<set-variable doc:name="Log: DEBIT" variableName="log" value="#[{ step: &quot;DEBIT&quot;, outcome: &quot;failed&quot;, level: &quot;ERROR&quot;, errorCategory: &quot;DNA&quot; }]" />
+				<flow-ref doc:name="Write log" name="submitpmt-log" />
+				<set-variable doc:name="Result: error" variableName="outcome" value="#[{ ErrorCode: (vars.debit.responses.responseBase.errors.error[0].rtxnExceptionMessage[0] as String) default &quot;&quot;, Error: true, CXCPaymentID: vars.paymentId, (PaymentRequestID: vars.requestPayload.PaymentRequestID) if (vars.requestPayload.PaymentRequestID != null), AcceptanceMode: vars.recipient.acceptanceMode, TokenType: vars.tokenType }]" />
+			</otherwise>
+		</choice>
+		<async doc:name="Background: reset live count">
+			<flow-ref doc:name="Reset live count" name="reset-live-count" />
+		</async>
+	</sub-flow>
+</mule>

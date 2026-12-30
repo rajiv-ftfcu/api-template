@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:db="http://www.mulesoft.org/schema/mule/db"
+	xmlns:http="http://www.mulesoft.org/schema/mule/http"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core" xmlns:jwt="http://www.mulesoft.org/schema/mule/jwt"
+	xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd 
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/jwt http://www.mulesoft.org/schema/mule/jwt/current/mule-jwt.xsd
+http://www.mulesoft.org/schema/mule/db http://www.mulesoft.org/schema/mule/db/current/mule-db.xsd">
+	<sub-flow name="get-ews-token-flow" doc:id="79e4b4a9-bf78-49b0-96bb-f72622170054" >
+		<async doc:name="Async-Start of Flow" doc:id="e360df84-aefc-47a1-971d-2000514ade3e" >
+			<ee:transform doc:name="set log variables" doc:id="0113cc4f-c387-4f55-b9e3-de2c27970794" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["Start Generating JWT token for EWS applications"]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now() >> 'PST']]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="a02731c4-c5db-4ebe-b78b-252c86327cab" name="common-logger" />
+		</async>
+		<logger level="INFO" doc:name="Before calling FCDB" doc:id="c8369ea4-8eb6-4f32-a5eb-654c627a75a4" message="Before calling FCDB to get RSAKey"/>
+		<db:select doc:name="get RSAKey from FCDB" doc:id="1f606598-78b6-4644-8411-4f0460ba3565" config-ref="FCDB_SqlServer_Database_Config">
+			<db:sql ><![CDATA[SELECT [Key] FROM [dbo].[RSAKey] where Id = 2]]></db:sql>
+		</db:select>
+		<logger level="INFO" doc:name="After calling FCDB" doc:id="c425bc82-dac8-4c38-9f7e-f1edb0f6d835" message="After calling FCDB to get RSAKey" />
+		<flow-ref doc:name="app-debug-logging" doc:id="aed64e02-e3ec-4931-a574-b2a1f548013d" name="app-debug-logging" />
+		<ee:transform doc:name="var rsaKey" doc:id="ef03f569-f245-4d25-aae9-21e2c29a1fda" >
+			<ee:message >
+			</ee:message>
+			<ee:variables >
+				<ee:set-variable variableName="rsaKey" ><![CDATA[%dw 2.0
+output application/java
+---
+payload.key[0]]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<ee:transform doc:name="generate ewsJwtToken" doc:id="dcc8ae08-ac7d-44ee-9a6a-23209759095d" >
+			<ee:message />
+			<ee:variables >
+				<ee:set-variable variableName="ewsJwtToken" ><![CDATA[%dw 2.0
+import jwt::RSA
+output application/json
+
+var privatekey = vars.rsaKey
+var iat = now() as Number
+
+var jwtPayload = {
+	"iss": Mule::p('ews.clientId'),
+	"sub": Mule::p('ews.clientId'),
+	"aud": Mule::p('ews.aud'),
+	"iat": iat,
+	"exp": iat + 1500,
+	"nbf": iat,
+	"jti": uuid(),
+	"scope": "profile-search"
+}
+
+var jwtHeader = {	
+	"alg": "RS256",
+	"kid": Mule::p('ews.kid')	
+}
+
+---
+RSA::generateEwsJWT(jwtHeader, jwtPayload, privatekey, "Sha256withRSA")]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<logger level="INFO" doc:name="After generating ewsJwtToken" doc:id="341f45c1-bd23-4a7e-bcb2-a67478169194" message="JWT Token is generated"/>
+		<ee:transform doc:name="EWS Token request payload" doc:id="6d49568d-1e91-44e7-aa16-70e26b26ff57">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/x-www-form-urlencoded
+---
+{
+	'grant_type': Mule::p('ews.grant_type'),
+	'client_assertion_type': Mule::p('ews.client_assertion_type'),
+	'scope': "profile-search",
+	'client_assertion': vars.ewsJwtToken
+}]]></ee:set-payload>
+			</ee:message>
+			<ee:variables />
+		</ee:transform>
+		<logger level="INFO" doc:name="Logger" doc:id="a05351e5-6ba2-4dfb-b47e-d137b53bfbda" message="#[payload]"/>
+		<logger level="INFO" doc:name="Before calling EWS" doc:id="f3f261c6-c136-41ab-bfde-a59c9e2293dc" message="Before calling EWS to get Bearer token" />
+		<http:request method="POST" doc:name="EWS Token Request" doc:id="c80b3969-a7f3-410b-ab08-c559edfe5f76" config-ref="EWS_HTTP_Request_configuration" path="/token" sendCorrelationId="ALWAYS"/>
+		<logger level="INFO" doc:name="After calling EWS" doc:id="73dc4c03-26b5-420a-9033-9fe391df612d" message="After calling EWS to get Bearer token" />
+		<flow-ref doc:name="app-debug-logging" doc:id="2ebd6f78-a54b-4e8f-bcdf-db83681cbd16" name="app-debug-logging" />
+		<ee:transform doc:name="EWS Token Response" doc:id="409d2ec5-f232-48bd-b60f-27b39a1d09aa" >
+			<ee:message >
+			</ee:message>
+			<ee:variables >
+				<ee:set-variable variableName="ewsTokenRes" ><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<logger level="INFO" doc:name="Logger" doc:id="d6e988d8-bd2d-4424-819c-2830c138a1d1" message="#[payload]"/>
+		<remove-variable doc:name="Remove Variable rsaKey" doc:id="51d11b2a-eb75-4840-96ae-ce40d0ea9bae" variableName="rsaKey"/>
+		<remove-variable doc:name="Remove Variable ewsJwtToken" doc:id="b96cb77b-6cca-4432-9f8f-4d970540c20b" variableName="ewsJwtToken"/>
+		<async doc:name="Async - End of Flow" doc:id="25170088-16cb-4d1d-b5fe-514eef0370b3" >
+			<ee:transform doc:name="set log variables" doc:id="87313f86-a4d1-41f1-994b-1595eade4d23" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["End Generating JWT token for EWS applications"]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now() >> 'PST']]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="00293999-20a3-4ddf-9f8c-ab90e40a9f88" name="common-logger" />
+		</async>
+	</sub-flow>
+</mule>

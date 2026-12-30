@@ -1,0 +1,69 @@
+<html>
+      <head>
+        <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+        <title>P2P Application - HTML Email to the Business</title>
+        <style>
+        </style>
+      </head>
+      <body>
+        <p align="left">
+          <a href="https://www.firsttechfed.com">
+            <img src="https://www.firsttechfed.com/-/media/FirstTech-Web/external-images/LOGO-OLMB-1314914-Zelle-360x86-201120.png" />
+            <img>
+              <xsl:attribute name="src">
+                <xsl:value-of select="//headerImage"/>
+              </xsl:attribute>
+            </img>
+          </a>
+          <table>
+            <tr>
+              <td height="150" width="550">                
+                <p style="font-size:15px; color:black;font-family:Times New Roman">
+                  Dear #[vars.FirstName],
+                <br/><br/>                  
+                You have successfully enrolled your account with <span style="font-style:italic">Zelle. Zelle</span> is a fast, safe and easy way to send money directly between almost any bank accounts in the U.S., typically within minutes<sup>1</sup>. With just an email address or U.S mobile phone number, you can now quickly, safely, and easily send money to people you trust, regardless of where they bank<sup>2</sup>.
+                  <br/>
+                  <br/>
+				<a href="https://www.firsttechfed.com/bank/digital-banking/send-money-with-zelle">Learn more</a> about <span style="font-style:italic">Zelle</span> at First Tech.
+                <br/><br/>
+				<sup>1</sup>Transactions typically occur in minutes when the recipient's email address or U.S. mobile number is already enrolled with <span style="font-style:italic">Zelle</span>.				
+                <br/><br/>
+				<sup>2</sup>Must have a bank account in the U.S. to use <span style="font-style:italic">Zelle</span>
+                <br/>                
+                </p> 
+                <br/> 				
+              </td>
+            </tr>
+          </table>
+          <table>
+            <tr>
+              <td height="200" width="550">
+                <p style="font-size:15px; color:black;font-family:Times New Roman">
+				Sincerely,
+					<br/><br/>
+				First Tech Federal Credit Union
+                <br/><br/>
+				<span style="font-style:italic">Zelle</span> and the <span style="font-style:italic">Zelle</span> related marks are wholly owned by Early Warning Services, LLC and are used herein under license.
+				<br/><br/>
+                <p style="text-align:center;font-size:15px;color:black;font-family:Times New Roman">
+If you have any questions, updates or concerns PLEASE DO NOT REPLY TO THIS EMAIL. Please send First Tech Federal Credit Union a secure message using the Message Center feature in Online or Mobile Banking or call us at 855.855.8805.
+</p> 
+                </p>                   
+                <p style="text-align:center;font-size:15px;color:black;font-family:Times New Roman">                  
+                    © #[%dw 2.0 output text/plain --- vars.currentYear] First Technology Federal Credit Union, d/b/a First Tech Federal Credit Union.
+                </p>				  
+                <p style="text-align:center;color:black;font-family:Times New Roman;font-size:15px">All rights reserved.
+				</p>				
+                <p style="text-align:center;font-size:15px;font-family:Times New Roman">
+                  <a href="https://www.firsttechfed.com">firsttechfed.com</a> | <a href="https://www.firsttechfed.com/privacy-page">Privacy</a> | 855.855.8805
+                  <br/>
+                  First  Tech Federal Credit Union | PO Box 2100 | Beaverton, OR 97075
+                </p>                    
+                <p style="text-align:center;font-size:15px;color:black;font-family:Times New Roman">Federally Insured by NCUA
+				</p>
+              </td>
+            </tr>
+          </table>
+        </p>
+      </body>
+    </html>

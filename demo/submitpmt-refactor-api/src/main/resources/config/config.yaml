@@ -1,0 +1,25 @@
+# Demo values only. No real host, account, login or email address.
+http:
+  host: "127.0.0.1"
+  port: "8082"
+
+# Fixed values that are written into p2pSubmitPmt.xml today (DS-11)
+submitpmt:
+  senderOrgId: "FTF"
+  holdType: "P2PH"
+  postDateError: "Hold effective date must be equal to the system post date."
+  supportPhone: "855.855.8805"
+
+clx:
+  org: "FTD"
+
+dna:
+  P2PSettlementACH: "1000000001"
+
+email:
+  from: "demo-sender@example.com"
+  to: "demo-member@example.com"
+
+sms:
+  from: "demo-sender"
+  to: "5555550100"

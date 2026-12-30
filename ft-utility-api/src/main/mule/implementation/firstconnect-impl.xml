@@ -1,0 +1,340 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:db="http://www.mulesoft.org/schema/mule/db"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns="http://www.mulesoft.org/schema/mule/core" xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="
+http://www.mulesoft.org/schema/mule/db http://www.mulesoft.org/schema/mule/db/current/mule-db.xsd 
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd">
+	<sub-flow name="get-eligibilityAndSeg-list-flow" doc:id="44350927-4e2b-4c2c-929f-18261074581c" >
+		<async doc:name="Async - Start of the flow" doc:id="0fbb7423-d04d-4d9f-a2d5-530fc38c7a53" >
+			<ee:transform doc:name="set log variables" doc:id="30c11c50-101b-4358-b572-2e7428ca806c" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["Start " ++(flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="014331b2-5845-49ca-aa03-3da8c3dbfc3e" name="common-logger" />
+		</async>
+		<ee:transform doc:name="debug logging variables" doc:id="8eec48f2-de55-4b92-aa7d-d3fa9f98f096" >
+			<ee:message />
+			<ee:variables >
+				<ee:set-variable variableName="requestPayload" ><![CDATA[payload]]></ee:set-variable>
+				<ee:set-variable variableName="logmessage" ><![CDATA["Invoking the flow:  " ++ (flow.name as String)]]></ee:set-variable>
+				<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now() >> 'PST']]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<logger level="INFO" doc:name="Before DB call for OrgNo" doc:id="d914937c-fee2-455d-b669-b10d09ff0106" message='#["Before calling FirstConnect DB in flow #[flow.name] for OrgNo"]' />
+		<db:stored-procedure doc:name="get eligibilty and seg list Stored procedure" doc:id="ac49d9d8-ae35-41e1-a931-20bfd38bf5e1" config-ref="FCDB_Database_Config" >
+			<db:sql ><![CDATA[#[p('fcdb.storedProcedure.getEligibiltyandSegList')]]]></db:sql>
+		
+</db:stored-procedure>
+		<ee:transform doc:name="set DB output" doc:id="8fb63c0a-9124-49b4-9af1-3dbdffa7266b" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-payload>
+
+			</ee:message>
+			<ee:variables >
+			</ee:variables>
+		</ee:transform>
+		<logger level="INFO" doc:name="After DB call" doc:id="4af43df6-8df3-4db9-8341-29def7588935" message='#["After calling First Connect DB in flow #[flow.name] "]' />
+		<flow-ref doc:name="app-debug-logging" doc:id="24bcaca5-239e-4f40-84b8-9a5d65196798" name="app-debug-logging" />
+		<async doc:name="Async - End of the flow" doc:id="20627391-972e-49fc-874b-798dc152fe44" >
+			<ee:transform doc:name="set log variables" doc:id="ea927a68-f1af-4e4b-9e38-096f9cad5757" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["End of flow : "  ++ (flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="9860b768-ca89-47b3-9b18-6d287eda4757" name="common-logger" />
+		</async>
+	</sub-flow>
+	<sub-flow name="getNadaData-impl-flow" doc:id="a9e43ac0-0dc8-432e-8312-4c4cc2f3a724" >
+		<async doc:name="Async - Start of the flow" doc:id="0b1e42a3-5fdc-4d46-8de9-816fdef91de9" >
+			<ee:transform doc:name="set log variables" doc:id="f090e5f9-c31a-413b-bb60-1ae782d2e41d" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["Start " ++(flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="a7cc3c05-d048-4c90-90c8-0c991bb631f1" name="common-logger" />
+		</async>
+		<ee:transform doc:name="set input Payload - year" doc:id="62f1d8d4-5fc6-4892-9456-ca361c8dd0b7" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+	year: payload.year,
+	noOfYears: payload.noOfYears,
+	pagerNumber: payload.pagerNumber
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<ee:transform doc:name="debug logging variables" doc:id="2bfdb48e-21a7-441a-b658-d6f2e0caabbe" >
+			<ee:message />
+			<ee:variables >
+				<ee:set-variable variableName="requestPayload" ><![CDATA[payload]]></ee:set-variable>
+				<ee:set-variable variableName="logmessage" ><![CDATA["Invoking the flow:  " ++ (flow.name as String)]]></ee:set-variable>
+				<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now() >> 'PST']]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<logger level="INFO" doc:name="Before DB call for OrgNo" doc:id="325e7c4f-8d44-4e94-8c51-17c1d1920e89" message='#["Before calling FirstConnect DB in flow #[flow.name] for OrgNo"]' />
+		<db:stored-procedure doc:name="get NADA data Stored procedure" doc:id="4acb7b1c-2c83-49cb-9ffb-934c9ed2ef72" config-ref="FCDB_Database_Config" >
+			<db:sql ><![CDATA[#[p('fcdb.storedProcedure.getNADAdata')]]]></db:sql>
+			<db:input-parameters ><![CDATA[#[{
+	"year": payload.year
+}]]]></db:input-parameters>
+		</db:stored-procedure>
+		<ee:transform doc:name="set DB output" doc:id="62571374-f0a7-48a4-8bfc-6aa70d1aa85a" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+    "nadaData": payload.resultSet1 map $ - "ID",
+    "Records": {
+        "TotalRecords": sizeOf(payload.resultSet1)
+    }
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<logger level="INFO" doc:name="After DB call" doc:id="7e73d34d-f992-46a0-882b-b64274ce5dca" message='#["After calling FirstConnect DB in flow #[flow.name] "]' />
+		<flow-ref doc:name="app-debug-logging" doc:id="f4b0a378-aa9d-45b8-a38d-b5f929aa48ba" name="app-debug-logging" />
+		<async doc:name="Async - End of the flow" doc:id="b4c980c0-b99c-49d7-a9a8-917605657b5a" >
+			<ee:transform doc:name="set log variables" doc:id="ab547866-b960-4eef-8cdc-c641ee11bf2e" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["End of flow : "  ++ (flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="2a49b412-8d6e-482c-94f4-78ca3d313cc9" name="common-logger" />
+		</async>
+	</sub-flow>
+	<sub-flow name="getSystemName_Flow" doc:id="f89ba9fa-be5c-488a-a9e0-c395a6cab1d8" >
+		<async doc:name="Async - Start of the flow" doc:id="c3598e2f-cf94-476c-a1b6-5f207eb21ed7" >
+			<ee:transform doc:name="set log variables" doc:id="1c1221f9-e97a-429a-8680-4a6d9498a824" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["Start " ++(flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="4879cc3e-aa9e-42ae-8aad-80b0cab054c0" name="common-logger" />
+		</async>
+		<ee:transform doc:name="Store Input Payload" doc:id="007fec11-7e3a-46d9-a133-851f1f7dfa34" >
+			<ee:message >
+			</ee:message>
+			<ee:variables >
+				<ee:set-variable variableName="referenceCode" ><![CDATA[%dw 2.0
+output application/java
+---
+payload.referenceCode]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<logger level="INFO" doc:name="Before DB call" doc:id="22411403-bfb1-4372-914d-a38391da2b86" message='#["Before calling FirstConnect DB in flow #[flow.name] "]' />
+		<db:stored-procedure doc:name="Cal SP GetSystemNameByReferenceCode" doc:id="aa158c1b-05cf-4585-9389-eefb70bacf72" config-ref="FCDB_Database_Config">
+			<db:sql><![CDATA[#[p('fcdb.storedProcedure.getSystemName')]]]></db:sql>
+			<db:input-parameters><![CDATA[#[{
+	"referenceCode": vars.referenceCode
+}]]]></db:input-parameters>
+			<db:in-out-parameters />
+		</db:stored-procedure>
+		<ee:transform doc:name="set DB output" doc:id="05e248fb-a162-431e-90d0-9e81d0dca9b3" >
+			<ee:message >
+			</ee:message>
+			<ee:variables >
+				<ee:set-variable variableName="spOutput" ><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<logger level="INFO" doc:name="After DB call" doc:id="925c2370-64b8-4a5e-a76c-a1a8690dd4da" message='#["After calling FirstConnect DB in flow #[flow.name] "]' />
+		<flow-ref doc:name="app-debug-logging" doc:id="fd6743f9-44e4-4649-98ed-94626a8531f4" name="app-debug-logging" />
+		<ee:transform doc:name="Response" doc:id="aded075e-72fc-4d90-9157-9eb72181822f" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"requestId": vars.ReqId,
+	"referenceCode": vars.referenceCode,
+	"spOutput": vars.spOutput
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<set-variable value="200" doc:name="statusCode " doc:id="fdb48db3-12da-4f07-a228-2a0541cdb0c1" variableName="statusCode" />
+		<async doc:name="Async - End of the flow" doc:id="d32c2be5-0265-42ff-ace4-ff99754e00ce" >
+			<ee:transform doc:name="set log variables" doc:id="5ccbfd10-5a17-49a2-bb3b-9d5596aebd8d" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["End of flow : "  ++ (flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="4bb7aa55-628b-45bb-890f-2da670fad5f6" name="common-logger" />
+		</async>
+	</sub-flow>
+	<sub-flow name="getOLBStatus_Flow" doc:id="1c4ad949-f6f7-4b37-aa18-b2ecbbf1894e" >
+		<async doc:name="Async - Start of the flow" doc:id="45b606f2-89aa-432f-8586-950ff0cfb684" >
+			<ee:transform doc:name="set log variables" doc:id="2577e36e-3200-4229-bf99-29d9b946cf8a" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["Start " ++(flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="f6bfd16c-07c8-4bf6-beb2-ec3937572d4c" name="common-logger" />
+		</async>
+		<ee:transform doc:name="Store Input Payload" doc:id="5e7cfbf1-4af3-4a89-bf08-261be237ee8f" >
+			<ee:message />
+			<ee:variables >
+				<ee:set-variable variableName="referenceCode" ><![CDATA[%dw 2.0
+output application/java
+---
+payload.referenceCode]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<logger level="INFO" doc:name="Before DB call" doc:id="2a21c15f-b74e-4a33-a4e6-4bda241b9ec5" message='#["Before calling FirstConnect DB in flow #[flow.name] "]' />
+		<db:stored-procedure doc:name="call SP usp_GetOlbStatusByReferenceCode" doc:id="413e4b2d-b966-4a68-ab69-55390bcd32db" config-ref="FCDB_Database_Config">
+			<db:sql><![CDATA[#[p('fcdb.storedProcedure.getOLBStatus')]]]>
+			</db:sql>
+			<db:input-parameters><![CDATA[#[{
+	"referenceCode": vars.referenceCode
+}]]]>
+			</db:input-parameters>
+		</db:stored-procedure>
+		<ee:transform doc:name="set DB output" doc:id="b08d4d68-012c-43d3-b68c-acce23f7f2cf" >
+			<ee:message >
+			</ee:message>
+			<ee:variables >
+				<ee:set-variable variableName="spOutput" ><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<logger level="INFO" doc:name="After DB call" doc:id="9456c53d-3575-4479-9c30-c4fd9b1de3dc" message='#["After calling FirstConnect DB in flow #[flow.name] "]' />
+		<flow-ref doc:name="app-debug-logging" doc:id="48f5cef3-7d83-4674-b6cd-62f5f32c0042" name="app-debug-logging" />
+		<ee:transform doc:name="response" doc:id="63798720-ef69-43c9-9d98-19d8a318d336" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"requestId": vars.ReqId,
+	"statusCode": "200",
+	"errorMsg": "",
+	"referenceCode": vars.referenceCode,
+	"data": vars.spOutput
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<set-variable value="200" doc:name="statusCode " doc:id="00c5fbcc-4695-4f17-8c5d-e1076637689a" variableName="statusCode" />
+		<async doc:name="Async - End of the flow" doc:id="d07394af-191d-46c0-9ae6-aec0806d8603" >
+			<ee:transform doc:name="set log variables" doc:id="8b35d5a3-1c23-4c5e-ab4e-a03c830d7d74" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["End of flow : "  ++ (flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="fb1946c1-b5d2-45dc-b320-7ab00c549d3e" name="common-logger" />
+		</async>
+	</sub-flow>
+	<sub-flow name="getDepositAccountStatus_Flow" doc:id="b442b929-3ed5-4686-a8e0-55127db6caa5">
+		<async doc:name="Async - Start of the flow" doc:id="49a74629-ac1e-4ff5-9e88-4a1453254e35">
+			<ee:transform doc:name="set log variables" doc:id="f2d3300e-8e79-446a-9d46-c271556cf413">
+				<ee:message />
+				<ee:variables>
+					<ee:set-variable variableName="logmessage"><![CDATA["Start " ++(flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime"><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus"><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="8cfb5a1c-f202-4fd0-b4d2-6623650f0b81" name="common-logger" />
+		</async>
+		<ee:transform doc:name="Store Input Payload" doc:id="625e2fd8-3382-441c-a6b8-962bd8341db3">
+			<ee:message />
+			<ee:variables>
+				<ee:set-variable variableName="referenceCode"><![CDATA[%dw 2.0
+output application/java
+---
+payload.referenceCode]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<logger level="INFO" doc:name="Before DB call" doc:id="87b4b96b-0fa3-4a89-98df-b0562f3c962a" message='#["Before calling FirstConnect DB in flow #[flow.name] "]' />
+		<db:stored-procedure doc:name="call SP to getDepositAccountStatus" doc:id="bd36ea4c-8a33-4fce-a789-99c0218cf745" config-ref="FCDB_Database_Config">
+			<db:sql><![CDATA[#[p('fcdb.storedProcedure.getDepositAccountStatus')]]]></db:sql>
+			<db:input-parameters><![CDATA[#[{
+	"referenceCode": vars.referenceCode
+}]]]></db:input-parameters>
+		</db:stored-procedure>
+		<ee:transform doc:name="set DB output" doc:id="ed3a552e-f12d-49bd-a884-7e6ba235fb9e">
+			<ee:message />
+			<ee:variables>
+				<ee:set-variable variableName="spOutput"><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<logger level="INFO" doc:name="After DB call" doc:id="616684a3-c536-45bf-87ad-e512e062412b" message='#["After calling FirstConnect DB in flow #[flow.name] "]' />
+		<flow-ref doc:name="app-debug-logging" doc:id="742c3298-99b1-4b7c-a9b2-ba69af959ac6" name="app-debug-logging" />
+		<ee:transform doc:name="response" doc:id="b6e8e224-74af-40fe-bc3c-be47b69010ee">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"requestId": vars.ReqId,
+	"statusCode": "200",
+	"errorMsg": "",
+	"referenceCode": vars.referenceCode,
+	"data": vars.spOutput
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<set-variable value="200" doc:name="statusCode " doc:id="c076657e-68bf-49d2-8f3f-bb2f01ce2e12" variableName="statusCode" />
+		<async doc:name="Async - End of the flow" doc:id="ae23ef96-9cf5-474a-b0ce-07c432f1c3de">
+			<ee:transform doc:name="set log variables" doc:id="12525e6a-5643-4a12-8190-8c7bce29c561">
+				<ee:message />
+				<ee:variables>
+					<ee:set-variable variableName="logmessage"><![CDATA["End of flow : "  ++ (flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime"><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus"><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="b83c0d42-64c3-49dc-9b15-8fd22295add8" name="common-logger" />
+		</async>
+	</sub-flow>
+</mule>

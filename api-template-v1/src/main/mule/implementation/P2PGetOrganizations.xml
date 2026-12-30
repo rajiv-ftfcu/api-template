@@ -1,0 +1,195 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:http="http://www.mulesoft.org/schema/mule/http" xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd">
+	<sub-flow name="P2PGetOrganizations_Subflow" doc:id="7b54732a-db50-4e77-9e93-3dc56aa153fe" >
+		<async doc:name="Async - Start of the flow" doc:id="f2570588-06ed-4114-bc3c-566ca0b2c949" >
+			<ee:transform doc:name="set log variables" doc:id="4d50fa2f-d80b-48ec-a2bd-86615878c841" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["Start " ++(flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="db746ae6-7b4d-43a6-9e97-2afb7abb1ca8" name="common-logger" />
+		</async>
+		<ee:transform doc:name="debug logging variables" doc:id="f6978600-cbea-45a2-adee-8d488055ae65" >
+			<ee:message />
+			<ee:variables >
+				<ee:set-variable variableName="requestPayload" ><![CDATA[payload]]></ee:set-variable>
+				<ee:set-variable variableName="logmessage" ><![CDATA["Invoking the flow:  " ++ (flow.name as String)]]></ee:set-variable>
+				<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now() >> 'PST']]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<ee:transform doc:name="Mapping Request for CLX" doc:id="f72f03b0-d5c9-4049-8691-4ac0b54e7235" >
+			<ee:message >
+			</ee:message>
+			<ee:variables >
+				<ee:set-variable variableName="clxinputData" ><![CDATA[%dw 2.0
+output application/json
+---
+{
+  "organization-id": p('clx.org'),
+  "is-customer-service": vars.requestPayload.IsCustomerService,
+  "actor-id": vars.requestPayload.ActorId,
+  "request-id": uuid()
+}]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<ee:transform doc:name="CLX getPayment mapping" doc:id="22e3be4b-6d24-4199-a0e3-3055bbc54484">
+				<ee:message>
+					<ee:set-payload><![CDATA[%dw 2.0
+output application/xml  skipNullOn = "everywhere"
+ns soapenv http://schemas.xmlsoap.org/soap/envelope/
+ns rel http://clearxchange.com/release4_0
+ns ns0 http://clearxchange.com/release4_0
+ns ns1 http://www.w3.org/2000/09/xmldsig#
+ns xenc http://www.w3.org/2001/04/xmlenc#
+
+---
+
+soapenv#Envelope @("xmlns:rel": rel):{
+    soapenv#Header :{},
+    soapenv#Body:{
+    'ns0:GetOrganizationsRequest4.6'  @("xmlns:ns0": ns0, "xmlns:xenc": xenc, "xmlns:ns1": ns1): {
+    'ns0:request-context': {
+      'ns0:actor': {
+        'ns0:organization-id': vars.clxinputData."organization-id",
+        'ns0:is-customer-service': vars.clxinputData."is-customer-service",
+        'ns0:actor-id': vars.clxinputData."actor-id"
+          },
+        
+      'ns0:request-id': vars.clxinputData."request-id"
+      
+     }
+    }
+    }    
+    }
+    
+]]></ee:set-payload>
+				</ee:message>
+			</ee:transform>
+		<logger level="INFO" doc:name="Before CLX endpoint" doc:id="07d687a8-23c5-4d05-aa3d-0b673162df4e" message='#["Before calling CLX endpoint #[flow.name] "]' />
+		<http:request method="POST" doc:name="call clx endpoint" doc:id="84eed21e-a764-4aed-b9ba-6dfa585cb5f6" config-ref="CLX_HTTP_Request_configuration" path="${clx.path}" sendCorrelationId="ALWAYS">
+				<http:headers><![CDATA[#[{
+	"Content-Type" : "text/xml;charset=UTF-8"
+}]]]></http:headers>
+				<http:response-validator>
+					<http:success-status-code-validator values="200..505" />
+				</http:response-validator>
+			</http:request>
+		<logger level="INFO" doc:name="After calling CLX endpoint" doc:id="1ba05057-e5d0-463f-a4bd-8318491956d8" message='#["After calling CLX endpoint #[flow.name] "]'/>
+		<ee:transform doc:name="organisationRes" doc:id="d60d1944-cdac-456f-8f8a-5440b56a8d77" >
+			<ee:message >
+			</ee:message>
+			<ee:variables >
+				<ee:set-variable variableName="organisationRes" ><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<ee:transform doc:name="FTCXC request mapping" doc:id="a9cb139b-4d28-40f8-a843-2e2e282af091" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+  
+    "OrganizationList": vars.organisationRes.Envelope.Body ."GetOrganizationsResponse4.6".*organization map 
+    
+      {
+        "OrgID": $.id,
+        "OrgName": $.name,
+        "UnknownURL": $."unknown-recipient-flow-URL",
+        "OrgType": if($."type"."in-network"?) "IN Network" 
+                     else if($."type"."out-of-network"?) "OUT Network"
+                     else if($."type"."mastercard"?) "Master"
+                     else if($."type"."visa"?) "Visa"
+                     else "",       
+        "StandardAccount": if($."type"."in-network"?) $."type"."in-network"."settlement-account-for-standard-payments"."account-number"
+        else if ($."type"."out-of-network"?) "Null"
+        else if ($."type"."visa"?) $."type".visa."settlement-account-for-standard-payments"."account-number"
+        else if($."type".mastercard?) $."type".mastercard."settlement-account-for-standard-payments"."account-number"
+        else "", 
+
+        "StandardRouting": if($."type"."in-network"?) $."type"."in-network"."settlement-account-for-standard-payments"."routing-number"
+         else if ($."type"."out-of-network"?) "Null"
+        else if ($."type"."visa"?) $."type".visa."settlement-account-for-standard-payments"."routing-number"
+        else if($."type".mastercard?) $."type".mastercard."settlement-account-for-standard-payments"."routing-number"
+        else "",
+        "RealtimeAccount": if($."type"."in-network"?) $."type"."in-network"."settlement-account-for-realtime-payments"."account-number"
+        else if($."type"."out-of-network"?) "Null"
+        else if($."type".visa?) $."type".visa."settlement-account-for-realtime-payments"."account-number"
+        else if($."type".mastercard?) $."type".mastercard."settlement-account-for-realtime-payments"."account-number"
+        else "",
+        "RealtimeRouting": if($."type"."in-network"?) $."type"."in-network"."settlement-account-for-realtime-payments"."routing-number"
+         else if ($."type"."out-of-network"?) "Null"
+        else if ($."type"."visa"?) $."type".visa."settlement-account-for-realtime-payments"."routing-number"
+        else if($."type".mastercard?) $."type".mastercard."settlement-account-for-standard-payments"."routing-number"
+        else "",
+        "StandardNotAllowed": $."standard-payments-not-allowed",
+        "RealtimeNotAllowed": $."realtime-payments-not-allowed",
+        "RequestsNotAllowed": $."payment-requests-not-allowed",
+        "DisplayOnLandingPage": $."display-on-landing-page",
+        "DisputeRoutingNumber": if($."type"."in-network"?) $."type"."in-network"."dispute-settlement-account"."routing-number"
+        else if($."type"."out-of-network"?) "Null"
+        else "",
+        "DisputeAccountNumber": if($."type"."in-network"?) $."type"."in-network"."dispute-settlement-account"."account-number"
+        else if($."type"."out-of-network"?) "Null"
+        else "",
+        "TCHRoutingNumber": $."tch-routing-number"  default ""
+      }
+    
+  
+}
+]]></ee:set-payload>
+			</ee:message>
+			<ee:variables >
+				<ee:set-variable variableName="httpRequestdetails" ><![CDATA[%dw 2.0
+output application/json
+---
+{
+	path: p('ftCxcDataService.getOrganisation')
+}]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<flow-ref doc:name="CalltoFTCXCDataservice" doc:id="c53ae377-9431-4b93-9426-dc3dc59cecc5" name="CalltoFTCXCDataservivceSub_Flow"/>
+		<ee:transform doc:name="Final Response" doc:id="c42cfd73-647b-4049-9a46-6ebcbf72e667" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+
+"ActorId":vars.organisationRes.Envelope.Body."GetOrganizationsResponse4.6"."response-context"."request-id",
+
+"RetrieveLogos": vars.organisationRes.Envelope.Body."GetOrganizationsResponse4.6"."response-context".status
+
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<async doc:name="Async" doc:id="f473c0f5-1609-4b7c-9589-2aae3db1dfb6" >
+			<flow-ref doc:name="app-debug-logging" doc:id="2da39be9-16cc-46c7-8138-93086fc8ab4a" name="app-debug-logging" />
+		</async>
+		<set-variable value="200" doc:name="Set Status Code " doc:id="31c3fa66-8e07-4b67-9b8e-4c1f504b5054" variableName="statusCode" />
+		<async doc:name="Async - End of the flow" doc:id="53a2224b-2639-4a5b-8f65-8f6b966f53f8" >
+			<ee:transform doc:name="set log variables" doc:id="9c13e0a6-f02d-456f-bca7-74b5d502f6e1" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["End of flow : "  ++ (flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="cceadb66-2fb3-4f81-b719-b768b0a6b3f8" name="common-logger" />
+		</async>
+	</sub-flow>
+</mule>

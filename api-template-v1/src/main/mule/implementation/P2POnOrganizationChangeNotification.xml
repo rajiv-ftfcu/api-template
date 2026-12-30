@@ -1,0 +1,169 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:s3="http://www.mulesoft.org/schema/mule/s3"
+	xmlns:ibm-mq="http://www.mulesoft.org/schema/mule/ibm-mq" xmlns:file="http://www.mulesoft.org/schema/mule/file"
+	xmlns:json="http://www.mulesoft.org/schema/mule/json"
+	xmlns:wsc="http://www.mulesoft.org/schema/mule/wsc" xmlns:http="http://www.mulesoft.org/schema/mule/http" xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core" xmlns="http://www.mulesoft.org/schema/mule/core" xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="
+http://www.mulesoft.org/schema/mule/file http://www.mulesoft.org/schema/mule/file/current/mule-file.xsd http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+http://www.mulesoft.org/schema/mule/wsc http://www.mulesoft.org/schema/mule/wsc/current/mule-wsc.xsd
+http://www.mulesoft.org/schema/mule/json http://www.mulesoft.org/schema/mule/json/current/mule-json.xsd
+http://www.mulesoft.org/schema/mule/ibm-mq http://www.mulesoft.org/schema/mule/ibm-mq/current/mule-ibm-mq.xsd
+http://www.mulesoft.org/schema/mule/s3 http://www.mulesoft.org/schema/mule/s3/current/mule-s3.xsd">
+	<sub-flow name="P2POnOrganizationChangeNotification_Subflow" doc:id="5eb2e1f4-8f7d-4665-af3d-deeb0529b2e3" >
+		<async doc:name="Async - Start of the flow" doc:id="8caa8f15-65db-40d8-ac72-dff0d9de30ea">
+			<ee:transform doc:name="set log variables" doc:id="59ef696e-2bc7-4e12-8ce7-b794d1ec1188">
+				<ee:message />
+				<ee:variables>
+					<ee:set-variable variableName="logmessage"><![CDATA["Start " ++(flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime"><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus"><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="40222ca9-9ffe-44c5-9a7a-5eaa4792be55" name="common-logger" />
+		</async>
+		<ee:transform doc:name="initialPayload" doc:id="0db5f1f0-3b92-4b6f-b23a-0a6ffec0f5ba" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/xml writeDeclaration=false
+ 
+var raw =
+    if (payload is String)
+        payload
+    else
+        write(payload, "application/xml")
+ 
+var cleanXml =
+    raw
+        replace "&lt;" with "<"
+        replace "&gt;" with ">"
+        replace "&quot;" with "\""
+ 
+---
+read(cleanXml, "application/xml")]]></ee:set-payload>
+			</ee:message>
+			<ee:variables >
+			</ee:variables>
+		</ee:transform>
+		<ee:transform doc:name="debug logging variables" doc:id="c57c63d0-8f58-4b8f-b8a3-cdb731f2c9b2">
+			<ee:message />
+			<ee:variables>
+				<ee:set-variable variableName="logmessage"><![CDATA["Invoking the flow:  " ++ (flow.name as String)]]></ee:set-variable>
+				<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				<ee:set-variable variableName="requestReceivedTime"><![CDATA[now() >> 'PST']]></ee:set-variable>
+				<ee:set-variable variableName="requestPayload" ><![CDATA[payload]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<async doc:name="Async - Archive the file" doc:id="073f9e44-ae53-42f8-8599-c33b935c440b">
+			<set-variable value="#[%dw 2.0&#10;output text/plain&#10; &#10;var xmlString = write(payload, &quot;application/xml&quot;)&#10; &#10;---&#10;(xmlString&#10;    replace '&lt;?xml version=&quot;1.0&quot; encoding=&quot;UTF-8&quot;?&gt;' with ''&#10;    replace 'xmlns=&quot;http://clearxchange.com/release4_0&quot;' with ''&#10;)]" doc:name="varInputPayload" doc:id="dac31df6-3712-4f38-8c21-dea4d6ee47df" variableName="varInputPayload" />
+			<ee:transform doc:name="Transform Message" doc:id="74bb31e4-f38d-4d1a-b067-73b8fc8bd0bc" >
+				<ee:message >
+				</ee:message>
+				<ee:variables >
+					<ee:set-variable variableName="fileName" ><![CDATA[%dw 2.0
+output application/java
+---
+(("Archive/" ++ Mule::p('IBM.MQ.OrgChangequeueName') ++ "/" ++ uuid() ++ ".xml") replace "FTD" with "FTF") replace "FTQ" with "FTF"
+]]></ee:set-variable>
+					<ee:set-variable variableName="archivePayload" ><![CDATA[%dw 2.0
+output application/xml writeDeclaration=false
+import * from dw::core::Strings
+---
+read(vars.varInputPayload, "application/xml")]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<s3:put-object doc:name="Archive File" doc:id="fc0236fa-8b2a-461a-997b-e871d76ceaae" config-ref="Amazon_S3_Configuration" bucketName="${aws.s3.bucket}" key="#[vars.fileName]" >
+				<s3:content ><![CDATA[#[vars.archivePayload]]]></s3:content>
+			</s3:put-object>
+			<logger level="INFO" doc:name="Logger" doc:id="b1770267-d6a6-484b-91de-948da8472596" message="Archived successfully in AWS - S3" />
+		</async>
+		<ee:transform doc:name="FTCXC request" doc:id="de60865a-a0d9-4d0a-8236-6ada20230fce">
+							<ee:message>
+								<ee:set-payload><![CDATA[%dw 2.0
+output application/json skipNullOn="everywhere"
+var orgs = payload."OnOrganizationsChangeNotification4.6"
+---
+{
+  OrganizationList: orgs.*organization map (org) -> {
+    OrgID: org.id,
+    OrgName: org.name,
+    UnknownURL: org."unknown-recipient-flow-URL",
+    OrgType:
+        if (org.'type'."in-network"?) "IN Network"
+        else if (org.'type'."out-of-network"?) "OUT Network"
+        else if (org.'type'.visa?) "Visa"
+        else if (org.'type'.mastercard?) "Master"
+        else null,
+    StandardAccount:
+        if (org.'type'."in-network"?) org.'type'."in-network"."settlement-account-for-standard-payments"."account-number"
+        else if (org.'type'."out-of-network"?) "Null"
+        else if (org.'type'.visa?) org.'type'.visa."settlement-account-for-standard-payments"."account-number"
+        else if (org.'type'.mastercard?) org.'type'.mastercard."settlement-account-for-standard-payments"."account-number"
+        else null,
+    StandardRouting:
+        if (org.'type'."in-network"?) org.'type'."in-network"."settlement-account-for-standard-payments"."routing-number"
+        else if (org.'type'."out-of-network"?) "Null"
+        else if (org.'type'.visa?) org.'type'.visa."settlement-account-for-standard-payments"."routing-number"
+        else if (org.'type'.mastercard?) org.'type'.mastercard."settlement-account-for-standard-payments"."routing-number"
+        else null,
+    RealtimeAccount:
+        if (org.'type'."in-network"?) org.'type'."in-network"."settlement-account-for-realtime-payments"."account-number"
+        else if (org.'type'."out-of-network"?) "Null"
+        else if (org.'type'.visa?) org.'type'.visa."settlement-account-for-realtime-payments"."account-number"
+        else if (org.'type'.mastercard?) org.'type'.mastercard."settlement-account-for-realtime-payments"."account-number"
+        else null,
+    RealtimeRouting:
+        if (org.'type'."in-network"?) org.'type'."in-network"."settlement-account-for-realtime-payments"."routing-number"
+        else if (org.'type'."out-of-network"?) "Null"
+        else if (org.'type'.visa?) org.'type'.visa."settlement-account-for-realtime-payments"."routing-number"
+        else if (org.'type'.mastercard?) org.'type'.mastercard."settlement-account-for-realtime-payments"."routing-number"
+        else null,
+    StandardNotAllowed: org."standard-payments-not-allowed",
+    RealtimeNotAllowed: org."realtime-payments-not-allowed",
+    RequestsNotAllowed: org."payment-requests-not-allowed",
+    DisplayOnLandingPage: org."display-on-landing-page",
+    DisputeRoutingNumber:
+        if (org.'type'."in-network"?) org.'type'."in-network"."dispute-settlement-account"."routing-number"
+        else null,
+    DisputeAccountNumber:
+        if (org.'type'."in-network"?) org.'type'."in-network"."dispute-settlement-account"."account-number"
+        else null,
+    TCHRoutingNumber: org."tch-routing-number"
+  }
+}]]></ee:set-payload>
+							</ee:message>
+							<ee:variables>
+								<ee:set-variable variableName="endpoint"><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"path": p('ftCxcDataService.InsertAll'),
+	"method": "POST"
+}]]></ee:set-variable>
+							</ee:variables>
+						</ee:transform>
+		<logger level="INFO" doc:name="Before calling the FTCXC call" doc:id="9ef27b6a-eb60-4a6d-8a75-0a618f888658" message='"Before calling the FTCXC -  OrganizationInsertAll call"'/>
+		<flow-ref doc:name="call to FTCXC database " doc:id="6a2be636-18f9-409f-a8ca-a944f34978f3" name="FTCXCdatabasecall"/>
+		<logger level="INFO" doc:name="After calling the FTCXC call" doc:id="0e82bb4f-6806-4ad7-bf70-b13559bd43f4" message='"After calling the FTCXC -  OrganizationInsertAll call"'/>
+		<ee:transform doc:name="final response" doc:id="65ae2e3b-a1a6-400f-a2b8-d0f3b75844ed" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[payload]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<flow-ref doc:name="app-debug-logging" doc:id="45d6c6ef-65d3-4aa9-a901-953e777cee82" name="app-debug-logging" />
+		<async doc:name="Async - End of the flow" doc:id="e61c6d04-d810-4b95-bdfb-2902180c952b" >
+			<ee:transform doc:name="set log variables" doc:id="32d469af-f0c3-488c-a256-9f24cf59e2ba" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["End of flow : "  ++ (flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="5166d524-4a1a-40bc-8059-7cacf58dd18a" name="common-logger" />
+		</async>
+	</sub-flow>	
+</mule>

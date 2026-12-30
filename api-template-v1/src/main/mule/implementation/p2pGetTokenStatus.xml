@@ -1,0 +1,504 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:salesforce="http://www.mulesoft.org/schema/mule/salesforce" xmlns:http="http://www.mulesoft.org/schema/mule/http"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns="http://www.mulesoft.org/schema/mule/core" xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+http://www.mulesoft.org/schema/mule/salesforce http://www.mulesoft.org/schema/mule/salesforce/current/mule-salesforce.xsd">
+	<sub-flow name="p2pGetTokenStatus-flow" doc:id="05aa2be0-8059-415f-b19c-4ca3e747ca9c" >
+		<async doc:name="Async" doc:id="83627789-9903-4d46-886b-a84caa0851f0" >
+			<ee:transform doc:name="set log variables" doc:id="4d8e98f8-eb44-4e75-81d1-6628ec3507a7" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["Start " ++(flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="f64740e6-56d0-44ec-928e-dbfc2b390115" name="common-logger" />
+		</async>
+		<ee:transform doc:name="debug logging variables" doc:id="f23dfc0a-53fb-43c7-a09e-bdf69170f9f4">
+				<ee:message />
+				<ee:variables>
+					<ee:set-variable variableName="requestPayload"><![CDATA[payload]]></ee:set-variable>
+					<ee:set-variable variableName="logmessage"><![CDATA["Invoking the flow:  " ++ (flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime"><![CDATA[now() >> 'PST']]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+		<ee:transform doc:name="IntialPayload" doc:id="d76af9eb-102a-4252-9001-ff7387efd1df" >
+			<ee:message />
+			<ee:variables >
+				<ee:set-variable variableName="initialPayload" ><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<ee:transform doc:name="Transform Message" doc:id="f8c6c2fa-dacd-4f8b-8b91-785d45ee3742" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+vars.initialPayload.TokenList default []]]></ee:set-payload>
+			</ee:message>
+			<ee:variables >
+				<ee:set-variable variableName="tokenListResponse" ><![CDATA[[]]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<foreach doc:name="For Each" doc:id="827bda7e-041e-49a1-b739-36badcc53479" collection="#[payload]">
+			<set-variable value="#[payload]" doc:name="Set tokenListPayload" doc:id="b298483c-5801-4112-bd8a-b15b8b387ab8" variableName="tokenListPayload"/>
+			<choice doc:name="Choice" doc:id="e24221d1-73bc-4921-b15e-aeaa9ba0ca4b">
+			<when expression="#[sizeOf(vars.initialPayload.TokenList) &gt; 0]">
+					<ee:transform doc:name="CLX getTokenStatus mapping" doc:id="9fcf5927-96bf-4ecd-b29d-c6dcaeee74f3" >
+						<ee:message >
+							<ee:set-payload ><![CDATA[%dw 2.0
+output application/xml
+ns soapenv http://schemas.xmlsoap.org/soap/envelope/
+ns rel http://clearxchange.com/release4_0
+ns ns0 http://clearxchange.com/release4_0
+ns ns1 http://www.w3.org/2000/09/xmldsig#
+ns xenc http://www.w3.org/2001/04/xmlenc#
+---
+soapenv#Envelope @("xmlns:rel": rel):{
+    soapenv#Header :{},
+    soapenv#Body:{
+    'ns0:GetTokenStatusRequest4.7'  @("xmlns:ns1": ns1, "xmlns:xenc": xenc, "xmlns:ns0": ns0): {
+    'ns0:request-context': {
+      'ns0:actor': {
+        'ns0:organization-id': p('clx.org'),
+        'ns0:is-customer-service': vars.initialPayload.IsCustomerService,
+        'ns0:actor-id': vars.initialPayload.ActorId
+      },
+      'ns0:request-id': vars.ReqId
+    },
+    'ns0:token': vars.tokenListPayload.TokenValue
+    }    
+    }
+    }]]></ee:set-payload>
+						</ee:message>
+					</ee:transform>
+					<http:request method="POST" doc:name="clx call" doc:id="a8206ff6-72ce-416e-95ae-ca54332192b6" config-ref="CLX_HTTP_Request_configuration" path="${clx.path}" >
+						<http:headers ><![CDATA[#[{
+	"Content-Type" : "text/xml;charset=UTF-8"
+}]]]></http:headers>
+					</http:request>
+					<set-variable value="#[%dw 2.0&#10;output application/json&#10;---&#10;payload.Envelope.Body]" doc:name="Set clxGetTokenStatusResponse" doc:id="8cb52985-7cd2-485b-8a27-36687c96500e" variableName="clxGetTokenStatusResponse"/>
+					<flow-ref doc:name="Cal p2pGetTokenStatus-subFlow" doc:id="073df810-e407-407b-bff7-34e212d3b3bd" name="p2pGetTokenStatus-subFlow"/>
+					<ee:transform doc:name="Transform Message" doc:id="971c59ec-7bea-45f0-908b-4a5f67e3f5ca">
+										<ee:message>
+											<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+    "Id": "",
+    "OrgID": vars.clxGetTokenStatusResponse."GetTokenStatusResponse4.7"."belongs-to",
+    "ModifiedDate": "",
+    "CreatedDate": "",
+    "ModifiedBy": "",
+    "OrgName": "",
+    "UnknownURL": "",
+    "OrgType": "",
+    "StandardAccount": "",
+    "StandardRouting": "",
+    "RealtimeAccount": "",
+    "RealtimeRouting": "",
+    "StandardNotAllowed": "",
+    "RealtimeNotAllowed": "",
+    "RequestsNotAllowed": "",
+    "DisplayOnLandingPage": "",
+    "CreatedBy": "",
+    "DisputeRoutingNumber": "",
+    "DisputeAccountNumber": ""
+}]]></ee:set-payload>
+										</ee:message>
+									</ee:transform>
+					<http:request method="POST" doc:name="Request to FTCXCDataService" doc:id="9c20c198-7afc-43f7-8740-09721028edac" config-ref="FTCXCDataService_Request_configuration" path="${ftCxcDataService.getOrgName}" target="getOrgNameResponse">
+										<http:headers><![CDATA[#[output application/java
+---
+{
+	"Content-Type" : "application/json;charset=UTF-8"
+}]]]></http:headers>
+									</http:request>
+					
+<ee:transform doc:name="FuzzyMatch Logic" doc:id="7235ad8f-93e3-4147-a472-3f27f650551b">
+    <ee:message/>
+    <ee:variables>
+        <ee:set-variable variableName="fuzzyMatchScore"><![CDATA[%dw 2.0
+import * from dw::core::Strings
+output application/json
+
+// Use the actual BizTalk SSO configuration values
+var firstNameWeightage = 50
+var lastNameWeightage = 50
+
+// Build full name without leading or trailing spaces
+fun buildFullName(firstName, lastName) =
+    trim(
+        trim(firstName default "") ++
+        " " ++
+        trim(lastName default "")
+    )
+
+// Equivalent to C# Math.Round() for nonnegative values
+fun roundToEven(value) = do {
+    var lower = floor(value)
+    var fraction = value - lower
+    ---
+    if (fraction < 0.5)
+        lower
+    else if (fraction > 0.5)
+        lower + 1
+    else if ((lower mod 2) == 0)
+        lower
+    else
+        lower + 1
+}
+
+// Clean name using the BizTalk special-character list
+fun cleanName(name) = do {
+    var cleaned =
+        (name default "")
+            replace /[:!@#$%^&*()}{|":?><+'\/.,~]/ with ""
+    ---
+    trim(
+        cleaned replace /\s+/ with " "
+    )
+}
+
+// Extract first and last name
+// For a single word, C# uses that word for both
+fun extractFirstLastName(name) = do {
+    var parts = splitBy(name, " ")
+    ---
+    {
+        first: parts[0],
+        last: parts[sizeOf(parts) - 1]
+    }
+}
+
+// Calculate similarity using Levenshtein distance
+fun calculateSimilarity(source, target) =
+    if (isEmpty(source) or isEmpty(target))
+        0.0
+    else if (source == target)
+        1.0
+    else do {
+        var distance = source levenshteinDistance target
+        var maxLength = max([
+            sizeOf(source),
+            sizeOf(target)
+        ])
+        ---
+        1.0 - (distance / maxLength)
+    }
+
+// Main fuzzy matching function
+fun fuzzyNameMatchScore(alkamiName, EWSName) = do {
+
+    var name1 = cleanName(alkamiName)
+    var name2 = cleanName(EWSName)
+
+    ---
+    if (name2 == "" or name2 == " ")
+        {
+            fnScore: 0,
+            lnScore: 0,
+            combinedScore: 0
+        }
+    else do {
+
+        var name1Parts = extractFirstLastName(name1)
+        var name2Parts = extractFirstLastName(name2)
+
+        // Last-name similarity
+        var lnSimilarity = calculateSimilarity(
+            upper(name1Parts.last),
+            upper(name2Parts.last)
+        )
+
+        // First-name similarity
+        var fnSimilarity = calculateSimilarity(
+            upper(name1Parts.first),
+            upper(name2Parts.first)
+        )
+
+        // Preserve original BizTalk weightage mapping
+        // Last name uses firstNameWeightage
+        var weightedLN = roundToEven(
+            lnSimilarity * 100 *
+            (firstNameWeightage / 100)
+        )
+
+        // First name uses lastNameWeightage
+        var weightedFN = roundToEven(
+            fnSimilarity * 100 *
+            (lastNameWeightage / 100)
+        )
+
+        // Combined score calculated before normalization
+        var combined = weightedFN + weightedLN
+
+        var finalLN =
+            if (firstNameWeightage == 0)
+                0
+            else
+                roundToEven(
+                    weightedLN *
+                    (100 / firstNameWeightage)
+                )
+
+        var finalFN =
+            if (lastNameWeightage == 0)
+                0
+            else
+                roundToEven(
+                    weightedFN *
+                    (100 / lastNameWeightage)
+                )
+
+        ---
+        {
+            fnScore: finalFN,
+            lnScore: finalLN,
+            combinedScore: combined
+        }
+    }
+}
+
+---
+fuzzyNameMatchScore(
+    buildFullName(
+        vars.initialPayload.FirstName,
+        vars.initialPayload.LastName
+    ),
+    buildFullName(
+        vars.clxGetTokenStatusResponse."GetTokenStatusResponse4.7"."first-or-business-name",
+        vars.clxGetTokenStatusResponse."GetTokenStatusResponse4.7"."last-name"
+    )
+)]]></ee:set-variable>
+    </ee:variables>
+</ee:transform>
+
+					
+<ee:transform doc:name="agregate tokenListResponse" doc:id="cbdb6131-536e-40d1-83d5-a3088b24721f">
+				<ee:message>
+				</ee:message>
+				<ee:variables>
+					<ee:set-variable variableName="tokenListResponse"><![CDATA[%dw 2.0
+output application/json
+var vEnrolledName =  trim((vars.clxGetTokenStatusResponse."GetTokenStatusResponse4.7"."first-or-business-name" default "") ++ " " ++ (vars.clxGetTokenStatusResponse."GetTokenStatusResponse4.7"."last-name" default ""))
+
+---
+vars.tokenListResponse + 
+if(vars.initialPayload.UsageType=="Member")
+{
+    "TokenValue": vars.tokenListPayload.TokenValue,
+    "TokenType": if(lower(vars.clxGetTokenStatusResponse."GetTokenStatusResponse4.7".token."type") == "email")
+				    "E"
+				else "P",
+    "TokenCategory": vars.clxGetTokenStatusResponse."GetTokenStatusResponse4.7"."recipient-type" default "",
+    "EWSActive": if(upper(vars.clxGetTokenStatusResponse."GetTokenStatusResponse4.7".token.status)=="ACTIVE") true else false,
+    "FI": if(upper(vars.clxGetTokenStatusResponse."GetTokenStatusResponse4.7".token.status)=="ACTIVE") vars.getOrgNameResponse.OrgName else "",
+    "IsRestricted": if(lower(vars.clxGetTokenStatusResponse."GetTokenStatusResponse4.7".token.status) == "restricted")
+        true else false,
+    "FirstNameMatchScore": if(upper(vars.clxGetTokenStatusResponse."GetTokenStatusResponse4.7".token.status)=="INACTIVE") 0 else vars.fuzzyMatchScore.fnScore,
+    "LastNameMatchScore": if(upper(vars.clxGetTokenStatusResponse."GetTokenStatusResponse4.7".token.status)=="INACTIVE") 0 else vars.fuzzyMatchScore.lnScore,
+    "CombinedMatchScore": if(upper(vars.clxGetTokenStatusResponse."GetTokenStatusResponse4.7".token.status)=="INACTIVE") 0 else vars.fuzzyMatchScore.combinedScore,
+    "EnrolledAs": if(upper(vars.clxGetTokenStatusResponse."GetTokenStatusResponse4.7".token.status)=="INACTIVE") ""
+	    		else 
+    				if(vEnrolledName == " ") "" else vEnrolledName,
+    "AccountNumber": if(upper(vars.clxGetTokenStatusResponse."GetTokenStatusResponse4.7".token.status)=="INACTIVE") "" else vars.paymentProfileGetByTokenResponse.AccountNo
+}
+else 
+{
+    "TokenValue": vars.tokenListPayload.TokenValue,
+    "TokenType": if(lower(vars.clxGetTokenStatusResponse."GetTokenStatusResponse4.7".token."type") == "email")
+				    "E"
+				else "P",
+    "TokenCategory": vars.clxGetTokenStatusResponse."GetTokenStatusResponse4.7"."recipient-type" default "",
+    "EWSActive": if(upper(vars.clxGetTokenStatusResponse."GetTokenStatusResponse4.7".token.status)=="ACTIVE") true else false,
+    "FI": if(upper(vars.clxGetTokenStatusResponse."GetTokenStatusResponse4.7".token.status)=="ACTIVE") vars.getOrgNameResponse.OrgName else "",
+    "IsRestricted": if(lower(vars.clxGetTokenStatusResponse."GetTokenStatusResponse4.7".token.status) == "restricted")
+        true else false,
+    "EnrolledAs": if(upper(vars.clxGetTokenStatusResponse."GetTokenStatusResponse4.7".token.status)=="ACTIVE") 
+    		vEnrolledName
+    		else ""
+}]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+
+
+				</when>
+				<otherwise >
+					<ee:transform doc:name="Transform Message" doc:id="6a9412a5-914a-4fa4-81bf-06340294dc9a" >
+						<ee:message >
+							<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+    "Response": {
+        "Status": "Failure",
+        "ErrorMsg" : "TokenList must have atleast one value." 
+        },
+    "requestId": vars.ReqId
+}]]></ee:set-payload>
+						</ee:message>
+					</ee:transform>
+				</otherwise>
+		</choice>
+		</foreach>
+		<ee:transform doc:name="response" doc:id="62afac43-2c58-4b85-a945-98d9b3c8c54e">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+    "IsCustomerService": vars.initialpayload.IsCustomerService,
+    "ActorId": vars.initialpayload.ActorId,
+    "SessionId": vars.initialpayload.SessionId,
+    "AlkUserId": vars.initialpayload.AlkUserId,
+    "FirstName": vars.initialpayload.FirstName,
+    "LastName": vars.initialpayload.LastName,
+    "UsageType": vars.initialpayload.UsageType,
+    "TokenList": vars.tokenListResponse
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<async doc:name="Async" doc:id="acca5171-dc4d-4045-9964-7b4f3c0ebb20">
+				<flow-ref doc:name="app-debug-logging" doc:id="33d939fd-8f50-438c-ba00-33bb857104e1" name="app-debug-logging" />
+			</async>
+		<async doc:name="Async - End of the flow" doc:id="3dbffd08-bc10-48c7-90e7-74c6b717692f" >
+			<ee:transform doc:name="set log variables" doc:id="c9029110-f6d1-4258-9384-55f4b6c00d06" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["End of flow : "  ++ (flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="51596edf-00b8-4559-a835-8767167e5a89" name="common-logger" />
+		</async>
+	</sub-flow>
+	<sub-flow name="p2pGetTokenStatus-subFlow" doc:id="70e6e12c-5b99-4f74-80e3-02b4a543c9fd" >
+		<ee:transform doc:name="paymentProfileGetByToken mapping" doc:id="75b57b06-b751-4af1-b3e6-9332d659e7c9" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+    "MemberToken": vars.tokenListPayload.TokenValue
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<http:request method="POST" doc:name="Request to FTCXCDataService" doc:id="64eadfc1-a322-455f-b89f-ab0ecafa8dcb" config-ref="FTCXCDataService_Request_configuration" path="${ftCxcDataService.paymentProfileGetByToken}" target="paymentProfileGetByTokenResponse" >
+			<http:headers ><![CDATA[#[output application/java
+---
+{
+	"Content-Type" : "application/json;charset=UTF-8"
+}]]]></http:headers>
+		</http:request>
+	</sub-flow>
+	<!-- [STUDIO:"P2PValidateToken"]<sub-flow name="P2PValidateToken" doc:id="07b4aa80-c52b-46bc-baef-d07ebd16f84d" >
+		<async doc:name="Async" doc:id="fbbb237a-80e7-457d-8879-cd4beea4c190" >
+			<ee:transform doc:name="set log variables" doc:id="1e48a9a6-43f1-42a1-a996-23e71cf0076a" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["Start " ++(flow.name as String)&#93;&#93;></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()&#93;&#93;></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success'&#93;&#93;></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name&#93;&#93;></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="8ee84665-381c-469b-95f5-bae9a82ed0dc" name="common-logger" />
+		</async>
+		<logger level="INFO" doc:name="Before P2GetP2P Call" doc:id="83badd02-e2ec-41bc-a5bc-31f46868f9f9" message='#["Before calling P2GetP2P endpoint #[flow.name&#93; "&#93;' />
+		<ee:transform doc:name="IntialPayload" doc:id="afbb6129-4b7c-4335-af30-03548a5a9858" >
+			<ee:message />
+			<ee:variables >
+				<ee:set-variable variableName="inputPayloadReq" ><![CDATA[%dw 2.0
+output application/json
+&#45;&#45;-
+payload&#93;&#93;></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<http:request method="GET" doc:name="Request twilio validate" doc:id="6515c6de-d8ef-41ef-92ac-1686305ad9da" config-ref="Twilio_lookup_Request_configuration" path="#[p('twilio.phoneValidate')&#93;" >
+			<http:uri-params ><![CDATA[#[{
+	Phone_Number : payload.Phone_Number
+}&#93;&#93;&#93;></http:uri-params>
+		</http:request>
+		<ee:transform doc:name="Twilio response" doc:id="83b6fb03-d233-4d27-985d-76666ca910a0" >
+			<ee:message />
+			<ee:variables >
+				<ee:set-variable variableName="twilioResponse" ><![CDATA[%dw 2.0
+output application/json
+&#45;&#45;-
+payload&#93;&#93;></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<ee:transform doc:name="Final Response" doc:id="ed3c32ad-b0f0-4631-99f7-493cec3f6f30" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+var carType= lower(payload.carrier.'type' default "")
+&#45;&#45;-
+{
+	phone_number: payload.phone_number,
+	carrier_type: carType,
+	response_code: if(carType == "mobile") "Valid" else "InValid",
+	response_desc: if((carType != "mobile") and (!isEmpty(payload.carrier.error_code))) ("Error_Code: " ++ payload.carrier.error_code)
+    else if((carType != "mobile") and (isEmpty(payload.carrier.error_code))) payload.carrier.name 
+    else payload.carrier.name 
+}&#93;&#93;></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<ee:transform doc:name="debug logging variables" doc:id="18efa4e1-bbb8-447e-a9c7-6dc2a31def85" >
+			<ee:message />
+			<ee:variables >
+				<ee:set-variable variableName="requestPayload" ><![CDATA[payload&#93;&#93;></ee:set-variable>
+				<ee:set-variable variableName="logmessage" ><![CDATA["Invoking the flow:  " ++ (flow.name as String)&#93;&#93;></ee:set-variable>
+				<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name&#93;&#93;></ee:set-variable>
+				<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now() >> 'PST'&#93;&#93;></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<flow-ref doc:name="app-debug-logging" doc:id="16fc1fe0-6401-4121-abeb-c33cb2c5d8ed" name="app-debug-logging" />
+		<async doc:name="Async - End of the flow" doc:id="41cee877-2414-40f2-a1dc-ba36cf07af59" >
+			<ee:transform doc:name="/p2p/MappingtoFTCX" doc:id="9b0356c2-f334-469b-b912-e0a025d3a19d" >
+				<ee:message >
+					<ee:set-payload ><![CDATA[%dw 2.0
+output application/json  skipNullOn="everywhere"
+&#45;&#45;-
+{
+    "MemberLoginId": vars.inputPayloadReq.MemberLoginId default "",
+    "PhoneNumber": payload.phone_number default "",
+   "TokenResult" : payload.response_code default null,
+   "CarrierType": if (sizeOf(payload.response_desc) >100) (payload.response_desc[0 to 100&#93;) else payload.response_desc default null
+}&#93;&#93;></ee:set-payload>
+				</ee:message>
+			</ee:transform>
+			<http:request method="POST" doc:name="Request to FTCXCDataService" doc:id="10a03939-0032-4672-a777-def658e363f4" config-ref="FTCXCDataService_Request_configuration" path="${ftCxcDataService.tokenRegAttempt}" >
+				<http:headers ><![CDATA[#[output application/java
+&#45;&#45;-
+{
+	"Content-Type" : "application/json;charset=UTF-8"
+}&#93;&#93;&#93;></http:headers>
+				<http:response-validator >
+					<http:success-status-code-validator values="0..499" />
+				</http:response-validator>
+			</http:request>
+			<ee:transform doc:name="set log variables" doc:id="f4891009-f10a-49bb-a066-3da284d3e9e4" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["End of flow : "  ++ (flow.name as String)&#93;&#93;></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()&#93;&#93;></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success'&#93;&#93;></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name&#93;&#93;></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="552c5508-bc06-412e-b369-1e108342a1c5" name="common-logger" />
+		</async>
+	</sub-flow> [STUDIO] -->
+</mule>

@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:http="http://www.mulesoft.org/schema/mule/http"
+	xmlns:db="http://www.mulesoft.org/schema/mule/db" xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+http://www.mulesoft.org/schema/mule/db http://www.mulesoft.org/schema/mule/db/current/mule-db.xsd">
+	<sub-flow name="twilio-implFlow" doc:id="27cea21c-efa7-46aa-9fa9-b7723a3610d6" >
+		<async doc:name="Async - Start of Flow" doc:id="aff4faea-a36c-4719-981f-5c96ebc4f2b8">
+			<ee:transform doc:name="set log variables" doc:id="4b19a8b1-fd62-4a25-ac7f-20223cf9a33f">
+				<ee:message />
+				<ee:variables>
+					<ee:set-variable variableName="logmessage"><![CDATA["Start " ++(flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime"><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus"><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="52cb84af-b529-489b-9789-bc55840d1cf0" name="common-logger" />
+		</async>
+		<logger level="INFO" doc:name="Before calling to Twilio sms notificatation" doc:id="c5c30f16-ff80-437e-b91d-64b5fa5cd70e" message='#["Before calling Twilio sms notificatation #[flow.name] "]' />
+		<ee:transform doc:name="TwilioRequest" doc:id="90be1de3-dff4-4a7a-83be-0c678fcf225d">
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/x-www-form-urlencoded
+---
+{
+	"From": p('twilio.From'),
+	"To": vars.SMSTo,
+	"Body": vars.SMSBody
+	}]]></ee:set-payload>
+			</ee:message>
+			<ee:variables>
+				<ee:set-variable variableName="twilioUsername"><![CDATA[p('twilio.username')]]></ee:set-variable>
+				<ee:set-variable variableName="twilioPassword"><![CDATA[p('twilio.password')]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<http:request method="POST" doc:name="Twilio OTP Request" doc:id="35ba3304-0275-4b2a-bddb-49b86346ec42" config-ref="Twilio_verify_Request_configuration" path="#[Mule::p('twilio.path') ++ vars.twilioUsername ++ Mule::p('twilio.endpoint')]" sendCorrelationId="ALWAYS">
+			<http:response-validator >
+				<http:success-status-code-validator values="0..500" />
+			</http:response-validator>
+		</http:request>
+		<logger level="INFO" doc:name="After calling Twilio sms notificatation" doc:id="46942b16-2c56-43ce-9339-559fab694115" message='#["After calling Twilio sms notificatation #[flow.name] "]' />
+		<flow-ref doc:name="app-debug-logging" doc:id="0c2e8adb-e2fa-4024-8fe3-3a2a21203183" name="app-debug-logging" />
+		<async doc:name="Async - End of the flow" doc:id="43b089f4-7493-4062-a9a3-438c7fcff7e0" >
+			<ee:transform doc:name="set log variables" doc:id="664b20fa-f84a-49d8-9487-4db444f0cec5" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["End of flow : "  ++ (flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="40f586b8-09bf-4e47-a4dc-79d1a30a7cc7" name="common-logger" />
+		</async>
+	</sub-flow>
+</mule>

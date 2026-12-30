@@ -1,0 +1,768 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:json="http://www.mulesoft.org/schema/mule/json" xmlns:wsc="http://www.mulesoft.org/schema/mule/wsc"
+	xmlns:http="http://www.mulesoft.org/schema/mule/http"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core" xmlns="http://www.mulesoft.org/schema/mule/core" xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+http://www.mulesoft.org/schema/mule/wsc http://www.mulesoft.org/schema/mule/wsc/current/mule-wsc.xsd
+http://www.mulesoft.org/schema/mule/json http://www.mulesoft.org/schema/mule/json/current/mule-json.xsd">
+	<sub-flow name="p2pcancelpmt" doc:id="580e5d8b-7327-4310-a058-e395ccb39352" >
+		<async doc:name="Async - Start of the flow" doc:id="3ae2df76-b0da-4826-8caa-648e10b1884e">
+			<ee:transform doc:name="set log variables" doc:id="108114e9-f610-4cdf-8278-6d995cd2cfd3">
+				<ee:message />
+				<ee:variables>
+					<ee:set-variable variableName="logmessage"><![CDATA["Start of flow : "  ++ (flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime"><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus"><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="66bccbe2-fc8d-4c17-8933-f5320a8cad0c" name="common-logger" />
+		</async>
+		<set-variable value="#[payload]" doc:name="inputPayload" doc:id="2a2d5662-912c-4ff7-97d6-5b7e7259d5e5" variableName="inputPayload"/>
+		<ee:transform doc:name="debug logging variables" doc:id="03d5ad42-b76a-4163-8a63-46cb2fc9be2c">
+			<ee:message />
+			<ee:variables>
+				<ee:set-variable variableName="requestPayload"><![CDATA[payload]]></ee:set-variable>
+				<ee:set-variable variableName="logmessage"><![CDATA["Invoking the flow:  " ++ (flow.name as String)]]></ee:set-variable>
+				<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				<ee:set-variable variableName="requestReceivedTime"><![CDATA[now() >> 'PST']]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<ee:transform doc:name="statusFieldValidation" doc:id="760a43c4-462f-4ddf-8f32-464f4bc21934">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+
+var status = payload.Status
+
+// Define the valid reason codes
+var failureReasonCodeEnum = [
+  "profile-inactive",
+  "unable-to-accept",
+  "name-match-failed",
+  "other",
+  "declined",
+  "expired-accepting",
+  "cancelled-by-sender",
+  "payment-not-allowed",
+  "account-unavailable",
+  "payment-made-via-another-network",
+  "ach-return",
+  "cannot-process-expedited-payment",
+  "notification-to-unknown-recipient-failed",
+  "no-response-from-receiving-organization",
+  "failed-by-network-operator",
+  "failed-by-debit-network",
+  "notification-not-delivered"
+]
+
+var deniedReasonCodeEnum = [
+  "issue-with-credit-account",
+  "fraud-risk-action",
+  "fail-credit-exception",
+  "denied-by-debit-network",
+  "cancelled-by-sender",
+  "payment-not-allowed",
+  "denied-by-payment-network"
+]
+
+---
+
+{
+  "status": status,
+
+  // Failure reason code validation (for "failed" status)
+  "failureReasonCode": 
+    if (status == "failed") 
+      if (isEmpty(payload.FailureReasonCode)) 
+        "FailureReasonCode is missing" // Missing field
+      else if (!(failureReasonCodeEnum contains payload.FailureReasonCode)) 
+        "FailureReasonCode is invalid enum value" // Not in allowed list
+      else null 
+    else null,
+
+  // Failure reason description validation (for "failed" status)
+  "failureReasonDescription": 
+    if (status == "failed") 
+      if (isEmpty(payload.FailureReasonDescription)) 
+        "FailureReasonDescription is required field"
+      else null 
+    else null,
+
+  // Denied reason code validation (for "denied" status)
+  "deniedReasonCode": 
+    if (status == "denied") 
+      if (isEmpty(payload.DeniedReasonCode)) 
+        "DeniedReasonCode is missing" // Missing field
+      else if (!(deniedReasonCodeEnum contains payload.DeniedReasonCode)) 
+        "DeniedReasonCode is invalid enum value" // Not in allowed list
+      else null 
+    else null,
+
+  // Denied reason description validation (for "denied" status)
+  "deniedReasonDescription": 
+    if (status == "denied") 
+      if (isEmpty(payload.DeniedReasonDesc)) 
+        "DeniedReasonDescription is required field"
+      else null 
+    else null
+}
+]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<choice doc:name="Choice" doc:id="d4923774-ade7-4c8f-844e-2169b2607c94" >
+			<when expression='#[((payload.failureReasonCode != null) or (payload.failureReasonDescription != null) or (payload.deniedReasonCode != null) or (payload.deniedReasonDescription != null))]'>
+				<ee:transform doc:name="Transform Message" doc:id="7db87fb7-7b90-4a33-a6e4-8b63429c4dbd">
+					<ee:message>
+						<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+
+var status = payload.status
+
+// Compose failure message if status is "failed"
+var failedMessage =
+  if (status == "failed") 
+    if (!isEmpty(payload.failureReasonCode) and !isEmpty(payload.failureReasonDescription))
+      payload.failureReasonCode ++ " and " ++ payload.failureReasonDescription
+    else if (!isEmpty(payload.failureReasonCode)) 
+      payload.failureReasonCode
+    else if (!isEmpty(payload.failureReasonDescription)) 
+      payload.failureReasonDescription
+    else 
+      null
+  else 
+    null
+
+// Compose denied message if status is "denied"
+var deniedMessage =
+  if (status == "denied") 
+    if (!isEmpty(payload.deniedReasonCode) and !isEmpty(payload.deniedReasonDescription))
+      payload.deniedReasonCode ++ " and " ++ payload.deniedReasonDescription
+    else if (!isEmpty(payload.deniedReasonCode)) 
+      payload.deniedReasonCode
+    else if (!isEmpty(payload.deniedReasonDescription)) 
+      payload.deniedReasonDescription
+    else 
+      null
+  else 
+    null
+
+---
+{
+  status: status,
+  message: if (status == "failed") failedMessage
+           else if (status == "denied") deniedMessage
+           else null
+}
+]]></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+				<raise-error doc:name="Raise error" doc:id="d63cf114-29ea-48cc-a531-dcfee53469d2" type="APP:INVALIDSCHEMA" description="#[payload.message]"/>
+			</when>
+			<otherwise >
+				<logger level="INFO" doc:name="Logger" doc:id="1d9119d8-ee89-43b4-94ba-e9bbb8c05842" message='"Processing to call clx to check details"'/>
+			</otherwise>
+		</choice>
+		<ee:transform doc:name="Mapping Request for CLX" doc:id="1f69b485-9fac-4f0a-bbda-1e5481f6bf44">
+			<ee:message>
+			</ee:message>
+			<ee:variables>
+				<ee:set-variable variableName="clxRequest" ><![CDATA[%dw 2.0
+output application/json
+
+var deniedData = {
+  "reason-code": vars.inputPayload.DeniedReasonCode,
+  "description": vars.inputPayload.DeniedReasonDesc
+} filterObject ((value, key) -> value != "")
+
+var failedData = {
+  "reason-code": vars.inputPayload.FailureReasonCode,
+  "description": vars.inputPayload.FailureReasonDescription,
+  "decline-memo": vars.inputPayload.DeclineMemo,
+  "ach-return-code": vars.inputPayload.ACHReturnCode
+
+} filterObject ((value, key) -> value != null and value != "")
+---
+{
+ "organization-id" : p('clx.org'),
+  "is-customer-service": true,
+  "actor-id": vars.inputPayload.SenderId default uuid(),
+  "request-id": uuid(),
+  "payment-id": vars.inputPayload.CXCPaymentID,
+  "denied": if (sizeOf(deniedData) > 0) deniedData else null,
+  "failed": if (sizeOf(failedData) > 0) failedData else null
+}
+]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<ee:transform doc:name="CLX ChangePaymentStatus mapping" doc:id="89459041-1742-4544-ab62-e51c53fe2859">
+							<ee:message>
+								<ee:set-payload><![CDATA[%dw 2.0
+output application/xml skipNullOn = "everywhere"
+ns soapenv http://schemas.xmlsoap.org/soap/envelope/
+ns ns0 http://clearxchange.com/release4_0
+ns ns1 http://www.w3.org/2000/09/xmldsig#
+ns xenc http://www.w3.org/2001/04/xmlenc#
+
+---
+soapenv#Envelope @("xmlns:rel": ns0): {
+  soapenv#Header: {},
+  soapenv#Body: {
+    'ns0:ChangePaymentStatusRequest4.6' @("xmlns:ns0": ns0,"xmlns:xenc": xenc,"xmlns:ns1": ns1): 
+    {
+      "ns0:request-context": {
+        "ns0:actor": {
+          "ns0:organization-id": vars.clxRequest."organization-id",
+          "ns0:is-customer-service": vars.clxRequest."is-customer-service",
+          "ns0:actor-id": vars.clxRequest."actor-id"
+        },
+        "ns0:request-id": vars.clxRequest."request-id"
+      },
+      "ns0:payment-id": vars.clxRequest."payment-id",
+      ("ns0:failed": {
+        "ns0:reason-code": vars.clxRequest.failed."reason-code",
+        "ns0:description": vars.clxRequest.failed."description",
+        ("ns0:decline-memo": vars.clxRequest.failed."decline-memo") if(vars.clxRequest.failed."decline-memo" != null and vars.clxRequest.failed."decline-memo" != ""),
+        ("ns0:ach-return-code": vars.clxRequest.failed."ach-return-code") if(vars.clxRequest.failed."ach-return-code" != null and vars.clxRequest.failed."ach-return-code" != "")
+      }
+      ) if(vars.inputPayload.FailureReasonCode != null and vars.inputPayload.FailureReasonCode != ""),
+        ("ns0:denied": {
+        "ns0:reason-code": vars.clxRequest.denied."reason-code",
+        "ns0:description": vars.clxRequest.denied."description"          
+      }) if(vars.inputPayload.DeniedReasonCode != null and vars.inputPayload.DeniedReasonCode != "")
+    }
+  }
+}
+]]></ee:set-payload>
+							</ee:message>
+						</ee:transform>
+		<logger level="INFO" doc:name="Before CLX endpoint" doc:id="6c89ef18-e84d-4145-bdff-4c2061b8a7fd" message='#["Before calling CLX endpoint #[flow.name] "]' />
+		<http:request method="POST" doc:name="call clx endpoint" doc:id="a3bec2eb-9945-4111-b87e-8b3ded956836" config-ref="CLX_HTTP_Request_configuration" path="${clx.path}" sendCorrelationId="ALWAYS" target="clxResponse">
+			<http:headers><![CDATA[#[{
+	"Content-Type" : "text/xml;charset=UTF-8"
+}]]]></http:headers>
+			<http:response-validator>
+				<http:success-status-code-validator values="200..505" />
+			</http:response-validator>
+		</http:request>
+		<logger level="INFO" doc:name="Logger" doc:id="5aab84b7-2bed-41bc-bd0e-39944548c3c7" message="#[vars.clxResponse]"/>
+		<choice doc:name="Choice" doc:id="e025831c-8215-46c9-a844-33a10e7659bf" >
+			<when expression='#[vars.clxResponse.Envelope.Body."ChangePaymentStatusResponse4.6"."response-context".status == "failure"]'>
+				<logger level="INFO" doc:name="Logger" doc:id="c3613fbb-44a4-477a-8bd1-920e23899e32" message='"CLX Payment Status update failed"' />
+			</when>
+			<otherwise >
+				<logger level="INFO" doc:name="After CLX endpoint" doc:id="9cd204ca-3b7e-49d6-be0a-79981eea769d" message='#["After calling CLX endpoint #[flow.name] "]' />
+				<ee:transform doc:name="FTCXC -updatePaymentStatusRequest" doc:id="e037c85f-9ce7-4831-b556-4bcfaf3e5b42">
+							<ee:message>
+								<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+
+var payment = vars.clxRequest
+var failureCodeExists = payment.failed."reason-code" != null and payment.failed."reason-code" != ""
+var deniedCodeExists = payment.denied."reason-code" != null and payment.denied."reason-code" != ""
+var failuredescriptionExists = payment.failed."description" != null and payment.failed."description" != ""
+var denieddescriptionExists = payment.failed."description" != null and payment.failed."description" != ""
+
+---
+{
+  CXCPaymentID: vars.inputPayload.CXCPaymentID,
+
+  Status: 
+    if (failureCodeExists) "failed"
+    else if (deniedCodeExists) "denied"
+    else null,
+
+  FailureReasonCode: 
+    if (failureCodeExists) payment.failed."reason-code"
+    else if (deniedCodeExists) payment.denied."reason-code"
+    else null,
+
+  FailureReasonDescription: 
+    if (failureCodeExists) payment.failed."description"
+    else if (deniedCodeExists) payment.denied."description"
+    else null,
+
+  DeclineMemo: vars.inputPayload.DeclineMemo,
+
+  ACHReturnCode: vars.inputPayload.ACHReturnCode,
+
+  TransactionType: "DEBIT"
+}
+]]></ee:set-payload>
+							</ee:message>
+			<ee:variables>
+				<ee:set-variable variableName="endpoint"><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"path": p('ftCxcDataService.UpdatePaymentStatus'),
+	"method": "POST"
+}]]></ee:set-variable>
+			</ee:variables>
+						</ee:transform>
+				<logger level="INFO" doc:name="Logger before calling ftcxc update payment" doc:id="26c7795e-cca3-44a6-8ac2-d92bad396b59" message='#["Before calling update payment status Request endpoint"]'/>
+				<flow-ref doc:name="call to FTCXC db to updatePaymentStatus" doc:id="39c5de92-818c-4c68-a970-4e86f58c25ce" name="FTCXCdatabasecall" target="UpdatePaymentStatusRes" />
+				<logger level="INFO" doc:name="Logger" doc:id="c96cd0de-87e6-4029-8538-8fd5184b95f3" message="#[vars.UpdatePaymentStatusRes]"/>
+				<ee:transform doc:name="set intial vars" doc:id="a64245f3-8e7b-4bda-afae-8b9e05bde2ea">
+					<ee:message>
+					</ee:message>
+					<ee:variables >
+						<ee:set-variable variableName="RecipientName " ><![CDATA[%dw 2.0
+output application/json
+
+var firstName = (vars.UpdatePaymentStatusRes.RecipientFirstName default "")
+var lastName  = (vars.UpdatePaymentStatusRes.RecipientLastName default "") 
+
+---
+ ((firstName ++ " " ++ lastName) default "")
+]]></ee:set-variable>
+						<ee:set-variable variableName="memo" ><![CDATA[%dw 2.0
+output application/json
+
+var memo = (vars.UpdatePaymentStatusRes.Memo default "") as String
+---
+if (sizeOf(trim(memo)) > 0)
+  " for " ++ memo
+else
+  memo]]></ee:set-variable>
+						<ee:set-variable variableName="initialStatus" ><![CDATA[%dw 2.0
+output application/json
+
+var varBeforeStatus = vars.UpdatePaymentStatusRes.PreviousStatus
+var varAfterStatus  = vars.UpdatePaymentStatusRes.Status
+
+---
+ varBeforeStatus
+]]></ee:set-variable>
+						<ee:set-variable variableName="NewStatus" ><![CDATA[%dw 2.0
+output application/json
+
+
+var varAfterStatus  = vars.UpdatePaymentStatusRes.Status
+
+---
+ varAfterStatus
+]]></ee:set-variable>
+						<ee:set-variable variableName="memberName" ><![CDATA[%dw 2.0
+output application/json
+---
+
+vars.UpdatePaymentStatusRes.SenderName default ""
+]]></ee:set-variable>
+						<ee:set-variable variableName="holdSequenceNumber" ><![CDATA[%dw 2.0
+output application/json
+---
+vars.UpdatePaymentStatusRes.HoldSequenceNo]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				<ee:transform doc:name="FTCXC-GetPaymentsForPaymentIDRequest" doc:id="815fb5e9-7d40-4fcd-a883-803cfaa7e889">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+ "CXCPaymentID": vars.UpdatePaymentStatusRes.CXCPaymentID
+}
+]]></ee:set-payload>
+			</ee:message>
+			<ee:variables>
+				<ee:set-variable variableName="endpoint"><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"path": p('ftCxcDataService.GetPaymentsForPaymentID'),
+	"method": "POST"
+}]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+				<flow-ref doc:name="call to Get Payment FTCXC database" doc:id="cda68fa8-dcd3-4c46-82f7-6a5f61ae148c" name="FTCXCdatabasecall" target="getPaymentResponse" />
+				<logger level="INFO" doc:name="Logger" doc:id="9c6c7579-5c0c-4a8c-b258-b829b2e36cff" message="#[vars.getPaymentResponse]"/>
+				<ee:transform doc:name="setvars" doc:id="beb577f4-852a-46e9-a81b-25b348b9839b">
+			<ee:message>
+			</ee:message>
+			<ee:variables>
+				<ee:set-variable variableName="holdStatus"><![CDATA[%dw 2.0
+output application/json
+var payment = vars.getPaymentResponse.PaymentList filter($.TransactionType == "DEBIT")
+---
+payment.HoldStatus[0]]]></ee:set-variable>
+						<ee:set-variable variableName="memberNumber" ><![CDATA[%dw 2.0
+output application/json
+---
+vars.getPaymentResponse.SenderOSICoreID]]></ee:set-variable>
+						<ee:set-variable variableName="varPersonNumber" ><![CDATA[%dw 2.0
+output application/json
+---
+vars.getPaymentResponse.SenderOSICoreID]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+				<choice doc:name="Choice" doc:id="2138e10f-80e9-461b-b371-61e1600c7f56">
+			<when expression='#[vars.holdStatus == "active" or vars.holdStatus == "Active"]'>
+				<flow-ref doc:name="call-to-releaseHoldStatus" doc:id="019634bb-7cdd-4e68-a453-c59350ba189b" name="call-to-releaseHoldStatus" />
+			</when>
+					<otherwise>
+				<logger level="INFO" doc:name="Logger" doc:id="1ef971b2-8742-4f43-9b2f-cd1384ec9d29" message='#["AccountHold status in inactive"]' />
+			</otherwise>
+		</choice>
+			</otherwise>
+		</choice>
+		<ee:transform doc:name="finalResponse" doc:id="f7e4f315-2a22-4c08-a656-36983a08165b">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+    "IsCustomerService": vars.inputPayload.IsCustomerService,
+    "ActorId": vars.inputPayload.ActorId,
+    "SessionId": vars.inputPayload.SessionId,
+    "AlkUserId": vars.inputPayload.AlkUserId,
+    "CXCPaymentID": vars.inputPayload.CXCPaymentID,
+    "TransactionType": vars.inputPayload.TransactionType,
+    "SenderId": vars.inputPayload.SenderId,
+    "FailureReasonCode": vars.inputPayload.FailureReasonCode default "",
+    "FailureReasonDescription": vars.inputPayload.FailureReasonDescription default "",
+    "DeniedReasonCode":  vars.inputPayload.DeniedReasonCode default "",
+    "DeniedReasonDesc": vars.inputPayload.DeniedReasonDesc,
+    "DeclineMemo": vars.inputPayload.DeclineMemo default "",
+    "ACHReturnCode": vars.inputPayload.ACHReturnCode,
+    "Error": if (vars.clxResponse.Envelope.Body."ChangePaymentStatusResponse4.6"."response-context".status == "failure") true else false
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<async doc:name="Async" doc:id="8838946b-a43f-43d7-8d4c-426a5fbe271e" >
+			<flow-ref doc:name="app-debug-logging" doc:id="234a0bd9-ae65-4ed2-a8a9-d61941530390" name="app-debug-logging" />
+		</async>
+		<set-variable value="200" doc:name="Set Status Code " doc:id="b699373a-d7d5-4cbf-8517-78f233088203" variableName="statusCode" />
+		<async doc:name="Async - End of the flow" doc:id="6a681721-1597-4084-8d7e-d21b1d47a17b" >
+			<ee:transform doc:name="set log variables" doc:id="9ab4eb61-5683-44fd-9e8a-598c6152bf20" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["End of flow : "  ++ (flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="5ad3af60-19f6-4e6f-9250-40ae535a5e24" name="common-logger" />
+		</async>
+	</sub-flow>
+	<sub-flow name="call-to-releaseHoldStatus" doc:id="2bc3600f-52b9-4e2a-ac13-06962aa3569f" >
+		<ee:transform doc:name="DNAAccountHoldsInquiryRequest" doc:id="29bbe6f3-1b89-4f7c-b1ce-7ce2674a594e" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+  "requests": {
+    "requestBase": {
+      "accountNumber": vars.UpdatePaymentStatusRes.SenderAccountNo, 
+      "holdCode": "P2PH",
+      "isIRB": false
+    }
+  }
+}]]></ee:set-payload>
+			</ee:message>
+			<ee:variables >
+				<ee:set-variable variableName="endpoint" ><![CDATA[%dw 2.0
+output application/json
+---
+{
+	path: p('utilityApi.DNAAccountHoldsInquiry')
+}]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<flow-ref doc:name="utilityApiCall" doc:id="746df2b6-eb6f-4761-979b-747370f3f0da" name="utilityApiCall" target="accountHoldInquiryRes" />
+		<logger level="INFO" doc:name="logger after DNA call" doc:id="e2ed941d-b5f0-4c65-841c-984b5dc848b0" message='#["After calling DNAAccountHoldInquiry Utility API call"]'/>
+		<ee:transform doc:name="DNAAccountHoldMaintenanceReq" doc:id="9f3934ff-b027-4286-86db-01dc03c8b62e" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+  requests: {
+    requestBase: {
+     accountNumber:  vars.accountHoldInquiryRes.responses.responseBase[0].accountNumber as String,
+     effectiveDate:  now() as String {format: "yyyy-MM-dd'T'HH:mm:ss"},
+     inactiveDate : now() as String {format: "yyyy-MM-dd'T'HH:mm:ss"},
+     holdAmount: vars.UpdatePaymentStatusRes.Amount as String,
+     holdTypeCode: (vars.accountHoldInquiryRes.responses.responseBase[0].accountHolds.accountHold
+    filter ($.holdSequenceNumber == vars.holdSequenceNumber as Number))[0].holdCode as String,
+     sequenceNumber: (vars.accountHoldInquiryRes.responses.responseBase[0].accountHolds.accountHold
+    filter ($.holdSequenceNumber == vars.holdSequenceNumber as Number))[0].holdSequenceNumber as String
+    }}}]]></ee:set-payload>
+			</ee:message>
+			<ee:variables >
+				<ee:set-variable variableName="endpoint" ><![CDATA[%dw 2.0
+output application/json
+---
+{
+	path: p('utilityApi.DNAAccountHoldMaintenance')
+}]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<!-- [STUDIO:"Logger"]<logger level="INFO" doc:name="Logger" doc:id="235c5717-66ce-4ceb-8d7c-919e4c0a681d" message="#[payload&#93;"/> [STUDIO] -->
+		<flow-ref doc:name="call-to-dnaAccountHoldMaintenanceResponse-utilityApi" doc:id="c2477495-6c21-4b01-9d91-45a4ef630157" name="utilityApiCall" target="dnaAccountHoldMaintenanceResponse" />
+		<!-- [STUDIO:"Logger"]<logger level="INFO" doc:name="Logger" doc:id="4dbfa2c2-1143-4212-b46f-a9a5a0fb63ba" message="#[vars.dnaAccountHoldMaintenanceResponse&#93;"/> [STUDIO] -->
+		<logger level="INFO" doc:name="Logger after DNA call" doc:id="7d949b5f-31b5-4f1f-929a-b4c42613ce86" message='#["After calling DNAAccountHoldMaintainance Utility API call"]'/>
+		<choice doc:name="Choice" doc:id="73a539ed-3190-4da2-a188-11d13d9d02d9" >
+			<when expression='#[vars.dnaAccountHoldMaintenanceResponse.responses.responseBase.wasSuccessful == "true"]' >
+				<logger level="INFO" doc:name="sucess logger" doc:id="0071005d-2c69-42b2-b4ca-767f6cf740d1" message='#["HoldMaintainceStatus is Success #[flow.name] "]' />
+			</when>
+			<otherwise >
+				<ee:transform doc:name="DNAAccountHoldMaintenanceReq" doc:id="94ee0681-8b81-4005-a15a-25ba6c04b3ec" >
+					<ee:message >
+						<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+  requests: {
+    requestBase: {
+     accountNumber:  vars.accountHoldInquiryRes.responses.responseBase[0].accountNumber as String,
+     effectiveDate:  (now() + |P1D|) as String {format: "yyyy-MM-dd'T'HH:mm:ss"},
+     inactiveDate : (now() + |P1D|) as String {format: "yyyy-MM-dd'T'HH:mm:ss"},
+     holdAmount: vars.UpdatePaymentStatusRes.Amount as String,
+     holdTypeCode: vars.accountHoldInquiryRes.responses.responseBase[0].accountHolds.accountHold[0].holdCode,
+     sequenceNumber: vars.accountHoldInquiryRes.responses.responseBase[0].accountHolds.accountHold[0].holdSequenceNumber as String
+    }}}]]></ee:set-payload>
+					</ee:message>
+					<ee:variables >
+						<ee:set-variable variableName="endpoint" ><![CDATA[%dw 2.0
+output application/json
+---
+{
+	path: p('utilityApi.DNAAccountHoldMaintenance')
+}]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				<flow-ref doc:name="call-to-dnaAccountHoldMaintenanceResponse-utilityApi" doc:id="c4094d9b-54fd-4113-95b0-0cb565c5f1b0" name="utilityApiCall" target="dnaAccountHoldMaintenanceResponse" />
+			</otherwise>
+		</choice>
+		<flow-ref doc:name="call-Update_Payment_Hold_Status" doc:id="fa9d7e18-248a-40be-986b-956371df29f3" name="call-Update_Payment_Holdstatus" />
+		<scatter-gather doc:name="Send EMails to Service team and Member" doc:id="f0b746e3-ea86-4044-af06-dd3380c7834d" >
+			<route >
+				<logger level="INFO" doc:name="memberNotification-logger" doc:id="d46051ed-3349-4f82-bea7-4b43fe942c00" message='"Email Flow Started  to send Notification to Member "' />
+				<flow-ref doc:name="send-Notification-member" doc:id="22170c12-5d04-4512-87cf-6d4863740e82" name="call-GetPreferredNotificationdetails" />
+			</route>
+			<route >
+				<logger level="INFO" doc:name="serviceTeam-Notification-logger" doc:id="e80e0188-3bd3-4fef-82bb-0df5a6c180a7" message='"Email Flow Started  to send Notification to  ServiceTeam"' />
+				<flow-ref doc:name="send-Notification-serviceTeam" doc:id="bd72909c-9964-43ea-a919-fae272f66aa6" name="send-Notification-serviceTeam" />
+			</route>
+		</scatter-gather>
+	</sub-flow>
+	<sub-flow name="FTCXCdatabasecall-subFlow" doc:id="77e7062d-cd0e-42aa-a60e-8c334c16d0d7" >
+		<logger level="INFO" doc:name="Before FTCXC endpoint" doc:id="e157e2e2-363e-4439-9bc1-2170a20e7793" message='#["Before calling FTCXC endpoint #[flow.name] "]' />
+		<http:request method="#[vars.endpoint.method]" doc:name="Request to FTCXCDataService" doc:id="93dc3368-feea-48ce-a1d0-40176abeb93d" config-ref="FTCXCDataService_Request_configuration" path="#[vars.endpoint.path]" sendCorrelationId="ALWAYS">
+							<http:headers><![CDATA[#[output application/java
+---
+{
+	"Content-Type" : "application/json;charset=UTF-8"
+}]]]></http:headers>
+						</http:request>
+		<logger level="INFO" doc:name="After FTCXC endpoint" doc:id="209d1c42-1e06-4ee9-a486-13017705bc1d" message='#["After calling FTCXC endpoint #[flow.name] "]' />
+	</sub-flow>
+	<sub-flow name="utilityApiCall" doc:id="325bdb38-2ddd-4620-9acd-76331ff77ed5" >
+		<logger level="INFO" doc:name="before call" doc:id="f9f5c477-51c5-4973-9289-10e5e3d79505" message="Before calling utilityApi"/>
+		<http:request method="POST" doc:name="call to utility api" doc:id="18f7bdff-258a-4926-8824-5bbcb5a5e4be" config-ref="Invoke_UtilityApi" path="#[vars.endpoint.path]" >
+			<http:headers ><![CDATA[#[{
+	client_id: p('utilityApi.clientId'),
+	client_secret: p('utilityApi.clientSecret'),
+	"Content-Type" : "application/json"
+}]]]></http:headers>
+		</http:request>
+		<logger level="INFO" doc:name="After call" doc:id="f43cbd82-37a2-4780-9c22-0d3b638ab87c" message="After calling utilityApi" />
+	</sub-flow>
+	<sub-flow name="call-GetPreferredNotificationdetails" doc:id="f95e61ad-a682-4e2d-98de-7f15e2fabc29" >
+		<logger level="INFO" doc:name="Before calling GetPrefferednotificationDetails" doc:id="3ecfcd0a-67d1-445b-b87c-ad036f1600b6" message='#["Before calling Get Preffered Notification Details Subflow  #[flow.name] "]' />
+		<ee:transform doc:name="Get Person Number" doc:id="ae136ad1-f232-4ecd-8696-3e9569db9ec2">
+			<ee:message />
+			<ee:variables>
+				<ee:set-variable variableName="varPersonNumber"><![CDATA[%dw 2.0
+output application/json
+---
+vars.varPersonNumber as String default "" ]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<flow-ref doc:name="GetPreferredNotificationdetailsFlow" doc:id="e61d6f08-266c-4fee-8c28-5828d2eae266" name="GetPreferredNotificationdetailsFlow" />
+		<ee:transform doc:name="currentDate&amp;RecipentName" doc:id="51105ef4-b1ab-4ce8-a7ff-37b09762fc6b" >
+			<ee:message >
+			</ee:message>
+			<ee:variables >
+				<ee:set-variable variableName="currentDate" ><![CDATA[%dw 2.0
+output application/json
+---
+now() as String {format: "MMMM dd, yyyy"}]]></ee:set-variable>
+				<ee:set-variable variableName="currentYear" ><![CDATA[%dw 2.0
+output application/json
+---
+ now() as String {format: "yyyy"}]]></ee:set-variable>
+				<ee:set-variable variableName="varPersonNumber" ><![CDATA[%dw 2.0
+output application/java
+---
+vars.holdStatusRes.SenderOSICoreID ]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<choice doc:name="Choice" doc:id="247d918e-ad3f-4884-a6cc-96c861d68c70" >
+			<when expression='#[vars.varNotifyTo contains("@")]' >
+				<logger level="INFO" doc:name="Before calling  Email" doc:id="16295d69-4493-46c2-8f5b-461f8eb60de4" message='#["Before calling Email endpoint #[flow.name] "]' />
+				<ee:transform doc:name="EmailBody" doc:id="3e7a9228-504e-4374-b199-490349e437b2" >
+					<ee:message />
+					<ee:variables >
+						<ee:set-variable variableName="subject" ><![CDATA[%dw 2.0
+output application/json
+
+var RecipientName = vars.RecipientName as String
+
+var confirmationMessage = "You canceled a transaction to " ++ RecipientName
+
+---
+ confirmationMessage
+
+]]></ee:set-variable>
+						<ee:set-variable variableName="Amount" ><![CDATA[vars.UpdatePaymentStatusRes.Amount as String]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				<parse-template doc:name="Parse Template" doc:id="d174a9b0-8216-435f-8a66-d756cc68c949" location="templates\email-p2pcancelpayment.template" target="emailBody" targetValue="#[dw::core::Binaries::toBase64(payload as Binary)]" outputMimeType="text/plain" />
+				<ee:transform doc:name="Construct Email Request" doc:id="98b74e3c-f4a3-443d-8fea-6497e50b8bd2" >
+					<ee:message >
+						<ee:set-payload ><![CDATA[%dw 2.0
+import lines from dw::core::Strings
+import * from dw::core::Binaries
+output application/json
+---
+{
+  "FromAddress": Mule::p('email.p2p_FromAddress'),
+  "ToAddresses": if(Mule::p('env') ~= 'prod') vars.varNotifyTo else Mule::p('email.p2p_ToEmailAddress'),
+  "Subject": vars.subject,
+  "receiverName": "None",
+  "emailMessage": vars.emailBody default "",
+  "MessageId": "d6f8b100-a2a5-4c28-b621-e1c97b643586"
+}]]></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+				<http:request method="POST" doc:name="send email notification" doc:id="24a18a87-c263-489f-9781-996cb3ae2f76" config-ref="Invoke_email" path="${email.endpoint}" sendCorrelationId="ALWAYS" >
+					<http:headers ><![CDATA[#[{
+	client_id: p('utilityApi.clientId'),
+	client_secret: p('utilityApi.clientSecret'),
+	"Content-Type" : "application/json"
+}]]]></http:headers>
+					<http:response-validator >
+						<http:success-status-code-validator values="0..500" />
+					</http:response-validator>
+				</http:request>
+				<logger level="INFO" doc:name="After calling  Email" doc:id="d84ea096-8e92-4ba8-8569-a9b300d76d3b" message='#["After calling Email endpoint #[flow.name] "]' />
+			</when>
+			<otherwise >
+				<ee:transform doc:name="Construct SMS Body" doc:id="a4911f1c-5d21-4320-a290-8d6555c30f01" >
+					<ee:message />
+					<ee:variables >
+						<ee:set-variable variableName="SMSTo" ><![CDATA[if(Mule::p('env') ~= 'prod') vars.varNotifyTo else Mule::p('sms.p2p_TestToPhone')]]></ee:set-variable>
+						<ee:set-variable variableName="SMSBody" ><![CDATA[%dw 2.0
+output application/json
+
+var Amount = vars.UpdatePaymentStatusRes.Amount 
+var RecipientName = vars.RecipientName 
+var CancelDate = vars.currentDate
+---
+
+"This is to confirm you have successfully cancelled a pending ZelleSM payment of " ++ Amount as String ++ " to " ++ RecipientName ++ " on " ++ CancelDate ++ "."
+ ]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				<flow-ref doc:name="Call twilio-implFlow" doc:id="5ae9b109-4a4a-4ae7-b01e-ea6c5e7b851e" name="twilio-implFlow" />
+			</otherwise>
+		</choice>
+	</sub-flow>
+	<sub-flow name="send-Notification-serviceTeam" doc:id="f117f292-c4be-4bd3-92d4-d84927af3310" >
+		<logger level="INFO" doc:name="before Email flow" doc:id="3e7fbf2d-eb54-4511-a896-224a8af4f5bc" message='#["Started Email flow"]' />
+		<ee:transform doc:name="setvars" doc:id="f707045a-3cd7-4b87-ad74-a4a5e6887f07" >
+			<ee:message >
+			</ee:message>
+			<ee:variables >
+				<ee:set-variable variableName="dateTime" ><![CDATA[%dw 2.0
+output application/json
+---
+(now() >> "America/Los_Angeles") as String {
+    format: "MMMM dd,yyyy hh:mm a"
+}]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<ee:transform doc:name="TableContent" doc:id="7c857766-7b3b-4477-aad5-41d195a0a6ed" >
+			<ee:message >
+			</ee:message>
+			<ee:variables >
+				<ee:set-variable variableName="varFinalMsg" ><![CDATA[
+%dw 2.0
+output text/plain
+---
+"<tr><td style='padding:0 15px 0 15px;'>" ++ (vars.inputPayload.ActorId default "") ++
+"</td><td style='padding:0 15px 0 15px;'>" ++ (vars.dateTime default "") ++
+"</td><td style='padding:0 15px 0 15px;'>" ++ (vars.inputPayload.CXCPaymentID default "") ++
+"</td><td style='padding:0 15px 0 15px;'>" ++ (vars.inputPayload.TransactionType default "") ++
+"</td><td style='padding:0 15px 0 15px;'>" ++ (vars.memberNumber default "") ++
+"</td><td style='padding:0 15px 0 15px;'>" ++ (vars.memberName  default "") ++
+"</td><td style='padding:0 15px 0 15px;'>" ++ (vars.initialStatus default "") ++
+"</td><td style='padding:0 15px 0 15px;'>" ++ (vars.NewStatus default "") ++
+"</td></tr>"     
+ ]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<parse-template doc:name="Parse Template" doc:id="50af825c-9ba0-48ff-85bc-3f5b1dc7b5aa" location="templates\email-firstAdminChangePmtStatusNotify.template" target="emailBody" targetValue="#[dw::core::Binaries::toBase64(payload as Binary)]" outputMimeType="text/plain" />
+		<ee:transform doc:name="EmailRequest" doc:id="961eabd3-f4d0-4cb5-91fb-e23378c44e07" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+import lines from dw::core::Strings
+import * from dw::core::Binaries
+output application/json
+---
+{
+  "FromAddress": Mule::p('email.from'),
+  "ToAddresses": if(Mule::p('env') ~= 'prod') Mule::p('email.p2p_PaymentServicesDL') else Mule::p('email.p2p_ToEmailAddress'),
+  "Subject": "Changes in Payment Status on  " ++ vars.datetime,
+  "receiverName": "None",
+  "emailMessage": vars.emailBody default "",
+  "MessageId": "d6f8b100-a2a5-4c28-b621-e1c97b643586"
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<http:request method="POST" doc:name="Utility-/email" doc:id="d08eb1ff-5226-4889-bd99-f0c261cd0440" config-ref="Invoke_email" path="${email.endpoint}" sendCorrelationId="ALWAYS" >
+			<http:headers ><![CDATA[#[{
+	client_id: p('utilityApi.clientId'),
+	client_secret: p('utilityApi.clientSecret'),
+	"Content-Type" : "application/json"
+}]]]></http:headers>
+		</http:request>
+		<logger level="INFO" doc:name="after Email flow" doc:id="9cfe2195-4211-486b-af1a-a5e883f81a53" message='#["Email sucessfully sent to service Team"]' />
+	</sub-flow>
+	<sub-flow name="call-Update_Payment_Holdstatus" doc:id="184a76b2-bf17-4f08-b56e-2e4db7cf054c" >
+		<ee:transform doc:name="updatePaymentHoldRequest" doc:id="f7c8d0a9-6014-4a17-8c03-bb03c3241687" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"CXCPaymentID": vars.inputPayload.CXCPaymentID,
+    "HoldSequenceNo": vars.dnaAccountHoldMaintenanceResponse.responses.responseBase.sequenceNumber,
+    "HoldStatus": "Inactive",
+    "HoldType" : "P2PH",
+    "TransactionType": "DEBIT"
+}]]></ee:set-payload>
+			</ee:message>
+			<ee:variables >
+				<ee:set-variable variableName="endpoint" ><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"path": p('ftCxcDataService.UpdatePaymentHold'),
+	"method": "POST"
+}]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<logger level="INFO" doc:name="Logger" doc:id="98ec58e2-e53c-4c73-8929-c75ea53c1c39" message="#[payload]"/>
+		<logger level="INFO" doc:name="Before CXC Update Payment Status Call" doc:id="2a590c70-1b45-4e7b-8a70-2451f39784cb" message='#["Before calling CXC Update Payment Status Call endpoint #[flow.name] "]' />
+		<flow-ref doc:name="FTCXCdatabasecall" doc:id="6aca1216-4f4e-4b15-90b3-2f0c4fb4f284" name="FTCXCdatabasecall-subFlow" target="cxcUpdatePaymentStatusResponse" />
+		<logger level="INFO" doc:name="Logger" doc:id="23bd8d21-6233-45e7-826e-e20ef7a16027" message="#[vars.cxcUpdatePaymentStatusResponse]"/>
+		<logger level="INFO" doc:name="After CXC Update Payment Status Call" doc:id="2197be88-dc03-4a29-aeee-2efca97199cf" message='#["After calling CXC Update Payment Hold Call endpoint #[flow.name] "]' />
+	</sub-flow>
+</mule>

@@ -1,0 +1,178 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:http="http://www.mulesoft.org/schema/mule/http" xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd">
+	<sub-flow name="P2PUpdatePmtReqStatusSub_Flow" doc:id="3b0bf734-e0b2-46ce-b3a4-00da27a2be99" >
+		<async doc:name="Async - Start of the flow" doc:id="e0d13ed8-4453-4532-9b8b-afee4a1f2afb" >
+			<ee:transform doc:name="set log variables" doc:id="f5dcf433-040c-4c4a-9874-5eaf6b02ddc7" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["start of the Flow"]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="c419fab0-02e9-40f0-9f12-9948f460a843" name="common-logger" />
+		</async>
+		<logger level="INFO" doc:name="Request Recieved" doc:id="dce69d1b-c9b6-4be8-b6cc-082f9a0ba48d" message='#["Request Recieved to flow endpoint #[flow.name]"]' />
+		<set-variable value="#[output application/json --- payload]" doc:name="inputPayload" doc:id="5817ff67-0699-4a40-aa9d-723f64378ce7" variableName="inputPayload"/>
+		<flow-ref doc:name="call-to-clx-change-payment-req" doc:id="6d99f152-b9b4-4bb5-ad5c-a5a1fc850b1d" name="call-to-clx-change-payment-req" target="changePmtRes"/>
+		<set-variable value='#[output application/java --- (!(vars.changePmtRes.Envelope.Body."ChangePaymentRequestResponse4.0"."response-context".status ~= "success")) default true]' doc:name="hasError" doc:id="27e0835a-21e5-4882-85f4-0cab0015ea67" variableName="hasError"/>
+		<choice doc:name="Choice" doc:id="31bc02d3-815b-45ac-9cdc-c0492cd88df9" >
+			<when expression="#[vars.changePmtRes.Envelope.Body.'ChangePaymentRequestResponse4.0'.'response-context'.'failure-reason-code' ~= &quot;payment-request-not-found&quot;]">
+				<logger level="INFO" doc:name="Logger" doc:id="5c768be7-7a74-465a-988a-ff191722cf2e" message="skipping the update into FTCXC Database"/>
+			</when>
+			<otherwise >
+				<ee:transform doc:name="UpdatePmtReq" doc:id="74a602ea-63c3-4d7d-aea3-f1840d8407cf">
+					<ee:message>
+						<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+        "CXCPaymentRequestId": payload.CXCPaymentRequestId,
+        "Status": if((vars.hasError)) "failure" else vars.inputPayload.Status,
+        "DeactivationReason": payload.DeactivationReason ,
+        "DeactivationMemo": payload.DeactivationMemo,
+        "Error": vars.hasError,
+        "IsAcknowledged": payload.IsAcknowledged 
+
+}]]></ee:set-payload>
+					</ee:message>
+					<ee:variables >
+						<ee:set-variable variableName="endpoint" ><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"path": p('ftCxcDataService.UpdatePmtReqStatus'),
+	"method": "POST"
+}]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				<flow-ref doc:name="UpdatePmtReq_FTCXCdatabasecall" doc:id="0541ed13-1a2e-42fc-a323-97b6e81d7d2c" name="FTCXCdatabase-call" target="inputPayload"/>
+			</otherwise>
+		</choice>
+		<ee:transform doc:name="Final Resp Tx" doc:id="ff251a09-9bea-437a-bbfa-06e784315db1" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+	Id: vars.inputPayload.Id,
+	CXCPaymentRequestId: vars.inputPayload.CXCPaymentRequestId,
+	Amount: vars.inputPayload.Amount,
+	InitiationDate: vars.inputPayload.InitiationDate,
+	Status: vars.inputPayload.Status,
+	RequestorToken: vars.inputPayload.RequestorToken,
+	RequestorFirstName: vars.inputPayload.RequestorFirstName,
+	RequestorLastName: vars.inputPayload.RequestorLastName,
+	RequestorBusinessName: vars.inputPayload.RequestorBusinessName default "",
+	RequestorPaymentProfileId: vars.inputPayload.RequestorPaymentProfileId default "",
+	RequestorOrgId: vars.inputPayload.RequestorOrgId,
+	ResponderToken: vars.inputPayload.ResponderToken,
+	ResponderId: vars.inputPayload.ResponderId,
+	ResponderOrgId: vars.inputPayload.ResponderOrgId,
+	ResponderPaymentProfileId: vars.inputPayload.ResponderPaymentProfileId,
+	DeactivationReason: vars.inputPayload.DeactivationReason,
+	DeactivationMemo: vars.inputPayload.DeactivationMemo,
+	InvoiceNumber: vars.inputPayload.InvoiceNumber,
+	PurchaseOrderNumber: vars.inputPayload.PurchaseOrderNumber,
+	PaymentTerms: vars.inputPayload.PaymentTerms,
+	CreatedDate: vars.inputPayload.CreatedDate,
+	ModifiedDate: vars.inputPayload.ModifiedDate,
+	CreatedBy: vars.inputPayload.CreatedBy,
+	ModifiedBy: vars.inputPayload.ModifiedBy,
+	CustomerEventId: vars.inputPayload.CustomerEventId,
+	CustomerEventDesc: vars.inputPayload.CustomerEventDesc,
+	CustomerEventDueDate: vars.inputPayload.CustomerEventDueDate,
+	IsAcknowledged: vars.inputPayload.IsAcknowledged,
+	Error: vars.hasError
+}
+	]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<async doc:name="Async - End of the flow" doc:id="120b06dc-84fd-4d94-bdd7-c5c941c1481b" >
+			<ee:transform doc:name="set log variables" doc:id="a1e08b34-76dc-4104-99ba-2ac801c22ce8" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["End of flow : "  ++ (flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="af05f62e-4913-4b87-8f8f-1cb463dd9ffe" name="common-logger" />
+		</async>
+	</sub-flow>
+	<sub-flow name="call-to-clx-change-payment-req" doc:id="051fd2f6-2ab4-48a5-8f49-b98bfff70fc1" >
+		<ee:transform doc:name="changePaymentRequest4_0" doc:id="7d9b15ac-9aff-4c88-9749-0bda7460c9cd">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/xml writeDeclaration=false
+ns soapenv http://schemas.xmlsoap.org/soap/envelope/
+ns rel http://clearxchange.com/release4_0
+ns ns0 http://clearxchange.com/release4_0
+ns xenc http://www.w3.org/2001/04/xmlenc#
+ns ns1 http://www.w3.org/2000/09/xmldsig#
+
+---
+soapenv#Envelope @("xmlns:rel": rel): {
+    soapenv#Header: {},
+    soapenv#Body: {
+        ns0#'ChangePaymentRequestRequest4.0' @("xmlns:xenc": xenc, "xmlns:ns1": ns1): {
+            ns0#'request-context': {
+                ns0#actor: {
+                    ns0#'organization-id': p('clx.org'),
+                    ns0#'is-customer-service': true,
+                   ns0#'actor-id': ''
+                },
+                ns0#'request-id': uuid()
+            },
+            ns0#'payment-request-id': vars.inputPayload.CXCPaymentRequestId,
+            ns0#deactivated: {
+                ns0#'deactivation-reason': vars.inputPayload.DeactivationReason,
+                ns0#'deactivation-memo': vars.inputPayload.DeactivationMemo
+            }
+        }
+    }
+}
+]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<logger level="DEBUG" doc:name="calling CLX endpoint" doc:id="69a3cca3-da06-47c8-94c7-15ef8579c125" message="#[%dw 2.0&#10;output application/xml&#10;---&#10;payload]" />
+		<ee:transform doc:name="debug logging variables" doc:id="153a32a6-142c-44c3-a60d-b033aa285b48">
+			<ee:message />
+			<ee:variables>
+				<ee:set-variable variableName="requestPayload"><![CDATA[payload]]></ee:set-variable>
+				<ee:set-variable variableName="logmessage"><![CDATA["CLX call " ++ (flow.name as String)]]></ee:set-variable>
+				<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				<ee:set-variable variableName="requestReceivedTime"><![CDATA[now() >> 'PST']]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<http:request method="POST" doc:name="call clx endpoint" doc:id="941bcc85-a996-4ed2-9fae-d6db90186edd" config-ref="CLX_HTTP_Request_configuration" path="${clx.path}" sendCorrelationId="ALWAYS" >
+			<http:headers ><![CDATA[#[{
+	"Content-Type" : "text/xml;charset=UTF-8"
+}]]]></http:headers>
+			<http:response-validator >
+				<http:success-status-code-validator values="200..505" />
+			</http:response-validator>
+		</http:request>
+		<async doc:name="Async" doc:id="ac412c6f-95a6-4085-8b00-77b66eb5fd92">
+			<flow-ref doc:name="app-debug-logging" doc:id="1afded86-7b9a-44ed-8be7-caaea4fb76f0" name="app-debug-logging" />
+		</async>
+		<logger level="DEBUG" doc:name="after calling CLX endpoint" doc:id="82603d7c-477a-494c-ba40-7e4634027068" message="#[%dw 2.0&#10;output application/xml&#10;---&#10;payload]" />
+		<ee:transform doc:name="clxResponse" doc:id="13930509-1d28-4c47-89e6-d665f8d67bd3" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-payload>
+			</ee:message>
+			<ee:variables >
+			</ee:variables>
+		</ee:transform>
+	</sub-flow>
+</mule>

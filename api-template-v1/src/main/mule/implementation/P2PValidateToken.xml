@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:http="http://www.mulesoft.org/schema/mule/http" xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd">
+	
+
+	<sub-flow name="P2PValidateToken" doc:id="5b358c54-0728-4eaa-a61a-2bef2662fa95" >
+		<async doc:name="Async" doc:id="043d98d3-aceb-49fd-8785-ea3e6f3b6a3c" >
+			<ee:transform doc:name="set log variables" doc:id="a14e9892-6e26-4bfa-bc09-8a53aaa18798" >
+
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["preparing rates mapping"]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="9d6393cf-d8f8-4b7e-ad73-13be1b0340b0" name="common-logger" />
+		</async>
+		<logger level="INFO" doc:name="Before P2GetP2P Call" doc:id="3676102f-64a8-49f3-9b4f-7b3ff129cac6" message='#["Before calling P2GetP2P endpoint #[flow.name] "]' />
+		<ee:transform doc:name="IntialPayload" doc:id="91c4e53c-bea2-43b6-9ca4-817d270a0a73" >
+
+			<ee:message />
+			<ee:variables >
+				<ee:set-variable variableName="inputPayloadReq" ><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<http:request method="GET" doc:name="Request twilio validate" doc:id="b64969af-572b-44b0-a282-4e4709058bdf" config-ref="Twilio_lookup_Request_configuration" path="#[p('twilio.phoneValidate')]">
+			<http:uri-params><![CDATA[#[{
+	Phone_Number : payload.Phone_Number
+}]]]></http:uri-params>
+			<http:response-validator >
+				<http:success-status-code-validator values="0..499" />
+			</http:response-validator>
+		</http:request>
+		<ee:transform doc:name="Twilio response" doc:id="eb23d937-6459-435b-a388-6294586c8f20" >
+			<ee:message >
+			</ee:message>
+			<ee:variables >
+				<ee:set-variable variableName="twilioResponse" ><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<ee:transform doc:name="Final Response" doc:id="15064848-e35b-477f-8be2-2d7eb43e56da" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+var carType= lower(payload.carrier.'type' default "")
+---
+{
+	phone_number: vars.inputPayloadReq.Phone_Number,
+	carrier_type: carType default "",
+	response_code: if(carType == "mobile") "Valid" else "InValid",
+	response_desc: if(attributes.statusCode ~= 200) (if((carType != "mobile") and (!isEmpty(payload.carrier.error_code))) ("Error_Code: " ++ payload.carrier.error_code)
+    else if((carType != "mobile") and (isEmpty(payload.carrier.error_code))) payload.carrier.name 
+    else payload.carrier.name default "") else payload.message default ""
+}]]></ee:set-payload>
+			</ee:message>
+			<ee:variables >
+				<ee:set-variable variableName="statusCode" ><![CDATA[200]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<async doc:name="Async - End of the flow" doc:id="8cf8107b-a632-4928-aefa-7d89458d4e38">
+			<ee:transform doc:name="/p2p/MappingtoFTCX" doc:id="6108fc01-66bc-4bf6-83dd-760e6b9634d4">
+
+					<ee:message>
+						<ee:set-payload><![CDATA[%dw 2.0
+output application/json  skipNullOn="everywhere"
+---
+{
+    "MemberLoginId": vars.inputPayloadReq.MemberLoginId default "",
+    "PhoneNumber": payload.phone_number default "",
+   "TokenResult" : payload.response_code default null,
+   "CarrierType": if (sizeOf(payload.response_desc) >100) (payload.response_desc[0 to 100]) else payload.response_desc default null
+}]]></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+			<http:request method="POST" doc:name="Request to FTCXCDataService" doc:id="70af6c0f-18ee-44a2-aebb-43c61e4537f5" config-ref="FTCXCDataService_Request_configuration" path="${ftCxcDataService.tokenRegAttempt}">
+
+			<http:headers><![CDATA[#[output application/java
+---
+{
+	"Content-Type" : "application/json;charset=UTF-8"
+}]]]></http:headers>
+			<http:response-validator>
+				<http:success-status-code-validator values="0..499" />
+			</http:response-validator>
+		</http:request>
+			<ee:transform doc:name="set log variables" doc:id="a61db8ee-994e-441d-8883-6749391f37f5">
+
+				<ee:message />
+				<ee:variables>
+					<ee:set-variable variableName="logmessage"><![CDATA["End of flow : "  ++ (flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime"><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus"><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="b6e2dc85-9005-4d1e-91b2-718d577975fd" name="common-logger" />
+		</async>
+	</sub-flow>
+
+</mule>

@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd">
+	<!-- THE ONLY FILE THAT KNOWS HOW TO REACH A SYSTEM.
+	     In the real API, each simulate-system step becomes the http:request it has today.
+	     Input: payload (the request) and vars.operation.
+	     Add an error mapping to each http:request, for example HTTP:TIMEOUT to CLX:TIMEOUT, so the log
+	     can name the system. Map each type so that the HTTP status stays the same as today. -->
+	<!-- Same wrapper as FTCXCdatabasecall -->
+	<sub-flow name="call-ftcxc">
+		<try doc:name="Any FTCXC failure becomes APP:BAD_REQUEST">
+			<flow-ref doc:name="Call FTCXC" name="call-ftcxc-direct" />
+			<error-handler>
+				<on-error-propagate doc:name="Kept as today" enableNotifications="true" logException="false" type="ANY">
+					<raise-error doc:name="APP:BAD_REQUEST" type="APP:BAD_REQUEST" description="#[payload.Message]" />
+				</on-error-propagate>
+			</error-handler>
+		</try>
+	</sub-flow>
+
+	<!-- Same as FTCXC_call_common_OnNewPaymentNotification: lets the original error through -->
+	<sub-flow name="call-ftcxc-direct">
+		<flow-ref doc:name="DEBUG: request" name="debug-call" />
+		<flow-ref doc:name="SIMULATED: replace with http:request" name="simulate-system" />
+		<flow-ref doc:name="DEBUG: reply" name="debug-call" />
+	</sub-flow>
+
+	<!-- Same as Clx_Flow -->
+	<sub-flow name="call-clx">
+		<flow-ref doc:name="DEBUG: request" name="debug-call" />
+		<flow-ref doc:name="SIMULATED: replace with http:request" name="simulate-system" />
+		<flow-ref doc:name="DEBUG: reply" name="debug-call" />
+	</sub-flow>
+
+	<!-- Same as DNAutility-flow -->
+	<sub-flow name="call-dna">
+		<flow-ref doc:name="DEBUG: request" name="debug-call" />
+		<flow-ref doc:name="SIMULATED: replace with http:request" name="simulate-system" />
+		<flow-ref doc:name="DEBUG: reply" name="debug-call" />
+	</sub-flow>
+
+	<!-- Online Banking PAPI -->
+	<sub-flow name="call-efms">
+		<flow-ref doc:name="DEBUG: request" name="debug-call" />
+		<flow-ref doc:name="SIMULATED: replace with http:request" name="simulate-system" />
+		<flow-ref doc:name="DEBUG: reply" name="debug-call" />
+	</sub-flow>
+
+	<!-- Email and Twilio -->
+	<sub-flow name="call-message-service">
+		<flow-ref doc:name="DEBUG: request" name="debug-call" />
+		<flow-ref doc:name="SIMULATED: replace with http:request" name="simulate-system" />
+		<flow-ref doc:name="DEBUG: reply" name="debug-call" />
+	</sub-flow>
+</mule>

@@ -1,0 +1,16 @@
+# Capture environment agnostic properties here
+json:
+  logger:
+    application:
+      name: "p2p process api"
+      version: "1.0.0"
+    category: "com.nf.mulesoft.p2p process api" # example com.nf.mulesoft.businessVerification.papi
+      
+api:
+  name: "ft-p2p-papi-app"
+  version: ${version}
+  basepath: "/p2p"
+  path: "/*" 
+  disableValidations: "true" 
+
+    

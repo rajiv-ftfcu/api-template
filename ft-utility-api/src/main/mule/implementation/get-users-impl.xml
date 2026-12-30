@@ -1,0 +1,223 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:os="http://www.mulesoft.org/schema/mule/os" xmlns:batch="http://www.mulesoft.org/schema/mule/batch"
+	xmlns:http="http://www.mulesoft.org/schema/mule/http"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core" xmlns="http://www.mulesoft.org/schema/mule/core" xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+http://www.mulesoft.org/schema/mule/batch http://www.mulesoft.org/schema/mule/batch/current/mule-batch.xsd
+http://www.mulesoft.org/schema/mule/os http://www.mulesoft.org/schema/mule/os/current/mule-os.xsd">
+	<sub-flow name="get-users-impl-sub-flow" doc:id="83307661-d3c7-4b46-b4d2-5812bd117555" >
+		<flow-ref doc:name="common-oauth-token-sub-flow" doc:id="94315244-0b4e-4fe7-ba65-30c76daafce8" name="common-oauth-token-sub-flow"/>
+		<async doc:name="Async" doc:id="ee5e09f1-d631-43a1-bedc-1290117f201c">
+			<ee:transform doc:name="set log variables" doc:id="67a8245f-33a2-457e-819e-a44b3ddcaa45">
+				<ee:message />
+				<ee:variables>
+					<ee:set-variable variableName="logmessage"><![CDATA["Checking Object store if the users list exists: " ++ (flow.name as String) ]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime"><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus"><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="b161edf3-a82c-4731-be4e-4b541910ed59" name="common-logger" />
+		</async>
+		<os:contains doc:name="Check OS all users by teams" doc:id="0f967f92-ce1b-4a22-b812-b33896a38832" key="os-usersByTeam" objectStore="Object_store_users_by_team" target="allUsersExist"/>
+		<choice doc:name="users exist in OS?" doc:id="1594612c-4eac-4625-87b6-b290ff8f13c8" >
+			<when expression="#[vars.allUsersExist]">
+				<async doc:name="Async" doc:id="d8fe7e33-c825-4010-959e-80551eb46db7">
+			<ee:transform doc:name="set log variables" doc:id="17d2277d-812c-42f9-a783-851fde36fbce">
+				<ee:message />
+				<ee:variables>
+					<ee:set-variable variableName="logmessage"><![CDATA["Retrieving users from object store: " ++(flow.name as String) ]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime"><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus"><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="ab8b6d9d-576c-4a18-8ed6-76d2a8ff6d2d" name="common-logger" />
+		</async>
+				<os:retrieve doc:name="Retrieve all users" doc:id="79b8e86f-6591-4f55-9c4d-5ff22b186d4c" key="os-usersByTeam" objectStore="Object_store_users_by_team" target="allUsersTeams"/>
+			</when>
+			<otherwise >
+				<async doc:name="Async" doc:id="a191222c-d6d1-4401-b27e-18d72f9c8a0a">
+			<ee:transform doc:name="set log variables" doc:id="a5b72882-8664-48f8-bd7a-aaffdc3068ab">
+				<ee:message />
+				<ee:variables>
+					<ee:set-variable variableName="logmessage"><![CDATA["Getting all users and teams from Access Management API: " ++ (flow.name as String) ]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime"><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus"><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="73366428-44e4-4d32-a06d-8a2923879f8e" name="common-logger" />
+		</async>
+				<scatter-gather doc:name="get all users and teams" doc:id="206a9ad3-421e-4e16-896c-d17fa205bec2">
+			<route>
+				<http:request method="GET" doc:name="Teams API call" doc:id="622369b9-9a20-4a9f-845f-9e4e4f5b88e6" config-ref="HTTP_Request_Configuration_Anypoint" path="${anypoint.teams.path}" target="allTeams" targetValue="#[payload.data]" sendBodyMode="NEVER">
+					<http:body ><![CDATA[#['']]]></http:body>
+							<http:headers><![CDATA[#[output application/java
+---
+{
+	Authorization : "Bearer " ++ (vars.accessToken default "")
+}]]]></http:headers>
+					<http:query-params><![CDATA[#[output application/java
+---
+{
+	"limit" : vars.limit default 100
+}]]]></http:query-params>
+				</http:request>
+			</route>
+			<route>
+				<http:request method="GET" doc:name="Users API call" doc:id="1745c75a-4c80-4043-bca9-1f832d0b2238" config-ref="HTTP_Request_Configuration_Anypoint" path="${anypoint.members.path}" target="allUsers" targetValue="#[payload.data]" sendBodyMode="NEVER">
+					<http:body ><![CDATA[#['']]]></http:body>
+							<http:headers><![CDATA[#[output application/java
+---
+{
+	Authorization : "Bearer " ++ (vars.accessToken default "")
+}]]]></http:headers>
+					<http:query-params><![CDATA[#[output application/java
+---
+{
+	"limit" : vars.limit default 500
+}]]]></http:query-params>
+				</http:request>
+			</route>
+		</scatter-gather>
+				<ee:transform doc:name="set variables" doc:id="396a0ccf-adf9-487e-aeb3-7f9c037b55df">
+			<ee:message>
+			</ee:message>
+			<ee:variables>
+				<ee:set-variable variableName="allUsersTeams"><![CDATA[%dw 2.0
+output application/json
+---
+[]]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+				<foreach doc:name="For Each" doc:id="ee5615e8-71e9-4d9f-a59b-5db6cdea0ea1" collection="#[vars.allTeams]">
+			<set-variable value="#[payload]" doc:name="Set Team" doc:id="6db5a3c6-751b-4d6e-919b-35e2942e3c58" variableName="team" />
+			<http:request method="GET" doc:name="get users in a team" doc:id="048c8132-758f-4fa7-a3d4-0a9aff7dde22" config-ref="HTTP_Request_Configuration_Anypoint" path="#[p('anypoint.teams.path') ++ &quot;/&quot; ++ vars.team.team_id ++ &quot;/members&quot;]" target="teamUsers" targetValue="#[payload.data]" sendBodyMode="NEVER">
+				<http:body ><![CDATA[#['']]]></http:body>
+						<http:headers><![CDATA[#[output application/java
+---
+{
+	Authorization : "Bearer " ++ (vars.accessToken default "")
+}]]]></http:headers>
+				<http:query-params><![CDATA[#[output application/java
+---
+{
+	"identity_type" : "user",
+	"displayUserDetails" : true,
+	"limit": 100
+}]]]></http:query-params>
+			</http:request>
+								<ee:transform doc:name="concat users from all teams" doc:id="7f142572-a1c2-40ed-9be6-286d95370ed5">
+				<ee:message>
+				</ee:message>
+				<ee:variables>
+					<ee:set-variable variableName="allUsersTeams"><![CDATA[%dw 2.0
+output application/json
+import * from dw::util::Values
+---
+	vars.allUsersTeams ++ (vars.teamUsers map ((item, index) -> item update {
+    case teams at .teams! -> vars.team.team_name
+  }
+) )]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+		</foreach>
+				<async doc:name="Async" doc:id="ca6319f1-cde5-470a-82e5-78f83ff4b662">
+			<ee:transform doc:name="set log variables" doc:id="e69a9b58-a572-4857-a744-900183ce08a2">
+				<ee:message />
+				<ee:variables>
+					<ee:set-variable variableName="logmessage"><![CDATA["Preparing final payload: " ++ (flow.name as String) ]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime"><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus"><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="a7ed4e2c-d845-476c-81d7-6506b8efa092" name="common-logger" />
+		</async>
+				<ee:transform doc:name="Merge users info" doc:id="b50990f1-5f0d-49ef-adc7-ef956778e328">
+			<ee:message>
+			</ee:message>
+					<ee:variables >
+						<ee:set-variable variableName="allUsersTeams" ><![CDATA[%dw 2.0
+output application/json
+---
+(vars.allUsersTeams groupBy ((item, index) -> item.name) mapObject ((user, key, index) -> a: {
+    "username": user.name[0],
+	"firstName": user.firstName[0],
+	"lastName": user.lastName[0],
+	"email": user.email.value[0],
+	"enabled": (vars.allUsers filter ($.id == user.id[0]))[0].enabled,
+    "teams": user.teams distinctBy $
+})).*a
+]]></ee:set-variable>
+					</ee:variables>
+		
+</ee:transform>
+				<os:store doc:name="Store all users" doc:id="db13907e-2055-4e04-8bd4-2c2428be2984" key="os-usersByTeam" objectStore="Object_store_users_by_team">
+					<os:value ><![CDATA[#[vars.allUsersTeams]]]></os:value>
+				</os:store>
+			
+</otherwise>
+		</choice>
+		<ee:transform doc:name="final payload" doc:id="ef2719bf-ce23-4f33-9457-31512288c634" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"statusCode": 200,
+	"statusMessage": "Success",
+	"requestId": vars.ReqId,
+	users: vars.allUsersTeams orderBy $.username
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+<set-variable value="200" doc:name="Set httpStatus" doc:id="1cffdd76-13a6-4ff0-842c-050e0895cd65" variableName="statusCode" />
+		<async doc:name="Async1" doc:id="a267495c-7ba4-4d88-8130-59da6d4f3312" >
+			<ee:transform doc:name="set log variables" doc:id="78fb79e1-cd9b-4c07-9433-691ab5b73c07">
+				<ee:message />
+				<ee:variables>
+					<ee:set-variable variableName="logmessage"><![CDATA["End of the flow:  " ++(flow.name as String) ]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime"><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus"><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="26381873-5e12-4aef-828e-036ef7e0416b" name="common-logger" />
+		</async>
+		<async doc:name="Async2" doc:id="226ed78b-eed4-44c3-b47c-553c1a0db733" >
+			<ee:transform doc:name="set log variables1" doc:id="eb07d835-8f75-4a49-8e1a-c30d1db095af">
+				<ee:message>
+					<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{muleFlowName: flow.name,
+logmessage: "End of the flow:  " ++(flow.name as String),
+requestReceivedTime: now() 	
+} ++ payload]]></ee:set-payload>
+				</ee:message>
+				<ee:variables />
+			</ee:transform>
+			<try doc:name="Try" doc:id="4502225a-cf67-48f5-9170-2aa9235c310d" >
+				<logger level="DEBUG" doc:name="Debug Logger" doc:id="e471286f-51b0-4368-903b-755af8ab6a23" message='#[%dw 2.0&#10;output application/json&#10;---&#10;Mule::lookup("debug-insert-into-db-with-payload", payload)]' category="com.mulesoft.ft.logging-levels.debug" />
+				<error-handler >
+					<on-error-continue enableNotifications="true" logException="true" doc:name="On Error Continue" doc:id="e9e64078-6a00-4aad-a907-d671cb43ccf6" >
+						<ee:transform doc:name="Transform Message" doc:id="885a8831-47e8-4d26-8071-8a0e6e5d2e48" >
+							<ee:message >
+								<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+	message:"Debug log failed"
+}]]></ee:set-payload>
+							</ee:message>
+						</ee:transform>
+					</on-error-continue>
+				</error-handler>
+			</try>
+		</async>	
+</sub-flow>
+</mule>

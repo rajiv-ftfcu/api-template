@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd">
+	<!-- Unknown recipient: hold the money and wait until they enroll (diagram S5).
+	     Kept as today (defect 7): after a release, the hold is still saved as Active. -->
+	<sub-flow name="pay-unknown">
+		<set-variable doc:name="Call: DNA DNAPersonDetailInquiry" variableName="operation" value="#[&quot;DNA DNAPersonDetailInquiry&quot;]" />
+		<ee:transform doc:name="Member address request">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{ requests: { requestBase: { personNumber: vars.requestPayload.PersonNumber as String } } }]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<flow-ref doc:name="Call DNA" name="call-dna" target="person" />
+		<flow-ref doc:name="Save as pending" name="save-payment-pending" />
+		<flow-ref doc:name="Place hold" name="place-hold" />
+		<choice doc:name="Hold placed?">
+			<when expression="#[vars.isHeld]">
+				<set-variable doc:name="Hold is active" variableName="holdRecord" value="#[{ status: &quot;Active&quot;, sequenceNumber: vars.hold.responses.responseBase.sequenceNumber }]" />
+				<flow-ref doc:name="Save hold" name="save-hold" target="savedHold" />
+				<flow-ref doc:name="Send to CLX" name="add-payment" />
+				<choice doc:name="Accepted by CLX?">
+					<when expression="#[vars.clxResult.status == &quot;success&quot;]">
+						<async doc:name="Background: tell the member">
+							<try doc:name="A message failure never stops the payment">
+								<flow-ref doc:name="Notify" name="notify-unknown" />
+								<error-handler>
+									<on-error-continue doc:name="Log it" enableNotifications="true" logException="false" type="ANY">
+										<flow-ref doc:name="Log the error" name="log-error" />
+									</on-error-continue>
+								</error-handler>
+							</try>
+						</async>
+						<async doc:name="Background: reset live count">
+							<flow-ref doc:name="Reset live count" name="reset-live-count" />
+						</async>
+						<set-variable doc:name="Result: success" variableName="outcome" value="#[{ Error: false, CXCPaymentID: vars.payment.CXCPaymentID, (PaymentRequestID: vars.requestPayload.PaymentRequestID) if (vars.requestPayload.PaymentRequestID != null), AcceptanceMode: vars.recipient.acceptanceMode, TokenType: vars.tokenType }]" />
+					</when>
+					<otherwise>
+						<flow-ref doc:name="Mark as failed" name="mark-payment-failed" />
+						<set-variable doc:name="Release today" variableName="release" value="#[{ date: now() as String {format: &quot;yyyy-MM-dd'T'HH:mm:ss&quot;, timezone: &quot;UTC&quot;}, sequenceNumber: vars.hold.responses.responseBase.sequenceNumber }]" />
+						<flow-ref doc:name="Release hold" name="release-hold" />
+						<set-variable doc:name="Kept as today: still Active" variableName="holdRecord" value="#[{ status: &quot;Active&quot;, sequenceNumber: vars.hold.responses.responseBase.sequenceNumber }]" />
+						<flow-ref doc:name="Save hold" name="save-hold" />
+						<flow-ref doc:name="Reset live count" name="reset-live-count" />
+						<set-variable doc:name="Result: error" variableName="outcome" value="#[{ ErrorCode: vars.clxResult.description, Error: true, CXCPaymentID: vars.paymentId, AcceptanceMode: vars.recipient.acceptanceMode, TokenType: vars.tokenType }]" />
+					</otherwise>
+				</choice>
+			</when>
+			<otherwise>
+				<flow-ref doc:name="Mark as failed" name="mark-payment-failed" />
+				<flow-ref doc:name="Reset live count" name="reset-live-count" />
+				<set-variable doc:name="Result: error" variableName="outcome" value="#[{ ErrorCode: vars.holdError, Error: true, CXCPaymentID: vars.paymentId, AcceptanceMode: vars.recipient.acceptanceMode, TokenType: vars.tokenType }]" />
+			</otherwise>
+		</choice>
+	</sub-flow>
+</mule>

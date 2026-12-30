@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:db="http://www.mulesoft.org/schema/mule/db" xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+http://www.mulesoft.org/schema/mule/db http://www.mulesoft.org/schema/mule/db/current/mule-db.xsd">
+	<flow name="post:\replaceDebitCard:ft-utility-api-config" doc:id="9738af0f-fb22-4f60-b308-0a71c3a05e74" >
+		<async doc:name="Async - Start of the flow" doc:id="1f75d340-26cd-45b9-9ac9-5d758404b05d" >
+			<ee:transform doc:name="set log variables" doc:id="f149dc95-a39d-49b8-b938-ad69c41ffade" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["Start " ++(flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="395a36e0-21b1-4c63-9b70-ce1109e95597" name="common-logger" />
+		</async>
+		<ee:transform doc:name="Request" doc:id="e71ba605-6dfe-4639-9eb3-db310f4aee2b" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/java
+---
+{
+	"OLD_EXTCARDNBR": payload.oldCardNumber as String
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<db:stored-procedure doc:name="Stored procedure (REISSUE_DEBITCARD)" doc:id="fbdbb583-e635-4913-9d5b-af719aba0e5a" config-ref="DNA_Database_Config_ConnPool" queryTimeout="${dbQueryTimeout}" queryTimeoutUnit="MILLISECONDS" >
+			<db:sql ><![CDATA[{ call REISSUE_DEBITCARD(:OLD_EXTCARDNBR,:NEW_EXTCARDNBR,:NEW_AGREEMENTNBR) }]]></db:sql>
+			<db:input-parameters ><![CDATA[#[payload]]]></db:input-parameters>
+			<db:output-parameters >
+				<db:output-parameter key="NEW_EXTCARDNBR" type="VARCHAR" />
+				<db:output-parameter key="NEW_AGREEMENTNBR" type="VARCHAR" />
+			</db:output-parameters>
+		</db:stored-procedure>
+		<choice doc:name="CheckResonse" doc:id="aae2d5da-1f83-452f-9a29-ad47c445a7d1" >
+			<when expression="#[payload.NEW_EXTCARDNBR != null and !isEmpty(payload.NEW_EXTCARDNBR)]">
+				<ee:transform doc:name="Response" doc:id="b355b56b-ed1c-4995-8fea-dd2479b61394">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+  "requestId": vars.ReqId,
+  "returnCode": "200",
+  "message": "Successfully replaced card",
+  "newCardNumber": payload.NEW_EXTCARDNBR,
+  "newAgreementNumber": payload.NEW_AGREEMENTNBR
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+				<set-variable value="200" doc:name="Set Variable - httpStatus" doc:id="bdc7d983-8947-447a-beee-8c2d7fe42141" variableName="httpStatus"/>
+			</when>
+			<otherwise >
+				<ee:transform doc:name="Response" doc:id="b5898301-fda0-4b2d-a3b7-c9b7758b52f1" >
+					<ee:message >
+						<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+  "requestId": vars.ReqId,
+  "returnCode": "500",
+  "message": "Internal server error - new card number is null or empty",
+  "newCardNumber": "",
+  "newAgreementNumber": ""
+}]]></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+				<set-variable value="500" doc:name="Set Variable - httpStatus" doc:id="156cef81-d74d-4ed2-a539-f9b24b8404cf" variableName="httpStatus"/>
+			</otherwise>
+		</choice>
+		<async doc:name="Async - End of the flow" doc:id="31a411cc-317c-4b16-a8de-2e3d3b498f38" >
+			<ee:transform doc:name="set log variables" doc:id="dc302316-1e5e-45f3-bc90-5680ba84d235" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["End of flow : "  ++ (flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="aa6f4f71-01f0-4459-a79a-a21e1806e05d" name="common-logger" />
+		</async>
+		<error-handler >
+			<on-error-continue enableNotifications="true" logException="true" doc:name="On Error Continue" doc:id="9831b268-281e-4317-893a-3637352c6838" >
+				<logger level="INFO" doc:name="Logger" doc:id="d7a45f3d-e7d3-4924-b063-a81c4f9f81fa" message="#[{errorType: error.errorType, errorDescription: error.detailedDescription}]"/>
+				<ee:transform doc:name="Response" doc:id="f84f7cfa-1f23-48f1-859c-4553bf36a57a" >
+					<ee:message >
+						<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+  "requestId": vars.ReqId,
+  "returnCode": "500",
+  "message": error.detailedDescription,
+  "newCardNumber": "",
+  "newAgreementNumber": ""
+}]]></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+				<set-variable value="500" doc:name="Set Variable - httpStatus" doc:id="4c7bb5ef-91d6-43fd-9e14-4e28d2bdad95" variableName="httpStatus" />
+			</on-error-continue>
+		</error-handler>
+	</flow>
+</mule>

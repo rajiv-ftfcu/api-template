@@ -1,0 +1,201 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:db="http://www.mulesoft.org/schema/mule/db"
+	xmlns:http="http://www.mulesoft.org/schema/mule/http"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+http://www.mulesoft.org/schema/mule/db http://www.mulesoft.org/schema/mule/db/current/mule-db.xsd">
+	<flow name="debug-insert-into-db-with-payload"
+		doc:id="1752c3b4-de47-4460-b51f-c4d479ed39af">
+		<ee:transform doc:name="Transform Message" doc:id="d71bdc8e-8da2-4470-bd1c-f92c9677688d" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+fun toStringSafe(value) =
+  if ( isEmpty(value) ) "not_populated"
+  else if ( value is String ) value
+  else
+    (write(value , "application/json"))
+fun limit(value, max) = do {
+	var updated = (toStringSafe(value))
+	---
+	if ( sizeOf(updated) < max ) updated
+  else
+    updated[0 to max - 1]
+}
+var rx = /(?i)^alk.*/
+fun matching() =
+  (((vars.businessKey default {
+}) filterObject ((v, k) -> (k as String) matches rx)) pluck ($))[0]
+var alkDetails = do {
+	var data = matching
+	---
+	if ( !isEmpty(matching()) ) matching()
+  else if ( !isEmpty(vars.businessKey.CXCPaymentID) ) vars.businessKey.CXCPaymentID
+  else
+    "not_populated"
+}
+var alkConditions = if ( isEmpty(vars.businessKey.ALKMemberId) and isEmpty(vars.businessKey.AlkUserId) and isEmpty(vars.businessKey.AlkMemberId) ) vars.businessKey.CXCPaymentID
+else if ( isEmpty(vars.businessKey.ALKMemberId) and isEmpty(vars.businessKey.AlkMemberId) ) vars.businessKey.AlkUserId
+else if ( isEmpty(vars.businessKey.AlkMemberId) ) vars.businessKey.ALKMemberId
+else vars.businessKey.AlkMemberId
+var errorCode= if ( !isEmpty(vars.httpStatus) ) vars.httpStatus else if ( !isEmpty(error.description) ) 500 else 200
+var errorDesc = if( !isEmpty(vars.responsePayload.ErrorDesc)) vars.responsePayload.ErrorDesc else if( !isEmpty(payload.ErrorDesc)) payload.ErrorDesc else if( !isEmpty(vars.responsePayload.ErrorCode)) vars.responsePayload.ErrorCode else if( !isEmpty(payload.ErrorCode)) payload.ErrorCode else error.detailedDescription default ""
+
+---
+{
+	requestReceivedTime: if (isEmpty(vars.requestReceivedTime)) (now() >> 'PST') else ((vars.requestReceivedTime default now() as DateTime) >> 'PST'),
+	correlationId: limit(correlationId, 50),
+	requestId: limit(vars.ReqId, 50),
+	businessKeyValue: (limit(vars.businessKey, 250)),
+	env: limit(p('env'), 10),
+	applicationUrl: limit(vars.uripath, 200),
+	alkamiMemberId: limit((if ( isEmpty(alkConditions) ) alkDetails else (alkConditions)), 50),
+	httpMethod: limit(vars.method, 10),
+	requestPayload: toStringSafe(vars.requestPayload default vars.inputPayload),
+	responsePayload: toStringSafe(vars.responsePayload default payload),
+	responseSentTime: (if ( (isEmpty(vars.responseSentTime)) ) (now() >> 'PST') else vars.responseSentTime default (now() >> 'PST')) as DateTime as String {
+		format: "yyyy-MM-dd HH:mm:ss.SSS"
+	},
+	errorMessage: toStringSafe(errorDesc),
+	httpStatusCode: limit(errorCode,20),
+	logMessage: limit(vars.logmessage,300)
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<!-- DEMO CHANGE: the SQL Server log insert is replaced with a console log line -->
+		<logger level="INFO" doc:name="DEMO - log row instead of database insert" message="#['DEMO DB LOG ROW ' ++ write(payload, 'application/json')]" category="demo.db.log" />
+		<set-payload
+			value='"Successfully invoked common api  to insert debug logs into database"'
+			doc:name="Set Payload" doc:id="173b2109-38ea-40c9-a512-f37a569a21bb" />
+		<logger level="INFO" doc:name="Logger" doc:id="a308a240-776f-4f5b-8a5a-0e8c2bd76371" message="#[payload]"/>
+	</flow>
+	<sub-flow name="app-debug-logging"
+		doc:id="370f0730-f979-4952-bc94-e11b44dc8f06">
+		<ee:transform doc:name="debug logging variables"
+			doc:id="1f512160-8662-4281-9623-773118dcdbf8">
+			<ee:message />
+			<ee:variables>
+				<ee:set-variable variableName="responsePayload"><![CDATA[vars.responsePayload default payload]]></ee:set-variable>
+				<ee:set-variable variableName="responseSentTime"><![CDATA[now() >> 'PST']]></ee:set-variable>
+				<ee:set-variable variableName="eventStatus"><![CDATA["success"]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<async doc:name="Async" doc:id="2edc3896-f192-4f7e-b9b0-3da423aab660" >
+			<!-- [STUDIO:"debug-insert-into-db-with-payload Reference"]<flow-ref doc:name="debug-insert-into-db-with-payload Reference" doc:id="761f9ec3-f8d7-49e4-bb84-6f28e2d5c17f" name="debug-insert-into-db-with-payload" /> [STUDIO] -->
+			<logger level="DEBUG" doc:name="Logger" doc:id="8132ce3e-c09f-4016-a825-94a0709bc160" message='#[Mule::lookup("debug-insert-into-db-with-payload", payload, 10000)]' category="com.mulesoft.ft.logging-levels.debug" />
+		</async>
+	</sub-flow>
+	<sub-flow name="app-debug-logging-request"
+		doc:id="77181ace-f674-4928-8ecf-d7316ac33e85">
+		<ee:transform doc:name="debug request logging variables"
+			doc:id="fc9f2737-3c96-4113-8a0c-d5bc2be2e3ff">
+			<ee:message />
+			<ee:variables>
+				<ee:set-variable variableName="eventStatus"><![CDATA["success"]]></ee:set-variable>
+				<ee:set-variable variableName="requestPayload"><![CDATA[payload]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<async doc:name="Async" doc:id="b90694e5-30d8-4a77-bdea-6f01a3de709c" >
+			<!-- [STUDIO:"debug-insert-into-db-with-payload Reference"]<flow-ref doc:name="debug-insert-into-db-with-payload Reference" doc:id="31f28154-bff9-405e-a924-a5e32e0531bf" name="debug-insert-into-db-with-payload" /> [STUDIO] -->
+			<logger level="DEBUG" doc:name="Logger" doc:id="1627499a-b877-4a5c-8c08-9034ab34aff4" message='#[Mule::lookup("debug-insert-into-db-with-payload", payload)]' category="com.mulesoft.ft.logging-levels.debug" />
+		</async>
+		<remove-variable
+			doc:name="Remove Variable-requestPayload"
+			doc:id="094eeed2-0f8d-4a75-baa7-4da929f7a379"
+			variableName="requestPayload" />
+	</sub-flow>
+	<sub-flow name="common-ERROR-logger"
+		doc:id="c41c41a2-44cb-4601-8432-21e6cac3b719">
+		<ee:transform doc:name="build log message payload"
+			doc:id="cff4ccd8-0b3a-423c-9c93-73e844cff02e">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+    requestId: if ( vars.ReqId == null ) 'not_populated' else vars.ReqId default 'not_populated',
+    correlationId: correlationId,
+    requestReceivedTime: if ( vars.requestReceivedTime == null ) (now() >> 'PST') else vars.requestReceivedTime default (now() >> 'PST') ,
+    businessKey: if ( vars.businessKey == null ) 'not_populated' else vars.businessKey default 'not_populated',
+    eventStatus: if ( vars.eventStatus == null ) 'not_populated' else vars.eventStatus default 'not_populated',
+    env: p('env') default 'not_populated',
+    applicationName: p('api.name') default 'not_populated',
+    applicationVersion: p('api.version') default 'not_populated',
+    applicationUrl: if ( vars.uripath == null ) 'not_populated' else vars.uripath default 'not_populated',
+    httpMethod: if ( vars.method == null ) 'not_populated' else vars.method default 'not_populated',
+    applicationLayer: "experience",
+    muleServer: server.host,
+    muleFlowName: if ( vars.muleFlowName == null ) flow.name else vars.muleFlowName default flow.name,
+    muleServerIPAddress: server.ip,
+    sourceIpAddress: if ( vars.sourceIpAddress == null ) 'not_populated' else vars.sourceIpAddress default 'not_populated',
+    errorMessage: if ( error.description == null ) 'n/a' else error.description default 'n/a',
+    errorDetailedMessage: if ( error.detailedDescription == null ) 'n/a' else error.detailedDescription  default 'n/a',
+    errorType: error.errorType,
+    httpStatusCode: if ( vars.httpStatus == null ) 'not_populated' else vars.httpStatus  default 'not_populated',
+    message: if (vars.logmessage == null ) 'not_populated' else vars.logmessage default 'not_populated'
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<logger level="ERROR" doc:name="Logger"
+			doc:id="1b5b2698-7940-4655-b51f-249201fcef3d" message="#[payload]" />
+	</sub-flow>
+	<sub-flow name="FTCXCdatabase-call" doc:id="541fe432-f8ae-44de-82af-66000975c65b" >
+		<logger level="DEBUG" doc:name="Before FTCXC endpoint" doc:id="14ea4b86-d4f2-46cc-a522-de42e2a81d54" message='"Before calling FTCXC  endpoint #[flow.name] " - #[payload]' />
+		<ee:transform doc:name="debug logging variables" doc:id="edc454b9-336f-4609-9185-a24717eaa594">
+			<ee:message />
+			<ee:variables>
+				<ee:set-variable variableName="requestPayload"><![CDATA[payload]]></ee:set-variable>
+				<ee:set-variable variableName="logmessage"><![CDATA["FTCXC Database call " ++ (flow.name as String)]]></ee:set-variable>
+				<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				<ee:set-variable variableName="requestReceivedTime"><![CDATA[now() >> 'PST']]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<http:request method="#[vars.endpoint.method]" doc:name="Request to FTCXCDataService" doc:id="d3784e65-099b-43e0-8537-d035b2d5382e" config-ref="FTCXCDataService_Request_configuration" path="#[vars.endpoint.path]" sendCorrelationId="ALWAYS" >
+			<http:headers ><![CDATA[#[output application/java
+---
+{
+	"Content-Type" : "application/json;charset=UTF-8"
+}]]]></http:headers>
+		</http:request>
+		<logger level="DEBUG" doc:name="After FTCXC endpoint" doc:id="04fc8657-517a-4bab-b6ca-9dddf2c701d8" message="#[%dw 2.0&#10;output application/json&#10;---&#10;payload]" />
+		<async doc:name="Async" doc:id="642b2c9e-fa43-4d2a-a15c-8c770ff50c29" >
+			<flow-ref doc:name="app-debug-logging" doc:id="2149b9b3-9ff1-411d-b384-5da1216b6b8f" name="app-debug-logging" />
+		</async>
+	</sub-flow>
+	<sub-flow name="common-logger" doc:id="88f15883-12a0-4321-a06e-bfaf8996e3b2" >
+		<ee:transform doc:name="build log message payload" doc:id="10af4931-aba3-4258-ac99-a0b4efc183db" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+    requestId: if ( vars.ReqId == null ) 'not_populated' else vars.ReqId default 'not_populated',
+    correlationId: correlationId,
+    requestReceivedTime: if ( vars.requestReceivedTime == null ) (now() >> 'PST') else vars.requestReceivedTime default (now() >> 'PST') ,
+    businessKey: if ( vars.businessKey == null ) 'not_populated' else vars.businessKey default 'not_populated',
+    eventStatus: if ( vars.eventStatus == null ) 'not_populated' else vars.eventStatus default 'not_populated',
+    env: p('env') default 'not_populated',
+    applicationName: p('api.name') default 'not_populated',
+    applicationVersion: p('api.version') default 'not_populated',
+    applicationUrl: if ( vars.uripath == null ) 'not_populated' else vars.uripath default 'not_populated',
+    httpMethod: if ( vars.method == null ) 'not_populated' else vars.method default 'not_populated',
+    applicationLayer: "process",
+    muleServer: server.host,
+    muleFlowName: if ( vars.muleFlowName == null ) flow.name else vars.muleFlowName default flow.name,
+    muleServerIPAddress: server.ip,
+    sourceIpAddress: if ( vars.sourceIpAddress == null ) 'not_populated' else vars.sourceIpAddress default 'not_populated',
+    errorMessage: if ( error.description == null ) 'n/a' else error.description default 'n/a',
+    errorDetailedMessage: if ( error.detailedDescription == null ) 'n/a' else error.detailedDescription  default 'n/a',
+    httpStatusCode: if ( vars.httpStatus == null ) 'not_populated' else vars.httpStatus  default 'not_populated',
+    message: if (vars.logmessage == null ) 'not_populated' else vars.logmessage default 'not_populated'
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<logger level="INFO" doc:name="Logger" doc:id="f1aa158c-c367-4b54-aae4-5e17a6deb82d" message="#[payload]" />
+	</sub-flow>
+</mule>

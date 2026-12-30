@@ -1,0 +1,290 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:wsc="http://www.mulesoft.org/schema/mule/wsc"
+	xmlns:http="http://www.mulesoft.org/schema/mule/http"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core" xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd 
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/wsc http://www.mulesoft.org/schema/mule/wsc/current/mule-wsc.xsd">
+	
+	<flow name="p2pFundsAvailabilityFlow" doc:id="bbca75db-f646-4b41-8b5a-b166042ccdb5" >
+	
+	<async doc:name="Async" doc:id="3fffbac9-f243-45aa-82e5-893ed7fb06b6" >
+			<ee:transform doc:name="set log variables" doc:id="fa32e279-5bc0-49b0-b1d2-067fe3c45687" >
+
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["Start " ++(flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="510ab606-355b-445d-9000-df943651ca4e" name="common-logger" />
+		</async>
+		<ee:transform doc:name="debug logging variables" doc:id="8a7ff3eb-667b-4a01-8b74-a3e65c3ff677">
+			<ee:message />
+			<ee:variables>
+				<ee:set-variable variableName="requestPayload"><![CDATA[payload]]></ee:set-variable>
+				<ee:set-variable variableName="logmessage"><![CDATA["Invoking the flow:  " ++ (flow.name as String)]]></ee:set-variable>
+				<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				<ee:set-variable variableName="requestReceivedTime"><![CDATA[now() >> 'PST']]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<!-- [STUDIO:"Logger"]<logger level="INFO" doc:name="Logger" doc:id="edfde4ea-c12b-4ec7-9fd7-2b775ae9b69f" message="#[payload&#93;" /> [STUDIO] -->
+		<choice doc:name="Choice" doc:id="28e67674-edab-4638-ac3d-f5634c771251" >
+			<when expression="#[payload.FundsAvailability == null]">
+				<logger level="INFO" doc:name="Before P2GetP2P Call" doc:id="e6dc3677-b778-40d9-8175-4c96bf41bfe8" message='#["Before calling P2GetP2P endpoint #[flow.name] "]' />
+				<ee:transform doc:name="IntialPayload" doc:id="8247d71f-9431-4d11-9747-c2e0d7850cfc">
+
+			<ee:message />
+			<ee:variables>
+				<ee:set-variable variableName="inputPayloadReq"><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+				<ee:transform doc:name="/p2p/MappingtoFTCX" doc:id="c217782c-8d19-4e35-85a4-109c64f37ecd">
+
+					<ee:message>
+						<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+import * from dw::core::Strings
+---
+{
+    "Action": "Get",
+    "TokenList": [{
+        "TokenValue": if(vars.inputPayloadReq.RecipientToken contains "@") vars.inputPayloadReq.RecipientToken else
+if(!(vars.inputPayloadReq.RecipientToken matches /^(?!.*(\w)\1{2,})(?!^\d+$)[a-zA-Z0-9-]{6,40}$/))  ((((vars.inputPayloadReq.RecipientToken replace "-" with ("")) replace "(" with "") replace ")" with "") replace " " with "") else vars.inputPayloadReq.RecipientToken
+    }]
+}]]></ee:set-payload>
+					</ee:message>
+					<ee:variables >
+						<ee:set-variable variableName="varRecipientToken" ><![CDATA[%dw 2.0
+output application/java
+import * from dw::core::Strings
+---
+if(vars.inputPayloadReq.RecipientToken contains "@") vars.inputPayloadReq.RecipientToken else
+if(!(vars.inputPayloadReq.RecipientToken matches /^(?!.*(\w)\1{2,})(?!^\d+$)[a-zA-Z0-9-]{6,40}$/))  ((((vars.inputPayloadReq.RecipientToken replace "-" with ("")) replace "(" with "") replace ")" with "") replace " " with "") else vars.inputPayloadReq.RecipientToken]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				<http:request method="POST" doc:name="Request to FTCXCDataService" doc:id="ca9a2f6d-2185-46ae-962e-5071a0d182f1" config-ref="FTCXCDataService_Request_configuration" path="${ftCxcDataService.getToken}" sendCorrelationId="ALWAYS">
+
+			<http:headers><![CDATA[#[output application/java
+---
+{
+	"Content-Type" : "application/json;charset=UTF-8"
+}]]]></http:headers>
+		</http:request>
+				<logger level="INFO" doc:name="After CXC Call" doc:id="b70616a2-1611-4ab6-b093-84e2308a78f5" message='#["After calling CXC endpoint #[flow.name] "]' />
+				<choice doc:name="Choice" doc:id="4dd0e6f7-c1c9-40c2-b626-ed6f398171d0">
+			<when expression='#[lower(payload.ResponseCode) == "restricted"]'>
+				<logger level="INFO" doc:name="calling FTCXC- getByALKMemberId" doc:id="f0d485fe-7605-43c7-8d98-9f4213a4c08d" message='#["calling to getByALKMemberIdPath endpoint #[flow.name] "]' />
+				<ee:transform doc:name="Request Payload to getByALKMemberIdPath" doc:id="75e20b4d-9c48-49ba-ab12-073c4c0b4720">
+
+					<ee:message>
+						<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+    "ALKMemberId": vars.inputPayloadReq.AlkUserId
+}]]></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+
+				<http:request method="POST" doc:name="Request to FTCXData" doc:id="f5f37ac4-1fa1-48b2-9ac6-9c8d4cf91362" path="${ftCxcDataService.getByALKMemberIdPath}" config-ref="FTCXCDataService_Request_configuration" sendCorrelationId="ALWAYS">
+
+			<http:headers><![CDATA[#[output application/java
+---
+{
+	"Content-Type" : "application/json;charset=UTF-8"
+}]]]></http:headers>
+		</http:request>
+						<choice doc:name="Choice" doc:id="47505d00-1455-4397-bcfa-7f110aa54392" >
+							<when expression='#[lower(vars.inputPayloadReq.ActivityType) contains "amount"]'>
+								<async doc:name="Async" doc:id="f9237484-83a1-4880-ad83-05fb9731b8e0" >
+									<ee:transform doc:name="Transform Message" doc:id="e7615115-55f6-48ae-ab57-846651539650">
+
+					<ee:message>
+						<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+import * from dw::core::Strings
+---
+{
+    "MemberLoginId": vars.inputPayloadReq.MemberLoginId,
+    "PersonNumber": payload.OSICoreId,
+    "MemberFirstName":vars.inputPayloadReq.FirstName,
+    "MemberLastName": vars.inputPayloadReq.LastName,
+    "RecipientToken": vars.varRecipientToken
+}]]></ee:set-payload>
+
+					</ee:message>
+					<ee:variables>
+					</ee:variables>
+				</ee:transform>
+									<http:request method="POST" doc:name="call InsertFraudToken" doc:id="393dc2fb-c8c5-464b-99ab-dc50fb8ce450" config-ref="FTCXCDataService_Request_configuration" target="InsertFraudReport" path="${ftCxcDataService.InsertFraudReport}">
+					<http:headers><![CDATA[#[output application/java
+---
+{
+	"Content-Type" : "application/json;charset=UTF-8"
+}]]]></http:headers>
+				</http:request>
+								</async>
+							</when>
+						</choice>
+						<ee:transform doc:name="Transform Message" doc:id="2dabee59-0909-4fe3-ba68-29f66dcbf687">
+					<ee:message>
+						<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+    "IsCustomerService": vars.inputPayloadReq.IsCustomerService,
+    "ActorId": vars.inputPayloadReq.ActorId,
+    "SessionId": vars.inputPayloadReq.SessionId,
+    "AlkUserId": vars.inputPayloadReq.AlkUserId,
+    "FirstName": vars.inputPayloadReq.FirstName,
+    "LastName": vars.inputPayloadReq.LastName,
+    "RecipientToken": vars.inputPayloadReq.RecipientToken,
+    "RecipientFirstName": vars.inputPayloadReq.RecipientFirstName,
+    "RecipientLastName": vars.inputPayloadReq.RecipientLastName,
+    "FundsAvailability": "RestrictedByFTF",
+    "Error": false,
+    "PaymentsCount": 0,
+    "OptedOut": false,
+    "EnrolledAs": "",
+    "RecipientType": ""
+}]]></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+			
+</when>
+			<otherwise>
+
+				<logger level="INFO" doc:name="Before CXC Call" doc:id="ef8a81af-1784-40ee-be49-0c913437594b" message='#["Before calling CLX-GetTokenStatus #[flow.name] "]' />
+						<ee:transform doc:name="Transform Message" doc:id="620afa07-3568-48a7-8ba5-72c0858d9cd5">
+					<ee:message>
+						<ee:set-payload><![CDATA[%dw 2.0
+output application/xml
+import p from Mule
+ns soapenv http://schemas.xmlsoap.org/soap/envelope/
+ns rel http://clearxchange.com/release4_0
+ns ns0 http://clearxchange.com/release4_0
+ns ns1 http://www.w3.org/2000/09/xmldsig#
+ns xenc http://www.w3.org/2001/04/xmlenc#
+---
+soapenv#Envelope @("xmlns:rel": rel):{
+    soapenv#Header :{},
+    soapenv#Body:{
+    'ns0:GetTokenStatusRequest4.7'  @("xmlns:ns1": ns1, "xmlns:xenc": xenc, "xmlns:ns0": ns0): {
+    'ns0:request-context': {
+      'ns0:actor': {
+        'ns0:organization-id': p('clx.org'),
+        'ns0:is-customer-service': vars.inputPayloadReq.IsCustomerService,
+        'ns0:actor-id':  vars.inputPayloadReq.ActorId
+      },
+      'ns0:request-id': vars.ReqId
+    },
+    'ns0:token': vars.varRecipientToken
+    }    
+    }
+    }]]></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+				<http:request method="POST" doc:name="clx call" doc:id="40780a15-1636-4ed2-9c71-7d670209b76e" config-ref="CLX_HTTP_Request_configuration" path="${clx.path}">
+					<http:headers><![CDATA[#[{
+	"Content-Type" : "text/xml;charset=UTF-8"
+}]]]></http:headers>
+				</http:request>
+				<logger level="INFO" doc:name="Logger" doc:id="d135a1b9-7e62-4ca4-8fe0-e5cc260cc9d3" message='#["After calling CLX-GetTokenStatus #[flow.name] "]' />
+						<set-variable value="#[%dw 2.0&#10;output application/json&#10;---&#10;payload]" doc:name="Set getTokenStatusResponse" doc:id="6ce4075c-9d26-4896-a7fc-80ebf9794cc0" variableName="getTokenStatusResponse" />
+				<ee:transform doc:name="Transform Message" doc:id="3b34bb11-1888-452b-a5ea-8b71d72c6e1e">
+					<ee:message>
+						<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+    "ALKMemberId": vars.inputPayloadReq.AlkUserId
+}]]></ee:set-payload>
+					</ee:message>
+					<ee:variables>
+					</ee:variables>
+				</ee:transform>
+				<http:request method="POST" doc:name="call ftcxdataservice customer" doc:id="0f75dc4d-737d-43b5-adb4-8d08d691aad5" config-ref="FTCXCDataService_Request_configuration" target="getByALKMemberIdPath" path="${ftCxcDataService.getByALKMemberIdPath}" />
+				<choice doc:name="Choice" doc:id="6c5b8a68-5952-44d0-9777-294688eb9334">
+					<when expression="#[vars.getTokenStatusResponse.Envelope.Body.'GetTokenStatusResponse4.7'.token.status == &quot;active&quot; default false]">
+						<ee:transform doc:name="Transform Message" doc:id="2a53a77d-7839-46a4-8743-3214353b1148">
+							<ee:message>
+								<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+    "RecipientToken": vars.varRecipientToken,
+    "SenderId": vars.getByALKMemberIdPath.CXCCustomerID
+}]]></ee:set-payload>
+							</ee:message>
+						</ee:transform>
+						<http:request method="POST" doc:name="call payment request count" doc:id="8e1984fb-d7d2-4ed0-a88d-e02a217d57a9" config-ref="FTCXCDataService_Request_configuration" path="${ftCxcDataService.getPaymentRequestCount}" target="getPaymentRequestCount" />
+					</when>
+				</choice>
+				<ee:transform doc:name="Final Response" doc:id="56176122-e5ea-4805-9e2c-739e017c7345">
+
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json skipNullOn="everywhere"
+var tokenRequest = vars.getTokenStatusResponse.Envelope.Body.'GetTokenStatusResponse4.7'
+---
+{
+    "IsCustomerService": vars.inputPayloadReq.IsCustomerService,
+    "ActorId": vars.inputPayloadReq.ActorId,
+    "SessionId": vars.inputPayloadReq.SessionId,
+    "AlkUserId": vars.inputPayloadReq.AlkUserId,
+    "FirstName": vars.inputPayloadReq.FirstName,
+    "LastName": vars.inputPayloadReq.LastName,
+    "RecipientToken": vars.inputPayloadReq.RecipientToken,
+    "RecipientFirstName": vars.inputPayloadReq.RecipientFirstName,
+    "RecipientLastName": vars.inputPayloadReq.RecipientLastName,
+    "FundsAvailability": if (tokenRequest.token.status == "active") "Active"
+    					else if (tokenRequest.token.status == "inactive") "Unknown"
+     					else "Restricted",
+    "Error": false,
+    "PaymentsCount": if (tokenRequest.token.status == "active") vars.getPaymentRequestCount.PaymentCount else 0,
+    "OptedOut": if (tokenRequest."opted-out-from-notifications"?) tokenRequest."opted-out-from-notifications" as Boolean else false,
+    "EnrolledAs": if (tokenRequest.token.status == "active") trim(tokenRequest."first-or-business-name" ++  " " ++ ((tokenRequest."last-name") default "")) else "",
+    "RecipientType": if (tokenRequest.token.status == "active") tokenRequest.'recipient-type' else "",
+    "RecipientTokenType" : tokenRequest.token.'type'
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+			
+</otherwise>
+		</choice>
+				<async doc:name="Async" doc:id="b83acd84-9b78-4511-9066-be0ab2360775">
+						<flow-ref doc:name="app-debug-logging" doc:id="858df79c-8db9-41c8-bd83-259dc4f51bf5" name="app-debug-logging" />
+					</async>
+				<async doc:name="Async - End of the flow" doc:id="25b40843-a5c5-4856-9f13-a845cfd9777f">
+			<ee:transform doc:name="set log variables" doc:id="07f70eb4-e72d-4003-996e-a6a3ddff7d33">
+				<ee:message />
+				<ee:variables>
+					<ee:set-variable variableName="logmessage"><![CDATA["End of flow : "  ++ (flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime"><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus"><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="98bd44f4-f041-49da-bb36-27a273815cbe" name="common-logger" />
+		</async>
+			</when>
+			<otherwise >
+				<set-variable value="422" doc:name="Set Variable" doc:id="146334af-9846-4840-9e56-deb45dcda95e" variableName="statusCode"/>
+				<raise-error doc:name="Raise error" doc:id="9f40a536-adea-4a73-987c-949c450e63d3" type="APP:BAD_REQUEST" description="/FundsAvailability expected type: Null, found: String" />
+			</otherwise>
+		</choice>
+	
+	</flow>
+
+	
+	</mule>

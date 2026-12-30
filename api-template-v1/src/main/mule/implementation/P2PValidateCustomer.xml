@@ -1,0 +1,158 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:http="http://www.mulesoft.org/schema/mule/http" xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd">
+	<sub-flow name="P2PValidateCustomerSub_Flow" doc:id="e0e34f0c-7921-4a09-a13d-cd2feb66307e" >
+		<async doc:name="Async - Start of the flow" doc:id="edf3e6c4-6fda-4176-aef3-ba88b4d9e9f1">
+			<ee:transform doc:name="set log variables" doc:id="bea559c6-d981-4aa8-8d49-0cd4c56dd0bf">
+				<ee:message />
+				<ee:variables>
+					<ee:set-variable variableName="logmessage"><![CDATA["start of the Flow"]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime"><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus"><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="8cc5321f-de36-4053-93c7-76653b9e43b2" name="common-logger" />
+		</async>
+		<set-variable value="#[payload]" doc:name="inputPayload" doc:id="90c1467a-8737-417b-99c7-f91eabe40ec6" variableName="inputPayload" />
+		<ee:transform doc:name="Transform Message" doc:id="3eb9ba29-10e2-4a31-85f3-5a3a53bbfa08">
+			<ee:message>
+			</ee:message>
+			<ee:variables >
+				<ee:set-variable variableName="validator" ><![CDATA[%dw 2.0
+output application/json
+---
+if(!isEmpty(payload.CXCPaymentId) and !isEmpty(payload.CXCPaymentReqId) and !isEmpty(payload.CXCPaymentProfile))
+"false"
+else if(isEmpty(payload.CXCPaymentId) and isEmpty(payload.CXCPaymentReqId) and isEmpty(payload.CXCPaymentProfile))
+"null"
+else if (!isEmpty(payload.CXCPaymentId) and !isEmpty(payload.CXCPaymentReqId) )
+"false"
+else if(!isEmpty(payload.CXCPaymentReqId) and !isEmpty(payload.CXCPaymentProfile))
+"false"
+else if (!isEmpty(payload.CXCPaymentId) and !isEmpty(payload.CXCPaymentProfile))
+"false"
+else if (!isEmpty(payload.AlkMemId) and (!isEmpty(payload.CXCPaymentId) or !isEmpty(payload.CXCPaymentReqId) or !isEmpty(payload.CXCPaymentProfile)))
+"true"
+else
+"false"]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<logger level="INFO" doc:name="Logger" doc:id="e76737db-24b8-4b29-9c5b-1dfc588339f0" message='#["Before calling Choice router"]'/>
+		<choice doc:name="Choice" doc:id="c0e0dadd-9b56-4c3e-8ccf-719d38f0c291" >
+			<when expression="#[vars.validator == 'false']">
+				<ee:transform doc:name="Transform Message" doc:id="7dea88f5-0118-4187-aeb0-ab17d7065d30">
+					<ee:message />
+					<ee:variables>
+						<ee:set-variable variableName="errorCode"><![CDATA[400]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				<raise-error doc:name="Raise error" doc:id="e6ce2b5b-09e7-4713-98a4-4eb73f790578" type="ANY" description="Please send only one value : CXCPaymentId or CXCPaymentRequestId or CXCPaymentProfile" />
+				<logger level="INFO" doc:name="Logger" doc:id="21f8ec57-3ba1-435a-b8e1-895f0e89d8db" message='"test"'/>
+			</when>
+			<when expression='#[vars.validator == "null"]'>
+				<ee:transform doc:name="Transform Message" doc:id="25ec0bd1-5a17-4048-a299-82dfa21b3d86">
+					<ee:message>
+					</ee:message>
+					<ee:variables>
+						<ee:set-variable variableName="errorCode"><![CDATA[400]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				<raise-error doc:name="Raise error" doc:id="4b99f852-923c-48d0-bc25-9b64936d3a10" type="ANY" description="Please send atleast one value: CXCPaymentId or CXCPaymentRequestId or CXCPaymentProfile." />
+				<logger level="INFO" doc:name="Logger" doc:id="19dcd8ad-fb70-40ec-8d53-621162770bcb" message='"test"' />
+			</when>
+			<otherwise >
+				<ee:transform doc:name="ValidateCustomer Request" doc:id="96b54787-62d7-4ed2-8a99-72d0d9589272" >
+					<ee:message >
+						<ee:set-payload ><![CDATA[%dw 2.0
+output application/json skipNullOn='everywhere'
+---
+{
+	"CXCPaymentId": if(!isEmpty(vars.inputPayload.CXCPaymentId)) vars.inputPayload.CXCPaymentId else null,
+	"CXCPaymentRequestId": if(!isEmpty(vars.inputPayload.CXCPaymentReqId)) vars.inputPayload.CXCPaymentReqId else null,
+	"CXCPaymentProfile": if(!isEmpty(vars.inputPayload.CXCPaymentProfile)) vars.inputPayload.CXCPaymentProfile else null,
+	"ALKMemberId": vars.inputPayload.AlkMemId
+}]]></ee:set-payload>
+					</ee:message>
+					<ee:variables >
+						<ee:set-variable variableName="endpoint" ><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"path": p('ftCxcDataService.ValidateCustomer'),
+	"method": "POST"
+}]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				<try doc:name="Try" doc:id="7899472b-b5bd-4b27-a8cc-f638f6f37fd7" >
+					<flow-ref doc:name="Flow Reference" doc:id="b7df70e1-2ded-48eb-bf6f-5bb057e00d99" name="P2PValidateCustomerSub_Flow1" />
+					<error-handler >
+						<on-error-continue enableNotifications="true" logException="true" doc:name="On Error Continue" doc:id="587dfefd-42b9-4032-9a68-5f09f824b78a" >
+							<logger level="INFO" doc:name="Logger" doc:id="d25c019f-6a96-4ea9-8480-66cef01cd368" message="Error occured while validating customer"/>
+							<ee:transform doc:name="Transform Message" doc:id="91b5c53a-5a1c-4f96-a220-d9d1b02458be" >
+								<ee:message >
+								</ee:message>
+								<ee:variables >
+									<ee:set-variable variableName="varErrorCode" ><![CDATA["500"]]></ee:set-variable>
+									<ee:set-variable variableName="varErrorDesc" ><![CDATA["Exception occurred"]]></ee:set-variable>
+								</ee:variables>
+							</ee:transform>
+						</on-error-continue>
+					</error-handler>
+				</try>
+				<logger level="INFO" doc:name="Logger" doc:id="2ae5f158-1789-47e8-a40e-8688736f15d7" message="#[payload]"/>
+				<ee:transform doc:name="Transform Message" doc:id="cd1a5fca-3335-491e-8e00-cbaac057154e" >
+					<ee:message >
+						<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+    "CXCPaymentId": vars.inputPayload.CXCPaymentId default "",
+    "CXCPaymentReqId": vars.inputPayload.CXCPaymentReqId default "",
+    "CXCPaymentProfile": upper(vars.inputPayload.CXCPaymentProfile) default "",
+    "AlkMemId": upper(vars.inputPayload.AlkMemId),
+    "ValidationResult": payload.Status,
+    "CXCCustomerId": if(payload.CXCCustomerID == "00000000-0000-0000-0000-000000000000") null else payload.CXCCustomerID,
+    "ErrorCode": if(payload.Status == "failure") vars.varErrorCode else null ,
+    "ErrorDesc": if(payload.Status == "failure") vars.varErrorDesc else null
+}]]></ee:set-payload>
+					</ee:message>
+					<ee:variables >
+						<ee:set-variable variableName="statusCode" ><![CDATA[%dw 2.0
+output application/json
+---
+if(payload.Status == "failure") "500" else "200"]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+			</otherwise>
+		</choice>
+		<flow-ref doc:name="app-debug-logging" doc:id="6ff0e059-62d5-4828-b2d8-c40fdfc4ff8f" name="app-debug-logging" />
+		<async doc:name="Async - End of the flow" doc:id="646da01f-279a-4822-9fda-dbaf6fd62973" >
+			<ee:transform doc:name="set log variables" doc:id="b06ea5d6-2e5c-4d8a-8f68-e8b032708261" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["End of flow : "  ++ (flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="35df25d0-3e19-4634-a8ce-2c3596b72993" name="common-logger" />
+		</async>
+	</sub-flow>
+	<sub-flow name="P2PValidateCustomerSub_Flow1" doc:id="effd3e07-c405-46be-bb5a-f0391350098a" >
+		<logger level="DEBUG" doc:name="Before FTCXC endpoint" doc:id="3f77e361-5cf8-4e4d-bf2f-55a4e399d008" message='"Before calling FTCXC  endpoint #[flow.name] " - #[payload]' />
+		<http:request method="#[vars.endpoint.method]" doc:name="ftCxcDataService ValidateCustomer call" doc:id="5daf7377-a073-4655-ad33-a5917485c0a4" config-ref="FTCXCDataService_Request_configuration" path="#[vars.endpoint.path]" >
+			<http:headers ><![CDATA[#[output application/java
+---
+{
+	"Content-Type" : "application/json;charset=UTF-8"
+}]]]></http:headers>
+		</http:request>
+		<logger level="DEBUG" doc:name="After FTCXC endpoint" doc:id="74d2aed5-038f-4d4f-8684-29153e157f81" message='"After calling FTCXC  endpoint #[flow.name] " - #[payload]' />
+	</sub-flow>
+</mule>

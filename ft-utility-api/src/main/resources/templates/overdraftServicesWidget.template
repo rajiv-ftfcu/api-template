@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html>
+    <body>
+    <p align="center">
+					<a href="https://www.firsttechfed.com">
+        <img src="https://www.firsttechfed.com/-/media/FirstTech-Web/external-images/emailheader.jpg;base64">
+        </a>
+         <table style="width:580">
+         <tr>
+							<td>
+								<br/>
+								<br/>
+                <p style="font-size:15px; color:dimgray;font-family:Arial">#[%dw 2.0 output text/plain ---vars.originalPayload.receiverName],
+                               
+                    <br/>
+                    <br/>
+                    #[%dw 2.0 output text/plain ---vars.emailBody.emailMessage]
+				</p>
+								<br/>
+								<br/>
+							</td>
+						</tr>
+						<tr>
+							<td style="background-color:#f7f7f7;font-size:12px;color:dimgray;font-family:Arial">
+								<p>
+									If you have any questions, updates or concerns PLEASE DO NOT REPLY TO THIS EMAIL. Please send First Tech Federal Credit Union an email using the secure email feature via Online Banking (accessible via <a href="https://www.firsttechfed.com">firsttechfed.com</a> or the mobile app) or call us at 855.855.8805.
+								</p>
+								<br/>
+								<p style="text-align:center">
+									Federally Insured by NCUA <br/><br/>
+									© <xsl:value-of select="//currentYear" /> First Technology Federal Credit Union, d/b/a First Tech Federal Credit Union. <br/>
+									All rights reserved <br/><br/>
+									<a href="https://www.firsttechfed.com">firsttechfed.com</a> | <a href="https://www.firsttechfed.com/privacy-page">Privacy</a> | 855.855.8805 <br/>
+									First Tech Federal Credit Union | PO Box 2100 | Beaverton, OR 97075<br/><br/>
+								</p>
+							</td>
+						</tr>
+					</table>
+				</p>
+    </body>
+</html>

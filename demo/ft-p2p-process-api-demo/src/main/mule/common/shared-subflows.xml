@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns:http="http://www.mulesoft.org/schema/mule/http"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns:apikit="http://www.mulesoft.org/schema/mule/mule-apikit"
+	xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+http://www.mulesoft.org/schema/mule/mule-apikit http://www.mulesoft.org/schema/mule/mule-apikit/current/mule-apikit.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd">
+	<!-- Copied unchanged from P2PUpdateCustomerInfo.xml -->
+	<sub-flow name="FTCXCdatabasecall" doc:id="2b8108fa-2254-4a6b-bfce-e351bd46b925" >
+
+		<logger level="INFO" doc:name="Before FTCXC endpoint" doc:id="a1d4ffde-12c7-4b45-8028-0066739582b5" message='#["Before calling FTCXC  endpoint #[flow.name] "]' />
+		<try doc:name="Try" doc:id="51f9b358-8382-4888-806b-8d0f1aed9280" >
+			<http:request method="#[vars.endpoint.method]" doc:name="Request to FTCXCDataService" doc:id="896c9fc8-082f-4df4-b134-b4f918c1eab3" config-ref="FTCXCDataService_Request_configuration" path="#[vars.endpoint.path]" sendCorrelationId="ALWAYS">
+							<http:headers><![CDATA[#[output application/java
+---
+{
+	"Content-Type" : "application/json;charset=UTF-8"
+}]]]></http:headers>
+						</http:request>
+			<error-handler >
+				<on-error-propagate enableNotifications="true" logException="true" doc:name="On Error Propagate" doc:id="5db452e0-9f70-443e-b03e-29ad47173cc1" >
+					<raise-error doc:name="Raise error" doc:id="ad688526-9e09-4451-8b96-592f0d90bdaf" type="APP:BAD_REQUEST" description="#[payload.Message]" />
+				</on-error-propagate>
+			</error-handler>
+		</try>
+		<logger level="INFO" doc:name="After FTCXC endpoint" doc:id="387a7652-45bb-447b-a254-89ad99d611d4" message='#["After calling FTCXC  endpoint #[flow.name] "]' />
+	</sub-flow>
+	<!-- Copied unchanged from P2POnNewPaymentNotification.xml -->
+	<sub-flow name="FTCXC_call_common_OnNewPaymentNotification" doc:id="82fbdcd2-1901-4498-95c8-019a195f865f" >
+		<logger level="INFO" doc:name="Before FTCXC endpoint" doc:id="53006ef0-bb06-428c-857c-1d572ed675b1" message='#["Before calling FTCXC  endpoint #[flow.name] "]' />
+		<http:request method="#[vars.endpoint.method]" doc:name="Request to FTCXCDataService" doc:id="157e42a2-ce64-4795-9b45-602f91fee7d2" config-ref="FTCXCDataService_Request_configuration" path="#[vars.endpoint.path]" sendCorrelationId="ALWAYS">
+				<http:headers><![CDATA[#[output application/java
+---
+{
+	"Content-Type" : "application/json;charset=UTF-8"
+}]]]></http:headers>
+			</http:request>
+		<logger level="INFO" doc:name="After FTCXC endpoint" doc:id="727a83db-ba18-48ba-ac1e-a38cc8f0af2f" message='#["After calling FTCXC  endpoint #[flow.name] "]' />
+	</sub-flow>
+	<!-- Copied unchanged from P2POnPaymentStatusChangeNotification.xml -->
+	<sub-flow name="call-to-utilityApi" doc:id="eedfd6e7-f8eb-4787-af76-62c584f4f0e2" >
+		<logger level="INFO" doc:name="before call" doc:id="34fe06d1-6c66-4771-b103-4f6a21bcb79e" message="Before calling utilityApi" />
+		<http:request method="POST" doc:name="call to utility api" doc:id="8594e2aa-1b53-4416-a199-537011ae2189" config-ref="Invoke_UtilityApi" path="#[vars.endpoint.path]" >
+			<http:headers ><![CDATA[#[{
+	client_id: p('utilityApi.clientId'),
+	client_secret: p('utilityApi.clientSecret'),
+	"Content-Type" : "application/json"
+}]]]></http:headers>
+		</http:request>
+		<logger level="INFO" doc:name="After call" doc:id="f0a4601a-9eaa-4546-9184-02eb4f6dc667" message="After calling utilityApi" />
+	</sub-flow>
+	<!-- DEMO ONLY, never called. The global error handler names three error types that
+	     other APIs raise. Mule will not deploy unless something in the app raises them. -->
+	<flow name="demo-declare-error-types" initialState="stopped">
+		<raise-error doc:name="CLX:INVALIDINPUT" type="CLX:INVALIDINPUT" />
+		<raise-error doc:name="PERSONNUMBER:BAD_REQUEST" type="PERSONNUMBER:BAD_REQUEST" />
+		<raise-error doc:name="APP:INVALIDSCHEMA" type="APP:INVALIDSCHEMA" />
+	</flow>
+</mule>

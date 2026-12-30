@@ -1,0 +1,105 @@
+
+<html>
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8"/>
+<title>P2P Application - HTML Email to the Business</title>
+<style> table#P2P td { border: 1px solid black; table-layout:auto; } table#P2P th { border: 1px solid black; border-collapse: collapse; table-layout:auto; } </style>
+</head>
+<body>
+<p align="left">
+<a href="https://www.firsttechfed.com">
+<!-- <img src="C:\FTFCU_CODE\Test\EmailHeader.jpg" /> -->
+<img>
+<xsl:attribute name="src">
+<xsl:value-of select="//headerImage"/>
+</xsl:attribute>
+</img>
+</a>
+<table>
+<tr>
+<td height="200" width="550">
+<p style="font-size:15px; color:black;font-family:Times New Roman">
+Dear
+<xsl:value-of select="//element1"/>
+,
+<br/>
+<br/>
+This notice is in regard to the following P2P Transaction posted to your account:
+<br/>
+<br/>
+<table id="P2P" class="no-spacing" cellspacing="0">
+<tr>
+<th>Account Number Ending In</th>
+<th>Date</th>
+<th>Amount</th>
+</tr>
+<tr>
+<td style="padding:0 15px 0 15px;">
+<xsl:value-of select="//fromAccount"/>
+</td>
+<td style="padding:0 15px 0 15px;">
+<xsl:value-of select="//intiatedDate"/>
+</td>
+<td style="padding:0 15px 0 15px;">
+$
+<xsl:value-of select="//amount"/>
+</td>
+</tr>
+</table>
+<br/>
+This is to notify you First Technology Federal Credit Union("First Tech") has debited your account as of
+<xsl:value-of select="//element9"/>
+in the amount of $
+<xsl:value-of select="//amount"/>
+.
+<br/>
+<br/>
+The funds were debited because the P2P transaction posted to your account pending collection of the funds; however, the transaction was cancelled by the sender or failed to complete. Since the sender was not debited by their financial institution, we reversed the deposit to your account as the fund was not collected. If you have questions about the transfer and why they were cancelled or failed please contact the sender.
+<br/>
+<br/>
+Please contact us at 855.855.8805 or stop by your local branch if you have any additional questions or concerns.
+<br/>
+<br/>
+Thank you for being a valued member of First Tech.
+</p>
+</td>
+</tr>
+</table>
+<table>
+<tr>
+<td height="200" width="550">
+<p style="font-size:15px; color:black;font-family:Times New Roman">
+Sincerely,
+<br/>
+<br/>
+First Tech Federal Credit Union
+<br/>
+<br/>
+<span style="font-style:italic">Zelle</span>
+and the
+<span style="font-style:italic">Zelle</span>
+related marks are wholly owned by Early Warning Services, LLC and are used herein under license.
+<br/>
+<br/>
+<p style="text-align:center;font-size:15px;color:black;font-family:Times New Roman"> If you have any questions, updates or concerns PLEASE DO NOT REPLY TO THIS EMAIL. Please send First Tech Federal Credit Union a secure message using the Message Center feature in Online or Mobile Banking or call us at 855.855.8805. </p>
+</p>
+<p style="text-align:center;font-size:15px;color:black;font-family:Times New Roman">
+© #[%dw 2.0 output text/plain --- vars.currentYear]
+First Technology Federal Credit Union, d/b/a First Tech Federal Credit Union.
+</p>
+<p style="text-align:center;color:black;font-family:Times New Roman;font-size:15px"> All rights reserved. </p>
+<p style="text-align:center;font-size:15px;font-family:Times New Roman">
+<a href="https://www.firsttechfed.com">firsttechfed.com</a>
+|
+<a href="https://www.firsttechfed.com/privacy-page">Privacy</a>
+| 855.855.8805
+<br/>
+First Tech Federal Credit Union | PO Box 2100 | Beaverton, OR 97075
+</p>
+<p style="text-align:center;font-size:15px;color:black;font-family:Times New Roman"> Federally Insured by NCUA </p>
+</td>
+</tr>
+</table>
+</p>
+</body>
+</html>

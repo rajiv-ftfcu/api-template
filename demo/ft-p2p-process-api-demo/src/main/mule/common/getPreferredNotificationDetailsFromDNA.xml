@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:http="http://www.mulesoft.org/schema/mule/http"
+	xmlns:db="http://www.mulesoft.org/schema/mule/db" xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+http://www.mulesoft.org/schema/mule/db http://www.mulesoft.org/schema/mule/db/current/mule-db.xsd">
+	<sub-flow name="GetPreferredNotificationdetailsFlow" doc:id="af66c026-2c40-46da-bd58-8afeb9f82798" >
+		<logger level="INFO" doc:name="Entered Get preferred Notification Flow" doc:id="dcaf087b-7a2e-41f1-8f30-99104b2f2d22" message='#["Entered Get preferred Notification Flow #[flow.name] "]' />
+		<ee:transform doc:name="Construct DNA Person Detail Inquiry Request" doc:id="2555da74-f882-40f2-a100-73d8bb417025" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+    "requests": {
+        "requestBase": {
+            "personNumber": vars.varPersonNumber as String default ""           
+        }
+    }
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<logger level="INFO" doc:name="Before DNA Person Detail Inquiry Call" doc:id="022d99e0-dbb8-4368-a13b-bf48a5ca437d" message='#["Before calling DNA Person Detail Inquiry Call endpoint #[flow.name] "]' />
+		<http:request method="POST" doc:name="Request to DNACoreAPI" doc:id="71bbb74b-88dd-4db1-bbfa-3832f7b03a42" config-ref="DNACoreAPIcall" path="${utilityApi.dnaPersonDetailInquiry}" sendCorrelationId="ALWAYS" >
+			<http:headers ><![CDATA[#[{
+	client_id: p('utilityApi.clientId'),
+	client_secret: p('utilityApi.clientSecret'),
+	"Content-Type" : "application/json"
+}]]]></http:headers>
+			<http:response-validator >
+				<http:success-status-code-validator values="0..499" />
+			</http:response-validator>
+		</http:request>
+		<ee:transform doc:name="Set DNA response &amp; NotifyTo details" doc:id="1ac290a1-3c9d-4f51-b68f-3024bddae023" >
+			<ee:message />
+			<ee:variables >
+				<ee:set-variable variableName="varNotifyTo" ><![CDATA[%dw 2.0
+output application/json
+
+---
+(
+payload.responses.responseBase
+flatMap $.ElectronicAddresses.PersOrgElectronicAddress
+filter ($.AddressUseCode == "EML1")
+flatMap $.ElectronicAddressLines.PersOrgElectronicAddressLine
+filter ($.AddressLineTypeCode == "ATTN")
+map $.AddressLineText
+)[0] default (
+payload.responses.responseBase
+flatMap $.ElectronicAddresses.PersOrgElectronicAddress
+filter ($.AddressUseCode == "EML1")
+flatMap $.ElectronicAddressLines.PersOrgElectronicAddressLine
+map $.AddressLineText
+)[0] default ""
+]]></ee:set-variable>
+				<ee:set-variable variableName="dnaPersonDetaiInquiryResponse" ><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<logger level="DEBUG" doc:name="After DNA Person Detail Inquiry  Call" doc:id="b114f857-6bec-41d6-bf32-d87d5d903fa0" message='#["After calling DNA Person Detail Inquiry Call endpoint #[flow.name] "]' />
+		<async doc:name="Async" doc:id="5b88c7fd-2162-43e0-ac37-a8a414bfb72e" >
+			<flow-ref doc:name="app-debug-logging" doc:id="5cda719f-b49c-41e0-ace5-b0404e6064eb" name="app-debug-logging" />
+		</async>
+	</sub-flow>
+</mule>

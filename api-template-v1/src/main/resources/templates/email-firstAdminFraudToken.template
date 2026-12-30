@@ -1,0 +1,64 @@
+<html>
+      <head>
+        <meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
+        <title>P2P Application - HTML Email to the Business</title>
+        <style>
+table#P2P  td {
+      border: 1px solid black;
+      table-layout:auto;
+ 
+      }
+table#P2P th  {
+      border: 1px solid black;
+      border-collapse: collapse;
+      table-layout:auto;
+      }
+        </style>
+      </head>
+      <body>
+        <p align="left">
+          <a href="https://www.firsttechfed.com">
+            <img src="https://www.firsttechfed.com/-/media/FirstTech-Web/external-images/LOGO-OLMB-1314914-Zelle-360x86-201120.png">
+          </a>
+          <table>
+            <tr>
+              <td height="100" width="550">
+                <p style="font-size:15px; color:black;font-family:Times New Roman"> <b>Hello,</b><br /><br /> <b>
+                 Please find below the P2P Negative List changes that occurred today.</b> 
+            </p>
+          </td>
+        </tr>
+        <tr>
+        	<td>
+        		<table id="P2P">
+                      <tr>
+                        <th>Actor Name</th>
+                        <th>Date/Time of Action</th>
+                        <th>Before Value</th>
+                        <th>After Value</th>
+                        <th>Action</th>
+                        <th>Reason</th>                        
+                      </tr>
+                      #[%dw 2.0 output text/plain --- vars.varFinalMsg]
+                     </table>
+</td>
+</tr>
+<br/>
+  <tr> 
+              <td style="text-align:left">
+                <p style="font-size:15px; color:black;font-family:Times New Roman">                
+                  <b>Thanks,</b>
+                </p>
+              </td>
+            </tr>
+            <tr style="padding-bottom:10px;text-align:left">
+              <td style="text-align:left;color:black;font-family:Times New Roman">
+                <p style="font-size:15px">
+                  <b>First Admin</b>
+                </p>
+              </td>
+            </tr>
+      </table>
+    </p>
+  </body>
+</html>

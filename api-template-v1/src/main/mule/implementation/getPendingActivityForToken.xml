@@ -1,0 +1,259 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:json="http://www.mulesoft.org/schema/mule/json" xmlns:wsc="http://www.mulesoft.org/schema/mule/wsc"
+	xmlns:http="http://www.mulesoft.org/schema/mule/http"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core" xmlns="http://www.mulesoft.org/schema/mule/core" xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+http://www.mulesoft.org/schema/mule/wsc http://www.mulesoft.org/schema/mule/wsc/current/mule-wsc.xsd
+http://www.mulesoft.org/schema/mule/json http://www.mulesoft.org/schema/mule/json/current/mule-json.xsd">
+	<sub-flow name="GetPendingActivityForToken_Subflow" doc:id="730e13ee-8052-454f-bf57-7bf1ba4bef55" >
+		<async doc:name="Async - Start of the flow" doc:id="75c6ee0b-f0d7-4bff-b961-bb317ea94964">
+			<ee:transform doc:name="set log variables" doc:id="af6bbb7a-2cd2-4ac0-9439-58003205fbd9">
+				<ee:message />
+				<ee:variables>
+					<ee:set-variable variableName="logmessage"><![CDATA["Start " ++(flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime"><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus"><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="fef4f192-3319-4d78-86a3-e046419624d8" name="common-logger" />
+		</async>
+		<set-variable value="#[payload]" doc:name="inputPayload" doc:id="7bfdcbe0-d431-4592-bb13-085fc7dfdcb9" variableName="inputPayload"/>
+		<ee:transform doc:name="debug logging variables" doc:id="43db07ab-4b03-450d-9494-9c07f698d0b7">
+			<ee:message />
+			<ee:variables>
+				<ee:set-variable variableName="requestPayload"><![CDATA[payload]]></ee:set-variable>
+				<ee:set-variable variableName="logmessage"><![CDATA["Invoking the flow:  " ++ (flow.name as String)]]></ee:set-variable>
+				<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				<ee:set-variable variableName="requestReceivedTime"><![CDATA[now() >> 'PST']]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<ee:transform doc:name="Mapping Request for CLX" doc:id="df250cf6-0274-446f-85bd-70f0504678c2">
+			<ee:message>
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+  "organization-id": "FTF",
+  "is-customer-service": true,
+  "actor-id": uuid(),
+  "request-id": uuid(),
+  "token": vars.inputPayload.TokenList.Token
+}]]></ee:set-payload>
+			</ee:message>
+			<ee:variables>
+				<ee:set-variable variableName="clxinputData" ><![CDATA[%dw 2.0
+output application/json
+---
+{
+  "organization-id": "FTF",
+  "is-customer-service": true,
+  "actor-id": uuid(),
+  "request-id": uuid(),
+  "token": vars.inputPayload.TokenList.Token
+}]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<set-variable value='#[%dw 2.0&#10;output application/json&#10;---&#10;(payload.token map ((item, index) -&gt;  (item.TokenType =="email") and (item.TokenValue matches /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/) or ((item.TokenType =="phone") and (item.TokenValue matches /^\+?\d{10,15}$/)))) distinctBy $]' doc:name="Set Variable" doc:id="338c3674-a013-491d-8ef2-b4a466a8e766" variableName="inputValidation"/>
+		<choice doc:name="Choice" doc:id="18fb87a8-064f-4150-a7f8-74c48ee612a6" >
+			<when expression='#[(vars.inputValidation joinBy  "") == "true"]'>
+				<parallel-foreach doc:name="Parallel For Each" doc:id="92a89c98-ae5a-4cdd-9ba4-df65cac50c6c" collection="#[payload.token]" maxConcurrency="1">
+			<ee:transform doc:name="CLX getPayment mapping" doc:id="b8cb79c6-13de-4f31-b3e7-4a7417d75e8a">
+							<ee:message>
+								<ee:set-payload><![CDATA[%dw 2.0
+output application/xml  skipNullOn = "everywhere"
+ns soapenv http://schemas.xmlsoap.org/soap/envelope/
+ns rel http://clearxchange.com/release4_0
+ns ns0 http://clearxchange.com/release4_0
+ns ns1 http://www.w3.org/2000/09/xmldsig#
+ns xenc http://www.w3.org/2001/04/xmlenc#
+
+---
+
+soapenv#Envelope @("xmlns:rel": rel):{
+    soapenv#Header :{},
+    soapenv#Body:{
+    'ns0:GetPendingActivityForTokenRequest4.5'  @("xmlns:ns0": ns0, "xmlns:xenc": xenc, "xmlns:ns1": ns1): {
+    'ns0:request-context': {
+      'ns0:actor': {
+        'ns0:organization-id': vars.clxinputData."organization-id",
+        'ns0:is-customer-service': vars.clxinputData."is-customer-service",
+        'ns0:actor-id': vars.clxinputData."actor-id"
+          },
+        
+      'ns0:request-id': vars.clxinputData."request-id"
+      
+     },
+    'ns0:token': payload."TokenValue"
+   
+     
+    }
+    }    
+    }
+    
+]]></ee:set-payload>
+							</ee:message>
+				<ee:variables>
+					<ee:set-variable variableName="tokenValue"><![CDATA[%dw 2.0
+output application/json
+---
+ payload."TokenValue"]]></ee:set-variable>
+				</ee:variables>
+						</ee:transform>
+			<logger level="INFO" doc:name="Before CLX endpoint" doc:id="c4ef0950-7d65-4672-b5ea-72bd07b901cf" message='#["Before calling CLX endpoint #[flow.name] "]' />
+			<http:request method="POST" doc:name="call clx endpoint" doc:id="45fde0ee-18d8-4264-a412-eb21bf9e9222" config-ref="CLX_HTTP_Request_configuration" path="${clx.path}" sendCorrelationId="ALWAYS">
+			<http:headers><![CDATA[#[{
+	"Content-Type" : "text/xml;charset=UTF-8"
+}]]]></http:headers>
+			<http:response-validator>
+				<http:success-status-code-validator values="200..505" />
+			</http:response-validator>
+		</http:request>
+			<ee:transform doc:name="filtering the payload" doc:id="0c09ed96-6bad-47a0-a723-03c49f7239ed">
+				<ee:message>
+					<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"TokenValue" : vars.tokenValue,
+	"clxResponse": payload
+}]]></ee:set-payload>
+				</ee:message>
+			</ee:transform>
+			<logger level="INFO" doc:name="After CLX endpoint" doc:id="eaac8b3d-e64f-43a9-9e69-577092cdcb1c" message='#["After calling CLX endpoint #[flow.name] "]' />
+		</parallel-foreach>
+			</when>
+			<otherwise >
+				<raise-error doc:name="Raise error" doc:id="2ab76f56-8769-4d1d-a494-a1ae118df87f" type="APP:BAD_REQUEST" description="Invalid TokenType and TokenValue Combination"/>
+			</otherwise>
+		</choice>
+		<async doc:name="Async" doc:id="6eb7cec2-6d8a-41c4-946a-43ebeb81ba9b" >
+			<flow-ref doc:name="app-debug-logging" doc:id="9d254487-5c6e-464d-b27a-606f18f189d4" name="app-debug-logging" />
+		</async>
+		<ee:transform doc:name="Extract the payload" doc:id="f2648022-da2d-405e-9d76-14b1d6118e83" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+payload..payload]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<ee:transform doc:name="Set clxResponse" doc:id="6754f022-76e5-4b8c-b1b7-ed8f1e03fc3b">
+							<ee:message >
+				<ee:set-payload ><![CDATA[
+%dw 2.0
+output application/json skipNullOn="everywhere"
+---
+{
+    
+     "StatusCode": "200",
+    "StatusMessage": "Success",
+    "ActorId":  vars.inputPayload.ActorId,
+    "AlkMemberId":  vars.inputPayload.AlkMemberId,
+    "TokenList":
+{
+Token: payload filter ((token, index) -> vars.inputPayload.TokenList.Token.TokenValue contains  token.TokenValue ) map ((item, index) -> {
+    "TokenValue" : item.TokenValue,
+    "PendingPayments": {
+        "payment": item.clxResponse.Envelope.Body.*"GetPendingActivityForTokenResponse4.5".*"pending-payment".payment  map {
+                       "PaymentId":  $."payment-id",
+             
+SendingOrganizationId: $.sender."organization-id",
+          SenderId: $.sender."sender-id",
+          amount: $.amount,
+          InitiationTime: $."initiation-time",
+          SenderName: $.sender.name,
+          "sender-type":$.sender."sender-type",
+          "sender-fi-instrument": $.sender."sender-fi-instrument",
+          ProductType: $."product-type",
+          memo: $.memo,
+          status: if(typeOf($.status) ~= "Object") $.status pluck ((value, key, index) -> key) joinBy  "" else $.status ,
+          FailureReasonCode: $.sender.failed."reason-code"  default "",
+          FailureReasonDescription: $.status.failed.description  default "" ,
+          "DeclineMemo": $.status.failed."decline-memo" ,
+          "PaymentRequestId": $."payment-request-id",
+           expedited: $."real-time",
+          PaymentCurrentlyAllowed: item.clxResponse.Envelope.Body.*"GetPendingActivityForTokenResponse4.5"."pending-payment"."payment-currently-allowed"[0]
+        }
+    },
+    "PendingPaymentRequests": {
+               PaymentRequest: item.clxResponse.Envelope.Body.*"GetPendingActivityForTokenResponse4.5" .*"pending-request-for-payment" map {
+                   "PaymentRequestId": $."payment-request"."payment-request-id" ,
+                        "amount": $."payment-request".amount ,
+                        "status": $."payment-request".status ,
+                        "DeactivationReason": $."payment-request"."deactivation-reason" ,
+                        "DeactivationMemo": $."payment-request"."deactivation-memo" ,
+                        "InitiationDate": $."payment-request"."initiation-date" ,
+                        "remittance": $."payment-request".remittance ,
+                        "requestor-type": $."payment-request"."requestor-type",
+                        "RequestEvent": {
+                            "id": $."request-event".id,
+                            "description": $."request-event".description ,
+                            "DueDate": $."request-event"."due-date" ,
+                            "requestor": {
+                                "OrgId":  $."request-event".requestor."org-id",
+                                "PaymentProfileId": $."request-event".requestor."payment-profile-id",
+                                "ProfileToken": {
+                                    "NormalizedValue": $."request-event".requestor."profile-token"."normalized-value",
+                                    "TokenType": $."request-event".requestor."profile-token"."token-type", 
+                                },
+                                "FullName": $."request-event".requestor."full-name",
+                                "FirstName": $."request-event".requestor."first-name",
+                                "LastName": $."request-event".requestor."last-name"
+                            }  
+                        },
+                         "PaymentRequestCurrentlyAllowed": $."payment-request-currently-allowed"
+                        
+               } 
+           }   
+})
+}}
+
+]]></ee:set-payload>
+			</ee:message>
+							<ee:variables>
+							</ee:variables>
+						</ee:transform>
+		<ee:transform doc:name="Transform Message" doc:id="204d1414-429e-46f9-ac18-310c5c2c0736" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+
+---
+{
+  "StatusCode": payload.StatusCode,
+  "StatusMessage": payload.StatusMessage,
+  "ActorId": payload.ActorId,
+  "AlkMemberId": payload.AlkMemberId,
+  "TokenList": 
+{
+  Token: payload.TokenList.Token map (item) -> {
+    TokenValue: item.TokenValue,
+    PendingPayments:  if (item.PendingPayments == {} ) null else {
+          Payment: item.PendingPayments.payment
+        },
+    PendingPaymentRequests: if (item.PendingPaymentRequests == {} ) null else {
+          PaymentRequest: item.PendingPaymentRequests.PaymentRequest
+        }
+  }
+}}
+]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<set-variable value="200" doc:name="Set Status Code " doc:id="54f3d02d-7b47-4ac0-ae66-fa59bc57f3eb" variableName="statusCode" />
+		<async doc:name="Async - End of the flow" doc:id="e5e4bdae-4daa-4e67-93d7-babd4d39d817" >
+			<ee:transform doc:name="set log variables" doc:id="3e9988b1-ef93-40cd-86ef-69032e9573dd" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["End of flow : "  ++ (flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="5ba9d759-11fe-4b81-b3db-46fdd45c466f" name="common-logger" />
+		</async>
+	</sub-flow>
+</mule>

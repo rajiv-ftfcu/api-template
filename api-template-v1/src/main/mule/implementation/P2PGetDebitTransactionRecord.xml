@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:s3="http://www.mulesoft.org/schema/mule/s3"
+	xmlns:http="http://www.mulesoft.org/schema/mule/http"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core" xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd 
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/s3 http://www.mulesoft.org/schema/mule/s3/current/mule-s3.xsd">
+	<sub-flow name="P2PGetDebitTransactionRecordSub_Flow" doc:id="9cd3035c-f16b-47fb-b023-fb39928d2c8a" >
+		<async doc:name="Async - Start of the flow" doc:id="d7dd075b-2059-43a3-9e9c-9b41fcdafae0">
+			<ee:transform doc:name="set log variables" doc:id="f173441a-7f34-4ef8-8643-e9fd479bfe72">
+				<ee:message />
+				<ee:variables>
+					<ee:set-variable variableName="logmessage"><![CDATA["Start " ++(flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime"><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus"><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+					<ee:set-variable variableName="inputPayload" ><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="04b87b71-29d8-4e42-a9df-ad8e6b0d822b" name="common-logger" />
+		</async>
+		<ee:transform doc:name="debug logging variables" doc:id="d39fb38f-1d03-4463-ab49-4b301d2da06c">
+			<ee:message />
+			<ee:variables>
+				<ee:set-variable variableName="requestPayload"><![CDATA[payload]]></ee:set-variable>
+				<ee:set-variable variableName="logmessage"><![CDATA["Invoking the flow:  " ++ (flow.name as String)]]></ee:set-variable>
+				<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				<ee:set-variable variableName="requestReceivedTime"><![CDATA[now() >> 'PST']]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<async doc:name="Async - Archive the file " doc:id="992c4b4e-28ee-4667-9a26-99fddeb8be6f" >
+			<async doc:name="Async - Archive the file" doc:id="0f5279fa-aded-4778-88ad-6cb3d162ac94" >
+				<set-variable value="#[%dw 2.0&#10;output application/java &#10;--- &#10;&#10;((&quot;Archive/&quot; ++ Mule::p('IBM.MQ.debitNetworkTransactionRecon') ++ &quot;/&quot; ++ uuid() ++ &quot;.xml&quot;) replace &quot;FTD&quot; with &quot;FTF&quot;) replace &quot;FTQ&quot; with &quot;FTF&quot;]" doc:name="Set File Name" doc:id="cdc7b775-ff90-4634-8b64-09b7b9b84087" variableName="fileName" />
+				<s3:put-object doc:name="Archive File" doc:id="9b134262-d88c-41c2-89bb-747087f6cfe8" config-ref="Amazon_S3_Configuration" bucketName="${aws.s3.bucket}" key="#[vars.fileName]" />
+				<logger level="INFO" doc:name="Logger" doc:id="71c4a6a0-39fa-4e2a-9b24-08e8fb2ea825" message="Archived successfully in AWS - S3" />
+			</async>
+		</async>
+		<logger level="INFO" doc:name="startFlow-GetDebitTransactionRecords" doc:id="c3325737-f1d0-477f-bb0d-f7a55f145d3c" message='"Start of the flow- Before calling  GetDebitTransactionRecords"'/>
+		<ee:transform doc:name="FTCXC GetDebitTransactionRecords-request" doc:id="63d00e4d-46be-4b04-8b10-15f28cff2ce9">
+							<ee:message>
+								<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+"version": payload.version, 
+"Source":"Zelle", 
+"EffectiveDate":now() as String as Date , 
+"ACHTransactionType":  if (payload.payment.transferToReceivingFI == "true") "CR" else  "",
+"payment":payload.payment,
+"sender":payload.sender,
+"recipient":payload.recipient,
+"debitNetwork": payload.debitNetwork
+}
+]]></ee:set-payload>
+							</ee:message>
+							<ee:variables>
+								<ee:set-variable variableName="endpoint"><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"path": p('ftCxcDataService.InsertDetailRecord'),
+	"method": "POST"
+}]]></ee:set-variable>
+							</ee:variables>
+						</ee:transform>
+		<flow-ref doc:name="call to FTCXCDB_GetDebitTransactions" doc:id="fea3ac3b-4881-491d-a947-beeb8fb44428" name="FTCXCDB_GetDebitTransactions"/>
+		<ee:transform doc:name="varsstatusChecks" doc:id="dba48b2f-777e-4177-9de0-7f33f20161cc" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-payload>
+
+			</ee:message>
+			<ee:variables >
+			</ee:variables>
+		</ee:transform>
+		<flow-ref doc:name="app-debug-logging" doc:id="eadebed9-3cb9-4958-813c-41276bcfa3f7" name="app-debug-logging" />
+		<async doc:name="Async - End of the flow" doc:id="aa4df2d0-9d6b-40fd-993f-761e5d857071" >
+			<ee:transform doc:name="set log variables" doc:id="51bab855-ce0b-4624-921e-53341556a2e3" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["End of flow : "  ++ (flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="1ac1b62f-9a29-44c5-a582-d02c3b4ab477" name="common-logger" />
+		</async>
+	</sub-flow>
+	<sub-flow name="FTCXCDB_GetDebitTransactions" doc:id="dc7993ad-d095-4313-817a-decb2ea82edb" >
+		<logger level="INFO" doc:name="Before FTCXC endpoint" doc:id="b761fcc5-f617-4736-b6c2-e86551a517ab" message='#["Before calling FTCXC  endpoint #[flow.name] "]' />
+		<http:request method="#[vars.endpoint.method]" doc:name="Request to FTCXCDataService" doc:id="188821a2-b7bc-4ce7-879b-bb491427d1f9" config-ref="FTCXCDataService_Request_configuration" path="#[vars.endpoint.path]" sendCorrelationId="ALWAYS">
+				<http:headers><![CDATA[#[output application/java
+---
+{
+	"Content-Type" : "application/json;charset=UTF-8"
+}]]]></http:headers>
+			</http:request>
+		<logger level="INFO" doc:name="After FTCXC endpoint" doc:id="0ab614a3-2700-416c-8976-5acfcbce5927" message='#["After calling FTCXC  endpoint #[flow.name] "]' />
+	</sub-flow>
+</mule>

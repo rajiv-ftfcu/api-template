@@ -1,0 +1,219 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:email="http://www.mulesoft.org/schema/mule/email" xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+http://www.mulesoft.org/schema/mule/email http://www.mulesoft.org/schema/mule/email/current/mule-email.xsd">
+	<sub-flow name="email-implFlow" doc:id="05c1ab18-c42f-4b55-a164-84922dc3d878" >
+		<ee:transform doc:name="Email Message Info" doc:id="463b30e1-c7ae-47ec-ae39-fd50da23abe0" >
+			<ee:message />
+			<ee:variables >
+				<ee:set-variable variableName="emailBody" ><![CDATA[%dw 2.0
+import * from dw::core::Binaries
+output application/json
+---
+{
+	(if(vars.originalPayload.FromAddress != null){
+		FromAddress: vars.originalPayload.FromAddress
+	} else{
+		FromAddress: p('notification.email.deafultEmailAddresses.FromAddress')
+	}),
+	(if(vars.originalPayload.ToAddresses != null){
+		ToAddresses: (vars.originalPayload.ToAddresses) splitBy(",")
+	} else{
+		ToAddresses: p('notification.email.deafultEmailAddresses.ToAddresses')
+	}),
+	(if(vars.originalPayload.Subject != null){
+		Subject: vars.originalPayload.Subject
+	} else{
+		Subject: p('notification.email.deafultEmailAddresses.subject')
+	}),
+	(if(vars.originalPayload.emailMessage != null){
+		emailMessage: fromBase64(vars.originalPayload.emailMessage default "")
+	} else{
+		emailMessage: p('notification.email.deafultEmailAddresses.emailMessage')
+	}),
+	(if(vars.originalPayload.receiverName != null){
+		receiverName: vars.originalPayload.receiverName
+	} else{
+		receiverName: p('notification.email.deafultEmailAddresses.receiverName')
+	}),
+	(if(vars.originalPayload.Attachments != null){
+		attachment1: vars.originalPayload.Attachments
+	} else{
+		attachment1: ''
+	}),
+	(if(vars.originalPayload.Attachments2 != null){
+		attachment2: vars.originalPayload.Attachments2
+	} else{
+		attachment2: ''
+	}),
+	
+}]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<choice doc:name="Choice" doc:id="437d069e-bb57-4330-bcaa-80414257eaf2" >
+			<when expression='#[vars.emailBody.Subject contains ("Summary Report")]' >
+				<ee:transform doc:name="Transform Message" doc:id="cea4cbf8-757d-4448-bd38-5ff05a6af0fa">
+			<ee:message>
+			</ee:message>
+			<ee:variables>
+				<ee:set-variable variableName="varAttachment1"><![CDATA[%dw 2.0
+output application/xlsx
+---
+vars.emailBody.attachment1]]></ee:set-variable>
+				<ee:set-variable variableName="varAttachment2"><![CDATA[%dw 2.0
+output application/xlsx
+---
+vars.emailBody.attachment2
+	]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+				<email:send doc:name="Send" doc:id="ab1c0a30-48aa-42a0-a15e-ede917b60000" config-ref="Email_SMTP1" fromAddress="#[vars.emailBody.FromAddress]" subject="#[upper(p('env')) ++ &quot;: &quot; ++ vars.emailBody.Subject]" toAddresses="#[vars.emailBody.ToAddresses]">
+					<email:body contentType="text/html" encoding="UTF-8" contentTransferEncoding="Quoted-Printable" >
+						<email:content ><![CDATA[#[%dw 2.0 
+output text/plain 
+---
+vars.emailBody.emailMessage]]]></email:content>
+					</email:body>
+					<email:attachments ><![CDATA[#[{
+	'SuccessReport.xlsx': vars.varAttachment1,
+	'ExceptionReport.xlsx' : vars.varAttachment2
+}]]]></email:attachments>
+				</email:send>
+				<ee:transform doc:name="Transform Message" doc:id="3f13ed71-4c37-4743-aafe-f057e71f04a9" >
+					<ee:message >
+						<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+	status:"200",
+	message:"Email sent successfully"
+}]]></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+			</when>
+			<when expression='#[vars.emailBody.Subject contains ("GetInsuranceEvent")]'>
+				<parse-template doc:name="Parse Template" doc:id="216f2f4c-3a8e-4d5d-bc5f-62fc5e8ae921" location="templates\emailResponse.template" />
+				<ee:transform doc:name="Transform Message" doc:id="1443b8f2-7c4e-4566-86f8-e064a45a4c03">
+					<ee:message />
+					<ee:variables>
+						<ee:set-variable variableName="varAttachment1"><![CDATA[%dw 2.0
+output application/json
+---
+vars.emailBody.attachment1]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				<email:send doc:name="Send" doc:id="d7e3dc0b-f12e-44cb-a7a1-191522e63459" config-ref="Email_SMTP1" fromAddress="#[vars.emailBody.FromAddress]" subject="#[vars.emailBody.Subject]" toAddresses="#[vars.emailBody.ToAddresses]" >
+					<email:body contentType="text/html" encoding="UTF-8" contentTransferEncoding="Quoted-Printable" />
+					<email:attachments ><![CDATA[#[{
+	'InsuranceEventReq.json': vars.varAttachment1
+}]]]></email:attachments>
+				</email:send>
+				<ee:transform doc:name="Transform Message" doc:id="7b2b1463-f2cf-4eba-8b03-733d85beed39" >
+					<ee:message >
+						<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+	status:"200",
+	message:"Email sent successfully"
+}]]></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+			
+</when>
+			<when expression='#[vars.emailBody.emailMessage contains ("Please see attached file")]'>
+				<parse-template doc:name="Parse Template" doc:id="f449f4ab-7888-41aa-a4f3-0907c0ad9eb5" location="templates\emailResponse.template" />
+				<ee:transform doc:name="Transform Message" doc:id="48d003b7-787d-43b5-aa51-389407759be7" >
+					<ee:message />
+					<ee:variables >
+						<ee:set-variable variableName="varAttachment1" ><![CDATA[%dw 2.0
+output application/json
+---
+vars.emailBody.attachment1]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				<email:send doc:name="Send" doc:id="6431c225-3a5d-4c47-9857-bb9057044e5a" config-ref="Email_SMTP1" fromAddress="#[vars.emailBody.FromAddress]" subject="#[vars.emailBody.Subject]" toAddresses="#[vars.emailBody.ToAddresses]" >
+					<email:body contentType="text/html" encoding="UTF-8" contentTransferEncoding="Quoted-Printable" />
+					<email:attachments ><![CDATA[#[{
+	'FintechUpdateReq.json': vars.varAttachment1
+}]]]></email:attachments>
+				</email:send>
+				<ee:transform doc:name="Transform Message1" doc:id="e9155526-fa4d-4081-809a-2682a7b550e3" >
+					<ee:message >
+						<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+	status:"200",
+	message:"Email sent successfully"
+}]]></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+			</when>
+			<when expression='#[(vars.emailBody.Subject contains ("Discretionary Overdraft"))  or (vars.emailBody.Subject contains ("Overdraft Protection"))]'>
+				<parse-template doc:name="Parse Template" doc:id="6a07f3e2-3bcb-4cd7-acdb-39201342743b" location="templates\overdraftServicesWidget.template" />
+				<ee:transform doc:name="Transform Message" doc:id="cf79bbd1-6f26-4b64-9724-4c3cd1fcc03b" >
+					<ee:message />
+					<ee:variables >
+						<ee:set-variable variableName="varAttachment1" ><![CDATA[%dw 2.0
+output application/json
+---
+vars.emailBody.attachment1]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				<email:send doc:name="Send" doc:id="2f5ed80c-f0a2-4614-847b-9e122a284eff" config-ref="Email_SMTP1" fromAddress="#[vars.emailBody.FromAddress]" subject="#[vars.emailBody.Subject]" toAddresses="#[vars.emailBody.ToAddresses]" ccAddresses="#[vars.emailBody.CCAddresses]">
+					<email:body contentType="text/html" encoding="UTF-8" contentTransferEncoding="Quoted-Printable" />
+				</email:send>
+				<ee:transform doc:name="Transform Message1" doc:id="75c9bff5-5295-430b-a0f6-23e3495b9a34" >
+					<ee:message >
+						<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+	status:"200",
+	message:"Email sent successfully"
+}]]></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+			</when>
+			<when expression='#[vars.emailBody.receiverName == "None"]'>
+				<parse-template doc:name="Parse Template" doc:id="0e9f080a-40ff-42b9-8100-176f4d4545f8" location="templates\emailResponse-Empty.template" />
+				<email:send doc:name="Send" doc:id="40e9351f-e700-422e-b377-9de21b955934" config-ref="Email_SMTP1" fromAddress="#[vars.emailBody.FromAddress]" subject="#[vars.emailBody.Subject]" toAddresses="#[vars.emailBody.ToAddresses]" >
+					<email:body contentType="text/html" encoding="UTF-8" contentTransferEncoding="Quoted-Printable" />
+				</email:send>
+				<ee:transform doc:name="Transform Message" doc:id="bdbd8253-2c4c-418e-895e-69a3fd4ea7c3" >
+					<ee:message >
+						<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+	status:"200",
+	message:"Email sent successfully"
+}]]></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+			</when>
+			<otherwise >
+				<parse-template doc:name="Parse Template" doc:id="30645c09-45df-4aa1-9a8d-60e41b1ad02d" location="templates\emailResponse.template" />
+				<email:send doc:name="Send" doc:id="a0b8e5db-da14-4a12-bd4e-40058e9caad3" config-ref="Email_SMTP1" fromAddress="#[vars.emailBody.FromAddress]" subject="#[vars.emailBody.Subject]" toAddresses="#[vars.emailBody.ToAddresses]" >
+					<email:body contentType="text/html" encoding="UTF-8" contentTransferEncoding="Quoted-Printable" />
+				</email:send>
+				<ee:transform doc:name="Transform Message" doc:id="9b74dd86-0a65-442a-9351-0143433430dd" >
+					<ee:message >
+						<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+	status:"200",
+	message:"Email sent successfully"
+}]]></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+			</otherwise>
+		</choice>
+		<logger level="INFO" doc:name="Logger" doc:id="d6f4f220-c17d-4969-b9b5-f04d691f3cbf" message="Email sent successfully" />
+	</sub-flow>
+</mule>

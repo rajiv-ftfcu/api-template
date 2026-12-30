@@ -1,0 +1,374 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:s3="http://www.mulesoft.org/schema/mule/s3"
+	xmlns:ibm-mq="http://www.mulesoft.org/schema/mule/ibm-mq" xmlns:file="http://www.mulesoft.org/schema/mule/file"
+	xmlns:json="http://www.mulesoft.org/schema/mule/json"
+	xmlns:wsc="http://www.mulesoft.org/schema/mule/wsc" xmlns:http="http://www.mulesoft.org/schema/mule/http" xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core" xmlns="http://www.mulesoft.org/schema/mule/core" xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="
+http://www.mulesoft.org/schema/mule/file http://www.mulesoft.org/schema/mule/file/current/mule-file.xsd http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+http://www.mulesoft.org/schema/mule/wsc http://www.mulesoft.org/schema/mule/wsc/current/mule-wsc.xsd
+http://www.mulesoft.org/schema/mule/json http://www.mulesoft.org/schema/mule/json/current/mule-json.xsd
+http://www.mulesoft.org/schema/mule/ibm-mq http://www.mulesoft.org/schema/mule/ibm-mq/current/mule-ibm-mq.xsd
+http://www.mulesoft.org/schema/mule/s3 http://www.mulesoft.org/schema/mule/s3/current/mule-s3.xsd">
+	<sub-flow name="P2POnNewPaymentRequestNotification_Subflow" doc:id="5eb2e1f4-8f7d-4665-af3d-deeb0529b2e3" >
+		<async doc:name="Async - Start of the flow" doc:id="8caa8f15-65db-40d8-ac72-dff0d9de30ea">
+			<ee:transform doc:name="set log variables" doc:id="59ef696e-2bc7-4e12-8ce7-b794d1ec1188">
+				<ee:message />
+				<ee:variables>
+					<ee:set-variable variableName="logmessage"><![CDATA["Start " ++(flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime"><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus"><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="40222ca9-9ffe-44c5-9a7a-5eaa4792be55" name="common-logger" />
+		</async>
+		<ee:transform doc:name="Initial Payload" doc:id="6ea610d2-8b4e-4026-891d-340e7af1a809" >
+			<ee:message >
+			</ee:message>
+			<ee:variables >
+				<ee:set-variable variableName="initialPayload" ><![CDATA[%dw 2.0
+output application/xml writeDeclaration=false
+
+var raw = payload as String
+
+var noQuotes =
+    if (raw startsWith "\"")
+        raw[1 to -2]
+    else
+        raw
+
+var cleanXml =
+    noQuotes
+        replace "&lt;" with "<"
+        replace "&gt;" with ">"
+        replace "&quot;" with "\""
+        replace "&amp;" with "&"
+
+---
+read(cleanXml, "application/xml")
+]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<ee:transform doc:name="debug logging variables" doc:id="c57c63d0-8f58-4b8f-b8a3-cdb731f2c9b2">
+			<ee:message />
+			<ee:variables>
+				<ee:set-variable variableName="logmessage"><![CDATA["Invoking the flow:  " ++ (flow.name as String)]]></ee:set-variable>
+				<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				<ee:set-variable variableName="requestReceivedTime"><![CDATA[now() >> 'PST']]></ee:set-variable>
+				<ee:set-variable variableName="requestPayload" ><![CDATA[vars.initialPayload]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<async doc:name="Async - Archive the file " doc:id="0e4941cf-e406-45d1-b5d2-2f225c470754">
+				<set-variable value="#[%dw 2.0&#10;output text/plain&#10;import * from dw::core::Strings&#10;---&#10;&#10;(((read(payload, &quot;text/plain&quot;)) replace '&lt;?xml version=\&quot;1.0\&quot; encoding=\&quot;UTF-8\&quot;?&gt;' with '')) replace 'xmlns=\&quot;http://clearxchange.com/release4_0\&quot;' with '']" doc:name="varInputPayload" doc:id="0fe2a1aa-c755-4f0f-9bbc-931d90c786c7" variableName="varInputPayload" />
+				<ee:transform doc:name="Set FileName" doc:id="11bb6a58-8b2b-447e-a107-d98efbe60399">
+					<ee:message />
+					<ee:variables>
+						<ee:set-variable variableName="fileName"><![CDATA[%dw 2.0
+output application/java 
+--- 
+
+(("Archive/" ++ Mule::p('IBM.MQ.paymentRequestqueueName') ++ "/" ++ uuid() ++ ".xml") replace "FTD" with "FTF") replace "FTQ" with "FTF"]]></ee:set-variable>
+						<ee:set-variable variableName="archivePayload"><![CDATA[%dw 2.0
+output application/xml writeDeclaration=false
+import * from dw::core::Strings
+---
+read(vars.varInputPayload, "application/xml")]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				<s3:put-object doc:name="Archive File" doc:id="b35fb4ab-8d18-4c6d-9cbc-944be546def5" config-ref="Amazon_S3_Configuration" bucketName="${aws.s3.bucket}" key="#[vars.fileName]">
+					<s3:content><![CDATA[#[vars.archivePayload]]]></s3:content>
+				</s3:put-object>
+				<logger level="INFO" doc:name="Logger" doc:id="95b31d54-dbb0-4b36-a7e0-dfc3222b3c8d" message="Archived successfully in AWS - S3" />
+			</async>
+		<!-- [STUDIO:"input payload"]<ee:transform doc:name="input payload" doc:id="229c0c27-0cd7-4d78-b892-d370c9cfcd6d">
+				<ee:message>
+					<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+var decodedXml = (payload 
+    replace "&lt;" with "<" 
+    replace "&gt;" with ">" 
+    replace "\\\"" with "\"" 
+    replace "\\n" with "")
+&#45;&#45;-
+read(decodedXml, "application/xml")&#93;&#93;></ee:set-payload>
+				</ee:message>
+			</ee:transform> [STUDIO] -->
+		<ee:transform doc:name="GetCustomerInfo request" doc:id="de60865a-a0d9-4d0a-8236-6ada20230fce">
+							<ee:message>
+								<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+var inputPayload = vars.requestPayload."OnNewPaymentRequestNotification4.6"
+var token = inputPayload."payment-request"."responder-token".token
+var token1 = if(token contains("@")) token else if (sizeOf(token) == 11) token[1 to -1]  else token
+---
+{
+    "GetByCXCPaymentProfileId": if(!isEmpty(inputPayload."payment-request"."responder-profile"."profile-id")) true else false,
+    "GetByToken": if(!isEmpty(inputPayload."payment-request"."responder-token".token)) true else false,
+    "GetByCXCCustomerId": if(!isEmpty(inputPayload."payment-request".responder.id)) true else false,
+    "Token": token1,
+    "CXCPaymentProfileId": inputPayload."payment-request"."responder-profile"."profile-id",
+    "CXCCustomerId": inputPayload."payment-request"."responder-token".responder.id
+}]]></ee:set-payload>
+							</ee:message>
+							<ee:variables>
+								<ee:set-variable variableName="endpoint"><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"path": p('ftCxcDataService.getCustomerInfo'),
+	"method": "POST"
+}]]></ee:set-variable>
+				<ee:set-variable variableName="emailVar" ><![CDATA[%dw 2.0
+output application/json skipNullOn="everywhere"
+var inputPayload = vars.requestPayload."OnNewPaymentRequestNotification4.6"
+---
+{
+    "recipientName": (inputPayload."customer-event".requestor."first-name" default "") ++ " " ++ (inputPayload."customer-event".requestor."last-name" default ""),
+    "intiatedDate": inputPayload."payment-request"."initiation-date" as DateTime as String {format: "MM/dd/yyyy"},
+    "amount": inputPayload."payment-request".amount,
+    "memo": if (!isEmpty(inputPayload."customer-event".description)) inputPayload."customer-event".description else "",
+    "transactionId": inputPayload."payment-request"."payment-request-id",
+    "fullname": inputPayload."customer-event".requestor."full-name"
+}]]></ee:set-variable>
+				<ee:set-variable variableName="varNotifyTo" ><![CDATA[%dw 2.0
+output application/json
+---
+vars.requestPayload."OnNewPaymentRequestNotification4.6"."payment-request"."responder-token".token]]></ee:set-variable>
+							</ee:variables>
+						</ee:transform>
+		<flow-ref doc:name="call to FTCXC database " doc:id="6a2be636-18f9-409f-a8ca-a944f34978f3" name="FTCXCdatabasecall" target="GetCustomerInfoRes"/>
+		<ee:transform doc:name="member and person details" doc:id="29751c0e-65e8-4033-9675-661a8f923e0f" >
+			<ee:message >
+			</ee:message>
+			<ee:variables >
+				<ee:set-variable variableName="RequestorToken" ><![CDATA[%dw 2.0
+output application/json
+---
+vars.requestPayload."OnNewPaymentRequestNotification4.6"."customer-event".requestor."profile-token"."normalized-value"]]></ee:set-variable>
+				<ee:set-variable variableName="MemberName " ><![CDATA[vars.GetCustomerInfoRes.CustomerInfo.FirstName]]></ee:set-variable>
+				<ee:set-variable variableName="varPersonNumber" ><![CDATA[vars.GetCustomerInfoRes.CustomerInfo.OSICoreId as String ]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<ee:transform doc:name="PaymentRequestInsert request" doc:id="82c25a2f-9f9b-43ff-8302-ec81189e8571">
+							<ee:message>
+								<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+var inputPayload1 = vars.requestPayload."OnNewPaymentRequestNotification4.6"
+---
+{
+    "CXCPaymentRequestId": inputPayload1."payment-request"."payment-request-id",
+    "Amount": inputPayload1."payment-request".amount,
+    "InitiationDate": inputPayload1."payment-request"."initiation-date",
+    "Status": inputPayload1."payment-request".status,
+    "RequestorToken": inputPayload1."customer-event".requestor."profile-token"."normalized-value",
+    "RequestorFirstName": inputPayload1."customer-event".requestor."first-name",
+    "RequestorLastName": inputPayload1."customer-event".requestor."last-name",
+    "RequestorBusinessName": inputPayload1."customer-event".requestor."business-name",
+    "RequestorPaymentProfileId": inputPayload1."customer-event".requestor."payment-profile-id",
+    "RequestorOrgId": inputPayload1."customer-event".requestor."org-id",
+    "ResponderToken": inputPayload1."payment-request"."responder-token".token,
+    "ResponderId": if(!isEmpty(inputPayload1."payment-request".responder.id)) inputPayload1."payment-request".responder.id else inputPayload1."payment-request"."responder-token".responder.id
+    default inputPayload1."payment-request"."responder-responderprofile".responder.id ,
+    "ResponderOrgId": if(!isEmpty(inputPayload1."payment-request".responder."belongs-to")) inputPayload1."payment-request".responder."belongs-to" else inputPayload1."payment-request"."responder-token".responder."belongs-to"
+     default inputPayload1."payment-request"."responder-responderprofile".responder."belongs-to" ,
+    "ResponderPaymentProfileId": inputPayload1."payment-request"."responder-responderprofile"."responder-profile"."profile-id",
+    "DeactivationReason": inputPayload1."payment-request"."deactivation-reason",
+    "DeactivationMemo": inputPayload1."payment-request"."deactivation-memo",
+    "InvoiceNumber": inputPayload1."customer-event"."invoice-number",
+    "PurchaseOrderNumber": inputPayload1."customer-event"."purchase-order-number",
+    "PaymentTerms": inputPayload1."payment-request"."payment-terms",
+    "CustomerEventId": inputPayload1."customer-event".id,
+    "CustomerEventDesc": inputPayload1."customer-event".description,
+    "CustomerEventDueDate": inputPayload1."customer-event"."due-date",
+    "IsOutgoing": "false",
+    "ResponderFirstName": vars.GetCustomerInfoRes.CustomerInfo.FirstName,
+    "ResponderLastName": vars.GetCustomerInfoRes.CustomerInfo.LastName,
+    "RecipientEnrolledAs": if(!isEmpty(inputPayload1."customer-event".requestor."full-name")) inputPayload1."customer-event".requestor."full-name" else trim((inputPayload1."customer-event".requestor."first-name" ++  "" ++  inputPayload1."customer-event".requestor."last-name"))  default inputPayload1."customer-event".requestor."business-name"
+}]]></ee:set-payload>
+							</ee:message>
+							<ee:variables>
+								<ee:set-variable variableName="endpoint"><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"path": p('ftCxcDataService.PaymentRequestInsert'),
+	"method": "POST"
+}]]></ee:set-variable>
+							</ee:variables>
+						</ee:transform>
+		<flow-ref doc:name="call to FTCXC database " doc:id="78812af9-8b45-455c-a2cb-1234dd8a7176" name="FTCXCdatabasecall" target="PaymentRequestInsertRes"/>
+		<ee:transform doc:name="org Id details" doc:id="f4cfdb11-2f82-4d6b-a8c1-ad49fd373498" >
+			<ee:message >
+			</ee:message>
+			<ee:variables >
+				<ee:set-variable variableName="OrgId " ><![CDATA[%dw 2.0
+output application/json
+var inputPayload = vars.requestPayload."OnNewPaymentRequestNotification4.6"
+---
+{
+    "orgId": if(!isEmpty(inputPayload."payment-request".responder."belongs-to")) (inputPayload."payment-request".responder."belongs-to")
+    else inputPayload."payment-request"."responder-token".responder."belongs-to"
+     default inputPayload."payment-request"."responder-responderprofile".responder."belongs-to"
+    
+}]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<ee:transform doc:name="GetCXCOrgName request" doc:id="350fd376-2a30-4fe4-8147-330dd8a8fb38">
+							<ee:message>
+								<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+
+---
+{
+    "Id": "",
+    "OrgID": vars.OrgId.orgId,
+    "ModifiedDate": "",
+    "CreatedDate": "",
+    "ModifiedBy": "",
+    "OrgName": "",
+    "UnknownURL": "",
+    "OrgType": "",
+    "StandardAccount": "",
+    "StandardRouting": "",
+    "RealtimeAccount": "",
+    "RealtimeRouting": "",
+    "StandardNotAllowed": "",
+    "RealtimeNotAllowed": "",
+    "RequestsNotAllowed": "",
+    "DisplayOnLandingPage": "",
+    "CreatedBy": "",
+    "DisputeRoutingNumber": "",
+    "DisputeAccountNumber": ""
+}]]></ee:set-payload>
+							</ee:message>
+							<ee:variables>
+								<ee:set-variable variableName="endpoint"><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"path": p('ftCxcDataService.getOrgName'),
+	"method": "POST"
+}]]></ee:set-variable>
+							</ee:variables>
+						</ee:transform>
+		<flow-ref doc:name="call to FTCXC database " doc:id="56b42e3f-02b6-4d71-bff2-14988f47d75c" name="FTCXCdatabasecall" target="OrgIdRes"/>
+		<ee:transform doc:name="OrgName details" doc:id="c3b08a80-4949-40d2-9020-dfe774b2055b" >
+			<ee:message >
+			</ee:message>
+			<ee:variables >
+				<ee:set-variable variableName="OrgName " ><![CDATA[%dw 2.0
+output application/json
+---
+ 
+vars.OrgIdRes.OrgName]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<!-- [STUDIO:"call to GetPreferredNotificationdetails"]<flow-ref doc:name="call to GetPreferredNotificationdetails" doc:id="34294dbc-07a0-4f6e-83a1-0c4da216e190" name="GetPreferredNotificationdetailsFlow"/> [STUDIO] -->
+		<choice doc:name="Choice" doc:id="8be2f7e3-a41a-4e05-801a-4bda69ef332c" >
+			<when expression='#[(vars.varNotifyTo contains("@"))]'>
+				<logger level="INFO" doc:name="Before calling  Email" doc:id="239da3fb-91cb-4864-9cc3-b4b5aa8e9866" message='#["Before calling Email endpoint #[flow.name] "]' />
+				<ee:transform doc:name="Email body" doc:id="e7675d80-47e1-4bf7-b5fc-a628a0e9e6e4">
+					<ee:message>
+					</ee:message>
+					<ee:variables >
+						<ee:set-variable variableName="subject" ><![CDATA[("You have received a request for " ++  "\$" ++ vars.emailVar.amount ++ " from " ++ vars.emailVar.recipientName)]]></ee:set-variable>
+						<ee:set-variable variableName="emailTemBody" ><![CDATA[(vars.emailVar.recipientName ++ " " ++ " for \$ "  ++ vars.emailVar.amount ++  " on " ++  vars.emailVar.intiatedDate ++  (if(!isEmpty(vars.emailVar.memo)) " for " ++ vars.emailVar.memo else ""))]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				<parse-template doc:name="Parse Template" doc:id="0d18030c-fcc0-4dff-bc2d-0ab4415bc22f" location="templates\email-OnNewPaymentRequestNotification.template" target="emailBody" targetValue="#[dw::core::Binaries::toBase64(payload as Binary)]" outputMimeType="text/plain" />
+				<ee:transform doc:name="Construct Email Request" doc:id="c321a442-1f58-476d-b387-2b40224746c8">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+import lines from dw::core::Strings
+import * from dw::core::Binaries
+output application/json
+ 
+---
+{
+  "FromAddress": Mule::p('email.p2p_FromAddress'),
+  "ToAddresses": if(Mule::p('env') ~= 'prod') vars.varNotifyTo else Mule::p('email.p2p_ToEmailAddress'),
+  "Subject": vars.subject,
+  "receiverName": "None",
+  "emailMessage": vars.emailBody default "",
+  "MessageId": "d6f8b100-a2a5-4c28-b621-e1c97b643586"
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+				<http:request method="POST" doc:name="send email notification" doc:id="91bf1de7-53c7-45b3-891e-cb199f9feaaf" config-ref="Invoke_email" path="${email.endpoint}" sendCorrelationId="ALWAYS">
+			<http:headers><![CDATA[#[{
+	client_id: p('utilityApi.clientId'),
+	client_secret: p('utilityApi.clientSecret'),
+	"Content-Type" : "application/json"
+}]]]></http:headers>
+					<http:response-validator >
+						<http:success-status-code-validator values="0..500" />
+					</http:response-validator>
+		</http:request>
+				<logger level="INFO" doc:name="After calling  Email" doc:id="da9a6e67-a312-4191-a56c-6a2e5cabf642" message='#["After calling Email endpoint #[flow.name] "]' />
+			</when>
+			<otherwise >
+				<ee:transform doc:name="Construct SMS Body" doc:id="374cc99e-d25d-4b62-8b40-7ad50b49ee78">
+					<ee:message>
+					</ee:message>
+					<ee:variables >
+						<ee:set-variable variableName="SMSTo" ><![CDATA[if(Mule::p('env') ~= 'prod') vars.varNotifyTo else Mule::p('sms.p2p_TestToPhone')]]></ee:set-variable>
+						<ee:set-variable variableName="SMSBody" ><![CDATA[%dw 2.0
+import * from dw::core::Strings
+output application/json
+var varOrgId = vars.OrgId.orgId
+    var Memo = vars.requestPayload."OnNewPaymentRequestNotification4.6"."customer-event".memo
+    var SenderName = vars.requestPayload."OnNewPaymentRequestNotification4.6"."customer-event".requestor."full-name"
+    var Amount = vars.requestPayload."OnNewPaymentRequestNotification4.6"."payment-request".amount
+    var AppName = "OnNewPaymentRequestNotification"  
+    var FIName = if (["FTD", "FTQ", "FTF"] contains upper(varOrgId)) 
+                  "FTFCU:" 
+                 else "FirstTech:"
+    var FixedText = "You have received a Zelle payment request for"
+    var FixedText1 = "from"
+    var FixedText2 = ""
+    var newMemo = 
+        if (isEmpty(Memo)) 
+         "" 
+        else if (sizeOf(Memo) > 25) 
+              substring(Memo, 0, 22) ++ "..." 
+             else Memo
+    var cleanSender = 
+        if (isEmpty(SenderName)) 
+         "" 
+        else if (sizeOf(SenderName) > 10) 
+              substring(SenderName, 0, 7) ++ "..." 
+             else SenderName
+    var cleanAmount = 
+        if (isEmpty(Amount)) 
+         "0.00" 
+        else if (sizeOf(Amount) > 10) 
+              substring(Amount, 0, 10) 
+             else Amount
+    
+    ---
+        if (!isEmpty(newMemo)) 
+         FIName ++ " " ++ FixedText ++ " \$" ++ cleanAmount ++ " " ++ FixedText1 ++ " " ++ newMemo ++ FixedText2 ++ " " ++ cleanSender ++ "." 
+        else FIName ++ " " ++ FixedText ++ " \$" ++ cleanAmount ++ " " ++ FixedText1 ++ " " ++ FixedText2 ++ " " ++ cleanSender ++ "."]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				<flow-ref doc:name="Call twilio-implFlow" doc:id="461fd9d8-5357-41bf-a8b0-fa2839da98d9" name="twilio-implFlow"/>
+			</otherwise>
+		</choice>
+		
+		<flow-ref doc:name="app-debug-logging" doc:id="45d6c6ef-65d3-4aa9-a901-953e777cee82" name="app-debug-logging" />
+		<async doc:name="Async - End of the flow" doc:id="e61c6d04-d810-4b95-bdfb-2902180c952b" >
+			<ee:transform doc:name="set log variables" doc:id="32d469af-f0c3-488c-a256-9f24cf59e2ba" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["End of flow : "  ++ (flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="5166d524-4a1a-40bc-8059-7cacf58dd18a" name="common-logger" />
+		</async>
+	</sub-flow>	
+</mule>

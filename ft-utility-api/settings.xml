@@ -1,0 +1,102 @@
+<?xml version="1.0"?>
+<settings>
+  <servers>
+    <server>
+      <id>MuleRepository</id>
+      <username>firsttechfed.nexus</username>
+      <password>5W2bIe8hjWECK8H</password>
+    </server> 
+  <server>
+    <id>anypoint-exchange-v3</id>
+      <username>~~~Client~~~</username>
+      <password>643ede0336e14ce18bd91c29523481f6~?~6a8521d9C42f48759d4821D61469Aa25</password>
+  </server>
+  
+    
+  </servers>
+  <pluginGroups>
+    <pluginGroup>org.mule.tools</pluginGroup>
+  </pluginGroups>
+  <profiles>
+  <profile>
+      <id>mule-extra-repos</id>
+      <activation>
+        <activeByDefault>true</activeByDefault>
+      </activation>
+      <repositories>
+        <repository>
+          <id>mule-public</id>
+          <url>https://repository.mulesoft.org/nexus/content/repositories/public</url>
+        </repository>
+        <repository>
+          <id>mulesoft-releases</id>
+          <name>MuleSoft Repository</name>
+          <url>https://repository.mulesoft.org/releases/</url>
+          <layout>default</layout>
+        </repository>
+        <repository>
+          <id>mulesoft-snapshots</id>
+          <name>MuleSoft Snapshot Repository</name>
+          <url>https://repository.mulesoft.org/snapshots/</url>
+          <layout>default</layout>
+        </repository>
+      </repositories>
+      <pluginRepositories>
+        <pluginRepository>
+          <id>mule-public</id>
+          <url>https://repository.mulesoft.org/nexus/content/repositories/public</url>
+        </pluginRepository>
+        <pluginRepository>
+          <id>maven-public</id>
+          <url>https://repo.maven.apache.org/maven2</url>
+        </pluginRepository>
+      </pluginRepositories>
+    </profile>
+    <profile>
+      <id>Mule</id>
+      <activation>
+        <activeByDefault>true</activeByDefault>
+      </activation>
+      <repositories>
+        <repository>
+          <id>MuleRepository</id>
+          <name>MuleRepository</name>
+          <url>https://repository.mulesoft.org/nexus-ee/content/repositories/releases-ee/</url>
+          <layout>default</layout>
+          <releases>
+            <enabled>true</enabled>
+          </releases>
+          <snapshots>
+            <enabled>true</enabled>
+          </snapshots>
+        </repository>
+		<repository>
+			<id>anypoint-exchange-v3</id>
+			<name>Anypoint Exchange</name>
+			<url>https://maven.anypoint.mulesoft.com/api/v3/maven</url>
+			<layout>default</layout>
+		</repository>
+      </repositories>
+    </profile>
+    <!-- Custom policy creation "archetype-repository" -->
+   <profile>
+     <id>archetype-repository</id>
+     <repositories>
+       <repository>
+         <id>archetype</id>
+         <name>Mule Repository</name>
+         <url>https://repository-master.mulesoft.org/nexus/content/repositories/public</url>
+         <releases>
+           <enabled>true</enabled>
+           <checksumPolicy>fail</checksumPolicy>
+         </releases>
+         <snapshots>
+           <enabled>true</enabled>
+           <checksumPolicy>warn</checksumPolicy>
+         </snapshots>
+       </repository>
+     </repositories>
+   </profile>
+   <!-- Custom policy creation "archetype-repository" -->
+  </profiles>
+</settings>

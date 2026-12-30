@@ -1,0 +1,622 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core" xmlns:apikit="http://www.mulesoft.org/schema/mule/mule-apikit" xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core" xmlns:http="http://www.mulesoft.org/schema/mule/http" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd http://www.mulesoft.org/schema/mule/mule-apikit http://www.mulesoft.org/schema/mule/mule-apikit/current/mule-apikit.xsd http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd ">
+    <http:listener-config name="ft-utility-api-httpListenerConfig">
+        <http:listener-connection host="0.0.0.0" port="8081" />
+    </http:listener-config>
+
+    <apikit:config name="ft-utility-api-config"
+               api="resource::3cafe7e5-e18f-44f8-8063-af589b81163c:ft-utility-api-v3:1.0.274:oas:zip:ft-utility-api.yaml"
+
+               outboundHeadersMapName="outboundHeaders" 
+               httpStatusVarName="httpStatus" 
+               disableValidations="${api.disableValidations}">
+    <!-- <apikit:config name="ft-utility-api-config" api="resource::3cafe7e5-e18f-44f8-8063-af589b81163c:ft-utility-api:1.4.225:raml:zip:ft-utility-api.raml" outboundHeadersMapName="outboundHeaders" httpStatusVarName="httpStatus" queryParamsStrictValidation="true" > -->
+        <apikit:flow-mappings >
+			<apikit:flow-mapping resource="/email" action="post" content-type="application/json" flow-ref="email-implFlow" />
+			<apikit:flow-mapping resource="/v1/DNAOrgMaintenance" action="post" content-type="application/json" flow-ref="dna-core-DNAOrgMaintenance" />
+			<apikit:flow-mapping resource="/v1/DNAPersonMaintenance" action="post" content-type="application/json" flow-ref="dna-core-DNAPersonMaintenance" />
+			<apikit:flow-mapping resource="/v1/DNAPersonDetailInquiry" action="post" content-type="application/json" flow-ref="dna-core-DNAPersonDetailInquiry" />
+			
+		</apikit:flow-mappings>
+	</apikit:config>
+    <flow name="ft-utility-api-main">
+        <http:listener config-ref="ft-utility-api-httpListenerConfig" path="${api.basepath}">
+            <http:response statusCode="#[vars.httpStatus default 200]">
+                <http:headers><![CDATA[#[vars.outboundHeaders default {}]]]></http:headers>
+            </http:response>
+            <http:error-response statusCode="#[vars.httpStatus default 500]">
+                <http:body><![CDATA[#[payload]]]></http:body>
+                <http:headers><![CDATA[#[vars.outboundHeaders default {}]]]></http:headers>
+            </http:error-response>
+        </http:listener>
+        <set-variable value="#[payload]" doc:name="Set Variable" doc:id="56387dfa-72c9-4986-8bea-57f58e2b4e4c" variableName="originalPayload" />
+        <choice doc:name="Choice" doc:id="6a51ad94-c724-4742-9811-f6f41db9d55e">
+            <when expression="#[attributes.requestUri contains 'heartbeat']">
+                <ee:transform doc:name="Store Commom Vars" doc:id="a341ada9-2200-4ba2-b13e-7a02bd6d5547">
+                    <ee:message />
+                    <ee:variables>
+                        <ee:set-variable variableName="method"><![CDATA[attributes.method]]></ee:set-variable>
+                        <ee:set-variable variableName="uripath"><![CDATA[attributes.requestUri]]></ee:set-variable>
+                        <ee:set-variable variableName="maskedReqPath"><![CDATA[attributes.maskedRequestPath]]></ee:set-variable>
+                        <ee:set-variable variableName="sourceIpAddress"><![CDATA[attributes.remoteAddress]]></ee:set-variable>
+                    </ee:variables>
+                </ee:transform>
+            </when>
+            <otherwise>
+                <ee:transform doc:name="Store Vars" doc:id="4f1873c1-f8ac-45eb-af3a-f4f4f248627e">
+                    <ee:message />
+                    <ee:variables>
+                        <ee:set-variable variableName="method"><![CDATA[attributes.method]]></ee:set-variable>
+                        <ee:set-variable variableName="uripath"><![CDATA[attributes.requestUri]]></ee:set-variable>
+                        <ee:set-variable variableName="sourceIpAddress"><![CDATA[attributes.remoteAddress]]></ee:set-variable>
+                        <ee:set-variable variableName="businessKey"><![CDATA[%dw 2.0
+import * from dw::core::Strings
+output application/json skipNullOn = "everywhere"
+
+fun replaceWithChar(data, character, repeatNum, sizeOfMaskString) = 
+	data replace  data with repeat(character, sizeOfMaskString)
+
+fun showLast4(inputData) = 
+    replaceWithChar(
+        substring(inputData,0, sizeOf(inputData)-4),
+        "X", sizeOf(inputData), sizeOf(inputData)-4) 
+        ++ last(inputData, 4)
+---
+if(attributes.relativePath ~= "/anypoint/users") {"Users":"Anypoint"}
+else if(attributes.relativePath ~= "/dnaDbAccountDetailInquiry") {"accountNumber": showLast4(payload.accountNumber) default ""}	 
+else if(attributes.relativePath ~= "/dnaDbAccountLockoutList") {"accountNumber": showLast4(payload.accountNumber) default ""}
+else if(attributes.relativePath ~= "/RetrieveMonthEndBalance") {"accountNumber": showLast4(payload.accountNumber) default ""}
+else if(attributes.relativePath ~= "/DNADBGetAccountLimits" or attributes.relativePath ~= "/DNADBMrtgTaxInsurDtls" or attributes.relativePath ~= "/DNADBAccountYTDHistInquiry" or attributes.relativePath ~= "/DNADBAccountTransactionHistory") {"accountNumber": showLast4(payload.AccountNbr) default ""}
+else if(attributes.relativePath ~= "/GetAcctsAuthorizedPersons") if (payload.accounts is Array)  {"accountNumber": payload.accounts.accountNumber map ((item) -> showLast4(item)) default ""}
+																	else   {"accountNumber": showLast4(payload.accounts.accountNumber) default ""}	 
+else if(attributes.relativePath ~= "/dnaDbPersonWarningList" or attributes.relativePath ~= "/DNAGetAccountsByPerson" or attributes.relativePath ~= "/DNAGetMemberDetails" or attributes.relativePath ~= "/getCreditCardDetails") {"personNumber": showLast4(payload.personNumber) default ""}
+else if(attributes.relativePath ~= "/accountReactivation") {"accountNumber": showLast4(payload.accountNo) default "", "personNumber": showLast4(payload.personNo) default ""}	 
+else if(attributes.relativePath ~= "/delinkDrawAccounts") {"accountNumbers": payload.drawAccounts.accountNumbers splitBy (",") map ((item) -> showLast4(item)) joinBy  "," default ""}	
+else if(attributes.relativePath ~= "/accountRefresh" or attributes.relativePath ~= "/GetMemberAccountInfo") {"EntityTypeCode": payload.EntityTypeCode default "", "EntityNumber": showLast4(payload.EntityNumber) default ""}
+else if(attributes.relativePath ~= "/GetMemberInfo") {"EntityTypeCode": payload.EntityTypeCode default "", "EntityNumber": showLast4(payload.EntityNumber) default ""}
+else if(attributes.relativePath ~= "/GetMembershipInfo") {"MemberNo": showLast4(payload.MemberNo) default ""}
+else if(attributes.relativePath ~= "/GetPersonFlags") {"personNo": showLast4(payload.personNo) default ""}	
+else if(attributes.relativePath ~= "/getFundDetails") {"accountNo": showLast4(payload.accountNo) default ""}	
+else if(attributes.relativePath ~= "/getLateChargeMtgAccount" or attributes.relativePath ~= "/getEntityAccount") {"accountNo": showLast4(payload.accountNo) default ""}	
+else if(attributes.relativePath ~= "/getAvailableBalance") {"accountNo": showLast4(payload.accountNo) default ""}
+else if(attributes.relativePath ~= "/getClearPersonVerification") {"personNumber": showLast4(payload.individualPersonNo) default ""}
+else if(attributes.relativePath ~= "/GetCashBoxList") {  
+"personNumber": if(payload.requests.requestBase is Array) payload.requests.requestBase.personNumber map ((item) -> showLast4(item)) joinBy  "," default ""
+				else showLast4(payload.requests.requestBase.personNumber) default ""}
+else if(attributes.relativePath ~= "/DNAUserFieldInfo") {"entityType": payload.requests.requestBase.entityType default ""}
+else if(attributes.relativePath ~= "/fuzzyMatch") {"matchType": payload.matchType, 
+	"string1": payload.string1 splitBy (";") map ((item) -> showLast4(item)) joinBy (";"),
+    "string2": payload.string2 splitBy (";") map ((item) -> showLast4(item)) joinBy (";")
+}
+else if(!isEmpty(payload.acctNbr) or 
+	!isEmpty(payload.AccountNumber) or 
+	!isEmpty(payload.loanAccountNumber) or 
+	!isEmpty(payload.personNo) or
+    !isEmpty(payload.personNumber) or
+    !isEmpty(payload.accountNumber) or
+    !isEmpty(payload.memberNumber) or
+	(!isEmpty(payload.requests.requestBase.accountNumber) and !(payload.requests.requestBase.accountNumber is Array)) or 
+	!isEmpty(payload.requests.requestBase.lockOutRequests.lockOutRequest.accountNumber)) 
+{   "AccountNumber": showLast4(payload.AccountNumber) default null,
+	"loanAccountNumber": showLast4(payload.loanAccountNumber) default null, 
+	"personNo": showLast4(payload.personNo) default null, 
+    "personNumber": showLast4(payload.personNumber) default null, 
+    "memberNumber": showLast4(payload.memberNumber) default null, 
+	"acctNbr": showLast4(payload.acctNbr) default null, 
+    "accountNumber": showLast4(payload.accountNumber) default null,
+	"accountNumber": showLast4(payload.requests.requestBase.accountNumber) default null, 
+	"accountNumber": showLast4(payload.requests.requestBase.lockOutRequests.lockOutRequest.accountNumber) default null,
+	"AccountNumber": showLast4(payload.requests.requestBase.AllotmentRequests.AllotmentRequest.AccountNumber) default null
+}
+else if(!isEmpty(payload.requests.requestBase.accountNumber) and 
+	(payload.requests.requestBase.accountNumber is Array)
+){"accountNumbers": payload.requests.requestBase.accountNumber map ((item) -> showLast4(item)) joinBy  "," default ""}
+
+else if(attributes.relativePath ~= "/GetAlkamiStmtAccounts") {"MemberIdNum": showLast4(payload.MemberIdNum) default ""}
+else if(attributes.relativePath ~= "/GetPreapproval") {"SocSecNumber": showLast4(payload.Application.ApplicantDemographic.SocSecNumber) default ""}
+else if(attributes.relativePath ~= "/GetDNAEntityAccountInfo") if (!isEmpty(attributes.headers.transactionKey)) ({"TransactionKey": attributes.headers.transactionKey}) else {"accountNo": showLast4(payload.DNARequest.accountNumber) default ""}
+else if(attributes.relativePath ~= "/ReverseTransactions" or attributes.relativePath ~= "ServiceFeeTransactions") {"requestId": payload.requestId default ""}
+else if(attributes.relativePath ~= "/generateOverrideServiceToken") {"user_id": showLast4(payload.user_id) default ""}
+else if(attributes.relativePath ~= "/generateServiceToken") {"service_account_id": showLast4(payload.service_account_id) default ""}
+
+else if(attributes.relativePath ~= "/DNAEntityAttribHistMaintenance") {"EntityNumber": showLast4(payload.requests.requestBase.EntityNumber) default ""}
+else if(attributes.relativePath ~= "/DNAReceivablesList") {"accountNumber": showLast4(payload.transactions.transaction.accountNumber[0]) default ""}
+else if(attributes.relativePath ~= "/DNAPendingAccountTransaction") {"accountNumber": showLast4(payload.requests.requestBase.AccountNumber[0]) default ""}
+else if(attributes.relativePath ~= "/DNAGeneratedTransactionsCalculationInquiry") {"accountNumber": showLast4(payload.requests.requestBase.accountNumber) default ""}
+else if(attributes.relativePath ~= "/getDepositAccountStatus" or attributes.relativePath ~= "/getSystemName" or attributes.relativePath ~= "/getOLBStatus") {"referenceCode": showLast4(payload.referenceCode) default ""}
+else if(attributes.relativePath ~= "/getDepositProductAccountsListByPersonNbr") {"dnaPersonNumber": showLast4(payload.dnaPersonNumber) default ""}
+else if(attributes.relativePath ~= "/GetPersonNumberFromSSN") {"ssn": showLast4(payload.ssn) default ""}
+else if(attributes.relativePath ~= "/DNAPersonWarningMaintenance") {"noteNumber": if (payload.requests.requestBase.warnings.warningRequest is Array)
+  		showLast4(payload.requests.requestBase.warnings.warningRequest.noteNumber[0]) default ""
+  		else
+		showLast4(payload.requests.requestBase.warnings.warningRequest.noteNumber)  default ""
+}
+else if(attributes.relativePath ~= "/DNAOrgSearch") {"MemberNumber": showLast4(payload.MemberNumber) default ""}
+else if(attributes.relativePath ~= "/getNadaData") {"year": showLast4(payload.year) default ""}
+else if(attributes.relativePath ~= "/DNAPersonSearch" or attributes.relativePath ~= "/DNAPersonMaintenance" or attributes.relativePath ~= "/v1/DNAPersonMaintenance" or attributes.relativePath ~= "/DNAPersonDetailInquiry" or attributes.relativePath ~= "/v1/DNAPersonDetailInquiry") {"personNumber": showLast4(payload.requests.requestBase.personNumber) default ""}
+
+else if(attributes.relativePath ~= "/DNAOrgDetailInquiry") {"orgNumber": showLast4(payload.requestBase.orgNumber) default ""}
+else if(attributes.relativePath ~= "/DNAPersonWarningList") {"PersonNbr": showLast4(payload.requests.requestBase.PersonNbr) default ""}
+else if(attributes.relativePath ~= "/DNAPersonAgreementInquiry" or attributes.relativePath ~= "/dnaNoteMaintenance") {"entityNumber": showLast4(payload.requests.requestBase.entityNumber) default ""}
+else if(attributes.relativePath ~= "/DNANoteInquiry") {"entityNumber": showLast4(payload.requests.requestBase.entityNumber joinBy "") default ""}
+
+else if(attributes.relativePath ~= "/GetEmailByPersonNbr" or attributes.relativePath ~= "/UpdateDrawAccount") {"personNbr": showLast4(payload.personNbr) default ""}
+else if(attributes.relativePath ~= "/DNAOrgMaintenance" or attributes.relativePath ~= "/v1/DNAOrgMaintenance") {"OrgNumber": showLast4(payload.OrgNumber) default ""}
+else if(attributes.relativePath ~= "/DNARepetitiveTransferMaintenance") {"BalanceTypeCode": if(typeOf(payload.requests.requestBase.AllotmentRequests.AllotmentRequest) ~= "Array") (payload.requests.requestBase.AllotmentRequests.AllotmentRequest.BalanceTypeCode)[0] default "" else(payload.requests.requestBase.AllotmentRequests.AllotmentRequest.BalanceTypeCode default "")}
+else if(attributes.relativePath ~= "/DNARepetitiveTransferList") {"accountNumber": showLast4(payload.transactions.transaction.accountNumber) default ""}
+else if(attributes.relativePath ~= "/getOrgWarnFlags") {"orgNumber": showLast4(payload.orgNumber) default ""}
+
+else if(attributes.relativePath ~= "/DNACardAgreementMaintenance") {"personNumber": if((payload.requests.requestBase.person.personNumber[0]) != null) ( showLast4(payload.requests.requestBase.person.personNumber)default "") else (showLast4 (payload.requests.requestBase.person.personNumber) default "")}
+else if(attributes.relativePath ~= "/DNAMinorChangeMaintenance") {"acctNbr": showLast4(payload.requests.requestBase.Accounts.account.acctNbr) default ""}
+else if(attributes.relativePath ~= "/DNACodeTableInquiry") {"tableName": showLast4(payload.requests.requestBase.tableName) default ""}
+else if(attributes.relativePath ~= "/ValidateCCAccount") {"memberNbr": showLast4(payload.memberNbr) default ""}
+else if(attributes.relativePath ~= "/DNADBPersonSearch") {"memberNbr": showLast4(payload.MemberNbr) default ""}
+else if(attributes.relativePath ~= "/DNAAccountWithholdMaintenance") {"AccountNumber": showLast4(payload.requests.requestBase.AccWithholdingMaintenanceReq.AccountWithholdingRequest.AccountWithholding.AccountNumber) default ""}
+else if(attributes.relativePath ~= "/DNAAccountWarningMaintenance") {"AccountNumber": showLast4(payload.requests.requestBase.accountWarnings.accountWarningRequest.accountNumber) default ""}
+else if(attributes.relativePath ~= "/DNAAccountList") {"entityNumber": showLast4(payload.requests.requestBase.entityNumber) default ""}
+else if(attributes.relativePath ~= "/DNAAccountLoanDetailInquiry") {"AccountNumber": showLast4(payload.requests.requestBase.accountLoanDetails.accountLoanDetailRequest.AccountNumber) default ""}
+else if(attributes.relativePath ~= "/GetLoanDetails") {"GetLoanDetails": showLast4(payload.loanClosedDate) default ""}
+
+else "unknown request"]]></ee:set-variable>
+                        <ee:set-variable variableName="ReqId"><![CDATA[%dw 2.0
+output application/json
+---
+if (attributes.requestUri contains 'anypoint') correlationId
+else if (!isEmpty(payload.requestId)) payload.requestId 
+else if(!isEmpty(payload.messageID)) payload.messageID 
+else correlationId default uuid()]]></ee:set-variable>
+                        <ee:set-variable variableName="maskedReqPath"><![CDATA[attributes.maskedRequestPath]]></ee:set-variable>
+                    </ee:variables>
+                </ee:transform>
+				<ee:transform doc:name="Trx_remove_null" doc:id="7c6568e5-b1d2-4ef7-a9bc-2680f11b319c" >
+					<ee:message >
+						<ee:set-payload ><![CDATA[%dw 2.0
+output application/json skipNullOn="everywhere"
+---
+payload]]></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+            </otherwise>
+        </choice>
+        <async doc:name="Async" doc:id="1f866f56-68d5-4af8-a39a-a22e617c538e">
+            <ee:transform doc:name="set log variables" doc:id="acae6d1c-8ad0-4cef-aecb-80ce52de9e28">
+                <ee:message />
+                <ee:variables>
+                    <ee:set-variable variableName="logmessage"><![CDATA["Start " ++(flow.name as String)]]></ee:set-variable>
+                    <ee:set-variable variableName="requestReceivedTime"><![CDATA[now()]]></ee:set-variable>
+                    <ee:set-variable variableName="eventStatus"><![CDATA['success']]></ee:set-variable>
+                    <ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+                </ee:variables>
+            </ee:transform>
+            <flow-ref doc:name="Flow Reference: common-logger" doc:id="2da13b35-889e-4514-954b-b4809345ee0b" name="common-logger" />
+        </async>
+        <apikit:router config-ref="ft-utility-api-config" />
+        <async doc:name="Async" doc:id="05c08eb5-2ca6-47c4-96f3-fda85fef2cbb">
+            <ee:transform doc:name="set log variables" doc:id="27cec219-8b80-4a49-9da3-36e5e3680336">
+                <ee:message />
+                <ee:variables>
+                    <ee:set-variable variableName="logmessage"><![CDATA["End " ++(flow.name as String)]]></ee:set-variable>
+                    <ee:set-variable variableName="requestReceivedTime"><![CDATA[now()]]></ee:set-variable>
+                    <ee:set-variable variableName="eventStatus"><![CDATA['success']]></ee:set-variable>
+                    <ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+                </ee:variables>
+            </ee:transform>
+            <flow-ref doc:name="Flow Reference: common-logger" doc:id="8334d2ca-f77e-4f4d-a6ba-5596f564b935" name="common-logger" />
+        </async>
+        <error-handler ref="global-error-handler-http" />
+    </flow>
+    <flow name="ft-utility-api-console">
+        <http:listener config-ref="ft-utility-api-httpListenerConfig" path="/console/*">
+            <http:response statusCode="#[vars.httpStatus default 200]">
+                <http:headers><![CDATA[#[vars.outboundHeaders default {}]]]></http:headers>
+            </http:response>
+            <http:error-response statusCode="#[vars.httpStatus default 500]">
+                <http:body><![CDATA[#[payload]]]></http:body>
+                <http:headers><![CDATA[#[vars.outboundHeaders default {}]]]></http:headers>
+            </http:error-response>
+        </http:listener>
+        <apikit:console config-ref="ft-utility-api-config" />
+        <error-handler>
+            <on-error-propagate type="APIKIT:NOT_FOUND">
+                <ee:transform>
+                    <ee:message>
+                        <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{message: "Resource not found"}]]></ee:set-payload>
+                    </ee:message>
+                    <ee:variables>
+                        <ee:set-variable variableName="httpStatus">404</ee:set-variable>
+                    </ee:variables>
+                </ee:transform>
+            </on-error-propagate>
+        </error-handler>
+    </flow>
+    <flow name="post:\email:application\json:ft-utility-api-config">
+        <flow-ref doc:name="email-implFlow" doc:id="037d3883-3bf8-4897-b34b-8b7813eb23fe" name="email-implFlow" />
+        <error-handler ref="global-error-handler-http" />
+    </flow>
+    <flow name="get:\anypoint\users:ft-utility-api-config">
+        <ee:transform doc:name="Transform Message" doc:id="4ebd1475-e882-418d-8332-93cb476d8877">
+            <ee:message />
+            <ee:variables>
+                <ee:set-variable variableName="limit"><![CDATA[attributes.queryParams.'limit']]></ee:set-variable>
+            </ee:variables>
+        </ee:transform>
+        <flow-ref doc:name="get-users-impl-sub-flow" doc:id="b9cab019-3c52-4f5e-a118-ebe1e708ea70" name="get-users-impl-sub-flow" />
+    </flow>
+    <flow name="post:\DNADBAccountTransactionHistory:ft-utility-api-config" doc:id="a939a053-6c12-46c4-97c0-7a12e3907cb5">
+        <flow-ref doc:name="dna-DBAccountTransactionHistory-flow" doc:id="befb452f-f8cd-4c4a-ae39-411af81b87a3" name="dna-DBAccountTransactionHistory-flow" />
+    </flow>
+    <flow name="post:\dnaDbAccountDetailInquiry:ft-utility-api-config" doc:id="d3ef48d0-d803-4024-b4b9-decaf0a2733b">
+        <flow-ref doc:name="call dna-db-account-detail-inquiry" doc:id="d545540c-0fa7-4a3d-bf93-731fe6582160" name="dna-db-account-detail-inquiry" />
+    </flow>
+    <flow name="post:\dnaDbAccountLockoutList:ft-utility-api-config" doc:id="3a70b08a-a3e1-405a-b90b-d7a3a915c387">
+        <flow-ref doc:name="call dna-db-account-lockout-list" doc:id="a67fa946-186d-4308-b4b2-8303d8c3c2b6" name="dna-db-account-lockout-list" />
+    </flow>
+    <flow name="post:\dnaDbPersonWarningList:ft-utility-api-config" doc:id="ca5bc79e-d01f-489c-a575-e5eee79f759d">
+        <flow-ref doc:name="call dna-db-person-warning-list" doc:id="05d9b92b-f265-4824-aa21-ea352444f19e" name="dna-db-person-warning-list" />
+    </flow>
+    <flow name="post:\DNADBAccountYTDHistInquiry:ft-utility-api-config" doc:id="1d5dbad5-d523-4ea2-8748-00beaeb91ffb">
+        <flow-ref doc:name="dna-DbAccountYTDHistInquiry-flow" doc:id="20953126-e322-4f61-9e27-5b9881b8421f" name="dna-DbAccountYTDHistInquiry-flow" />
+    </flow>
+    <flow name="post:\DNADBMrtgTaxInsurDtls:ft-utility-api-config" doc:id="2967bb7a-0342-435b-a986-f957aa861b99">
+        <flow-ref doc:name="call dna-DNADBMrtgTaxInsurDtls" doc:id="510158d6-6853-4277-9bc1-ce0b0e7f089c" name="dna-DNADBMrtgTaxInsurDtls" />
+    </flow>
+    <flow name="post:\DNADBPersonSearch:ft-utility-api-config" doc:id="d76b64ec-b97e-49b7-8767-6f9f08dbb43b">
+        <flow-ref doc:name="call dna-DNADBPersonSearch" doc:id="9dc6795f-4318-4385-9db7-b1ba0aec9fd9" name="dna-DNADBPersonSearch" />
+    </flow>
+    <flow name="post:\DNADBGetAccountLimits:ft-utility-api-config" doc:id="02c32208-afd6-4764-a5a2-d2c1ecac18f9">
+        <flow-ref doc:name="dna-db-get-account-limits" doc:id="1328212b-b2ee-4e99-977e-f104809fc8bb" name="dna-db-get-account-limits" />
+    </flow>
+    <flow name="post:\accountFlags:ft-utility-api-config">
+        <flow-ref doc:name="dna-sp-get-account-flags" doc:id="ca1778b0-63e8-4e4c-8315-47612e842143" name="dna-sp-get-account-flags" />
+    </flow>
+    <flow name="post:\GetDebitCardDetails:ft-utility-api-config">
+        <flow-ref doc:name="dna-sp-get-debit-card-details" doc:id="0a3dd212-d8ba-426d-9ae4-77d6f2f0633e" name="dna-sp-get-debit-card-details" />
+    </flow>
+    <flow name="post:\GetAccountRoles:application\json:ft-utility-api-config">
+        <logger level="INFO" message="post:\GetAccountRoles:application\json:ft-utility-api-config" />
+        <flow-ref doc:name="dna-db-get-account-roles" doc:id="2058396f-434a-431f-910d-29d7b944b99f" name="dna-db-get-account-roles" />
+    </flow>
+    <flow name="post:\GetAcctsAuthorizedPersons:application\json:ft-utility-api-config" doc:id="7d49c868-cb08-4322-87af-b9579b9ffdb9">
+        <flow-ref doc:name="dna-db-get-account-person-roles" doc:id="3c9b4f03-cc31-4c00-afc2-dfa6143dc227" name="dna-db-get-account-person-roles" />
+    </flow>
+    <flow name="post:\accountReactivation:ft-utility-api-config" doc:id="629ade7c-6be9-4bc9-b577-80bd5e012eff">
+        <flow-ref doc:name="call account-reactivation" doc:id="45ae4495-c9b8-4fb1-a9b5-87f788dee3af" name="account-reactivation" />
+    </flow>
+    <flow name="post:\delinkDrawAccounts:ft-utility-api-config" doc:id="dba629b6-1c13-4f6d-b383-102c350b0993">
+        <ee:transform doc:name="set RequestId" doc:id="b73bae3a-b2bf-4bb3-9946-4167cc0c3229">
+            <ee:message />
+            <ee:variables>
+                <ee:set-variable variableName="reqId"><![CDATA[payload.drawAccounts.requestId]]></ee:set-variable>
+            </ee:variables>
+        </ee:transform>
+        <flow-ref doc:name="call delink-draw-accounts" doc:id="4d92cf65-1223-4692-922d-5e08b3ef9b81" name="delink-draw-accounts" />
+    </flow>
+    <flow name="post:\accountRefresh:ft-utility-api-config" doc:id="4592b0c3-2cfc-41e5-a3d1-7ccd2d3dee19">
+        <flow-ref doc:name="call account-refresh" doc:id="67c73551-e019-4cfc-a6ff-0d544bea8094" name="account-refresh" />
+    </flow>
+    <flow name="post:\dnaDbAutoPaymentsAccounts:application\json:ft-utility-api-config">
+        <flow-ref doc:name="dna-db-autopayment_account" doc:id="89b785e2-10a8-457d-ad6a-391166b744c7" name="dna-db-autopayment_account" />
+    </flow>
+    <flow name="post:\GetLoanDetails:application\json:ft-utility-api-config">
+        <logger level="INFO" message="post:\GetLoanDetails:application\json:ft-utility-api-config" />
+        <flow-ref doc:name="dna-sp-get-loan-details" doc:id="b6fd810a-6292-40ab-ae2c-9b146089b0f6" name="dna-sp-get-loan-details" />
+    </flow>
+    <flow name="post:\GetMemberAccountInfo:application\json:ft-utility-api-config">
+        <logger level="INFO" message="post:\GetMemberInfo:application\json:ft-utility-api-config" />
+        <flow-ref doc:name="dna-get-member-info-flow" doc:id="635751e8-b63e-4a96-afc5-38f33c8a76a1" name="dna-get-member-info-flow" />
+    </flow>
+    <flow name="post:\GetMembershipInfo:application\json:ft-utility-api-config">
+        <flow-ref doc:name="dna-get-membership-info-flow" doc:id="fce0a3f8-51da-47bf-bd91-83b44e6ac9d6" name="dna-get-membership-info-flow" />
+    </flow>
+    <flow name="post:\GetPersonFlags:application\json:ft-utility-api-config">
+        <flow-ref doc:name="dna-get-person-flags-flow" doc:id="b7b65020-d511-44c3-ad8f-86c234887f76" name="dna-get-person-flags-flow" />
+    </flow>
+    <flow name="post:\getAvailableBalance:ft-utility-api-config" doc:id="b02e5e58-166f-4bfd-ac0a-e1172471ebbd">
+        <flow-ref doc:name="call get-available-balance" doc:id="04eefab8-e80e-4849-aad8-a35924356ff0" name="get-available-balance" />
+    </flow>
+    <flow name="post:\GetProfileUpdateStatus:application\json:ft-utility-api-config">
+        <flow-ref doc:name="get-profile-update-status" doc:id="694b2865-6a40-486a-b417-181b19a77ec5" name="get-profile-update-status" />
+    </flow>
+    <flow name="post:\GetVehicleDetails:application\json:ft-utility-api-config">
+        <flow-ref doc:name="get-vehicle-details" doc:id="74ca1397-6f49-4f7a-9831-0814a36dff38" name="get-vehicle-details" />
+    </flow>
+    <flow name="post:\getLateChargeMtgAccount:ft-utility-api-config" doc:id="e3b0b098-12c2-42b5-9c65-9245a42cacc7">
+        <flow-ref doc:name="call get-late-charge-mtg-account" doc:id="8893daa9-83ac-4db4-9c4a-50097cb17023" name="get-late-charge-mtg-account" />
+    </flow>
+    <flow name="post:\getEntityAccount:ft-utility-api-config" doc:id="47cbdb76-43ea-4215-96a2-fcd598f95d82">
+        <flow-ref doc:name="call get-entity-account" doc:id="c0901de2-cca7-4915-873f-8e69cccd4d1b" name="get-entity-account" />
+    </flow>
+    <flow name="post:\validatePersonId:ft-utility-api-config" doc:id="f361a912-299c-4569-a63b-a6c888a92b18">
+        <flow-ref doc:name="call validate-person-id" doc:id="3df99046-1ca7-4350-9519-a5eb854fe2b6" name="validate-person-id" />
+    </flow>
+    <flow name="post:\getCCAccounts:ft-utility-api-config" doc:id="db30110a-3714-4de0-a64e-63789b650208">
+        <flow-ref doc:name="call get-cc-accounts" doc:id="d4557255-a491-496d-bc31-cfae322c15cf" name="get-cc-accounts" />
+    </flow>
+    <flow name="post:\DNADBGetWaivedTrx:application\json:ft-utility-api-config">
+        <logger level="INFO" message="post:\DNADBGetWaivedTrx:application\json:ft-utility-api-config" />
+        <flow-ref doc:name="dna-sp-get-waivedtransactions" doc:id="4b60daaa-27e6-489b-ae90-95737bde6340" name="dna-sp-get-waivedtransactions" />
+    </flow>
+    <flow name="post:\getCreditCardDetails:application\json:ft-utility-api-config">
+        <logger level="INFO" message="post:\getCreditCardDetails:application\json:ft-utility-api-config" />
+        <flow-ref doc:name="dna-sp-get-creditcard-details" doc:id="c3c6a5f1-8993-47cd-b1f5-dcfa7d66c890" name="dna-sp-get-creditcard-details" />
+    </flow>
+    <flow name="post:\UpdateDueDay:application\json:ft-utility-api-config">
+        <flow-ref doc:name="update-due-day" doc:id="2fd17ff2-0c69-44c4-b748-8001674c2784" name="update-due-day" />
+    </flow>
+    <flow name="post:\RetrieveMonthEndBalance:application\json:ft-utility-api-config" doc:id="dba759ea-c7ad-4f75-b828-3124fcc6ab95">
+        <logger level="INFO" doc:name="Logger" doc:id="bd740ad7-4e71-4dea-9ec7-dd162b4d5c46" message="post:\RetrieveMonthEndBalance:application\json:ft-utility-api-config" />
+        <flow-ref doc:name="dna-db-RetrieveMonthEndBalance-flow" doc:id="05dc6415-6965-4cfb-827d-cd9695fe5460" name="dna-db-RetrieveMonthEndBalance-flow" />
+    </flow>
+    <flow name="post:\DNAAccountHoldsInquiry:application\json:ft-utility-api-config" doc:id="c09a2d08-831d-4807-9f2a-30389600dd05">
+        <logger level="INFO" doc:name="Logger" doc:id="13f88901-e08a-41d6-bfc3-fe72fa3c6b11" message="post:\DNAAccountHoldsInquiry:application\json:ft-utility-api-config" />
+        <flow-ref doc:name="dna-core-DNAAccountHoldsInquiryFlow" doc:id="8bbe7001-66c6-4f8c-b9d4-4d3326bf09fa" name="dna-core-DNAAccountHoldsInquiryFlow" />
+    </flow>
+    <flow name="post:\DNAAccountLoanDetailInquiry:application\json:ft-utility-api-config" doc:id="81b7098e-9903-4b00-ad2d-f717d6b7cd67">
+        <logger level="INFO" doc:name="Logger" doc:id="3f3cfd41-050c-40bd-b760-b44f2c57b59b" message="post:\DNAAccountLoanDetailInquiry:application\json:ft-utility-api-config" />
+        <flow-ref doc:name="dna-core-DNAAccountLoanDetailInquiryFlow" doc:id="72718da5-1b44-4e4b-b7e2-2228d368a710" name="dna-core-DNAAccountLoanDetailInquiryFlow" />
+    </flow>
+    <flow name="post:\DNAAccountHoldMaintenance:application\json:ft-utility-api-config" doc:id="67ea600f-c6a2-4005-b28a-038a794c57de">
+        <flow-ref doc:name="dna-core-DNAAccountHoldMaintenanceFlow" doc:id="96850e14-0d7e-4aec-88a0-4183fe33a308" name="dna-core-DNAAccountHoldMaintenanceFlow" />
+    </flow>
+    <flow name="post:\dnaCoreAuthentication:ft-utility-api-config" doc:id="de548f1c-0372-470a-863b-99d344c343f6">
+        <flow-ref doc:name="call dna-core-authentication-process" doc:id="d8194729-08d1-4ab2-8460-b6a775619b7b" name="dna-core-authentication-process" />
+    </flow>
+    <flow name="post:\DNAAccountList:application\json:ft-utility-api-config" doc:id="37757978-9009-47f6-b52b-91338f59b5cc">
+        <logger level="INFO" doc:name="Logger" doc:id="ab5826bd-2780-48f4-ab1f-f07ffa293751" message="post:\DNAAccountList:application\json:ft-utility-api-config" />
+        <flow-ref doc:name="dna-core-DNAAccountListFlow" doc:id="df6c2a21-567f-4cff-b8df-a3e6a5ebdb59" name="dna-core-DNAAccountListFlow" />
+    </flow>
+    <flow name="post:\dnaAccountPayOffPayDown:application\json:ft-utility-api-config" doc:id="85d6a70d-a49e-4068-80cf-bafc07af6afc">
+        <flow-ref doc:name="dna-core-AccountPayOffPayDown" doc:id="88acae1a-3c13-4ec0-937f-bfc4ece5f9a2" name="dna-core-AccountPayOffPayDown" />
+    </flow>
+    <flow name="post:\DNAAccountLockoutMaintenance:application\json:ft-utility-api-config">
+        <flow-ref doc:name="DNAAccountLockoutMaintenance_Sub_Flow" doc:id="5dd81240-0bf1-4c7a-b86e-8678d948b89c" name="dna-core-DNAAccountLockoutMaintenanceFlow" />
+    </flow>
+    <flow name="post:\DNAAccountLockoutList:application\json:ft-utility-api-config" doc:id="9113f15b-8dad-487c-9d3b-ba33a76bb7ec">
+        <flow-ref doc:name="DNAAccountLockoutList_Sub_Flow" doc:id="eade447c-ea13-4e94-8d5c-b3724fef8c06" name="dna-core-DNAAccountLockoutListFlow" />
+    </flow>
+    <flow name="post:\DNAAccountBalanceInquiry:application\json:ft-utility-api-config" doc:id="97525403-5674-4393-b6c1-32a1de826467">
+        <logger level="INFO" doc:name="Logger" doc:id="b01d6a1b-6f09-4de8-822f-6d025fd7ca2a" message="post:\DNAAccountBalanceInquiry:application\json:ft-utility-api-config" />
+        <flow-ref doc:name="dna-core-DNAAccountBalanceInquiryFlow" doc:id="d9e28643-9e27-4e16-a2f1-acb6f9d9fb36" name="dna-core-DNAAccountBalanceInquiryFlow" />
+    </flow>
+    <flow name="post:\DNAAccountMaintenance:application\json:ft-utility-api-config">
+        <flow-ref doc:name="DNAAccountMaintenance" doc:id="da8d389f-9dcc-46df-bbf1-36e9415ed59f" name="dna-core-DNAAccountMaint-flow" />
+    </flow>
+    <flow name="post:\v2\DNAAccountMaintenance:application\json:ft-utility-api-config">
+        <flow-ref doc:name="DNAAccountMaintenance" doc:id="9e488511-482c-4dbd-b819-55b1f7199736" name="dna-core-DNAAccountMaint-flow" />
+    </flow>
+    
+    <flow name="post:\dnaAccountRestrictionsList:application\json:ft-utility-api-config" doc:id="2f6e82c4-db62-4ff6-8dd3-54235578694c">
+        <flow-ref doc:name="dna-core-AccountRestrictionsList" doc:id="910aadc0-1934-4a27-840b-b757a98e6d74" name="dna-core-AccountRestrictionsList" />
+    </flow>
+    <flow name="post:\DNAAccountWarningMaintenance:application\json:ft-utility-api-config">
+        <logger level="INFO" message="post:\DNAAccountWarningMaintenance:application\json:ft-utility-api-config" />
+        <flow-ref doc:name="DNAAccountWarningMaintenance" doc:id="a332b632-adbc-437a-b5a7-a635d5de1c6e" name="DNAAccountWarningMaintenance" />
+    </flow>
+    <flow name="post:\DNAAccountWithholdMaintenance:application\json:ft-utility-api-config">
+        <logger level="INFO" message="post:\DNAAccountWithholdMaintenance:application\json:ft-utility-api-config" />
+        <flow-ref doc:name="DNAAccountWithholdMaintenance" doc:id="99bf5fcd-27fe-41fd-995f-a4ddc41649dd" name="DNAAccountWithholdMaintenance" />
+    </flow>
+    <flow name="post:\dnaAccountStopPaymentMaintenance:application\json:ft-utility-api-config" doc:id="2ccf8838-20be-4bcf-858d-f780842c53d8">
+        <flow-ref doc:name="dna-core-AccountStopPaymentMaintenance" doc:id="483deed8-988f-411e-8648-470eb54b536a" name="dna-core-AccountStopPaymentMaintenance" />
+    </flow>
+    <flow name="post:\DNAAccountTransactionHistory:application\json:ft-utility-api-config">
+        <flow-ref doc:name="dna-core-DNAAccountTransactionHistoryFlow" doc:id="8ffa0114-40e6-4ff5-ba1d-4750647d4fc7" name="dna-core-DNAAccountTransactionHistoryFlow" />
+    </flow>
+    <flow name="post:\DNAAccountYTDHistoryInquiry:application\json:ft-utility-api-config" doc:id="024ec3e6-a641-46e7-8d7e-7b30e2ed09d4">
+        <logger level="INFO" doc:name="Logger" doc:id="1c714e3a-da4c-450c-a1ed-ea8ba6392fc6" message="post:\DNAAccountYTDHistoryInquiry:application\json:ft-utility-api-config" />
+        <flow-ref doc:name="dna-core-DNAAccountYTDHistoryInquiryFlow" doc:id="7418b593-94bc-4709-9329-d1ce76068ef0" name="dna-core-DNAAccountYTDHistoryInquiryFlow" />
+    </flow>
+    <flow name="post:\ValidateCCAccount:application\json:ft-utility-api-config" doc:id="66dafcd0-4317-4cf5-9fe1-3cf6079a562b">
+        <logger level="INFO" doc:name="Logger" doc:id="d0a274c4-e930-4c96-97a9-7c235f5a0df2" message="post:\ValidateCCAccount:application\json:ft-utility-api-config" />
+        <flow-ref doc:name="dna-db-ValidateCCAccount-flow" doc:id="3ec38182-9840-4e09-a32f-048a43eed24f" name="dna-db-ValidateCCAccount-flow" />
+    </flow>
+    <flow name="post:\DNAAccountDetailInquiry:application\json:ft-utility-api-config" doc:id="93582613-602d-4607-ae1a-3d0c55a12eb7">
+        <logger level="INFO" doc:name="Logger" doc:id="8bd9a19b-acb7-49f3-9524-3f077ccbf1e9" message="post:\DNAAccountYTDHistoryInquiry:application\json:ft-utility-api-config" />
+        <flow-ref doc:name="dna-core-DNAAccountDetailInquiryFlow" doc:id="0ed1ec32-054f-4a12-bbd9-91f53c887a2c" name="dna-core-DNAAccountDetailInquiryFlow" />
+    </flow>
+    <flow name="post:\DNAGetMemberDetails:application\json:ft-utility-api-config" doc:id="a5e2eea6-6391-44d7-8328-01150ed51a63">
+        <logger level="INFO" doc:name="Logger" doc:id="2bc22022-ff0e-450c-a0f5-7476732d4b17" message="post:\DNA-GetMemberDetails:application\json:ft-utility-api-config" />
+        <flow-ref doc:name="DNA-GetMemberDetails" doc:id="477fb439-4dc1-44b2-82be-66dd4fc8800c" name="DNA-GetMemberDetails" />
+    </flow>
+    <flow name="post:\DNACodeTableInquiry:application\json:ft-utility-api-config" doc:id="80cd3ddc-f33d-42f0-9df3-87f1c59becaf">
+        <logger level="INFO" doc:name="Logger" doc:id="8a4b1b91-9804-4a45-8237-92404da5ffe1" message="post:\DNA-GetMemberDetails:application\json:ft-utility-api-config" />
+        <flow-ref doc:name="DNACodeTableInquiry" doc:id="ebd19802-0ed9-4a08-8dba-9cf59d7f86d0" name="dna-core-DNACodeTableInquiry" />
+    </flow>
+    <flow name="post:\DNAGetAccountsByPerson:application\json:ft-utility-api-config" doc:id="1ae18ad0-fa87-4db7-a78e-71736f15e0bc">
+        <logger level="INFO" doc:name="Logger" doc:id="972617f7-01db-4ce0-bfaf-51c93b40b79b" message="post:\DNA-GetMemberDetails:application\json:ft-utility-api-config" />
+        <flow-ref doc:name="DNA-GetAccountsByPerson" doc:id="9bfc6e90-a76f-4fae-ad7b-5e928c41af92" name="DNA-GetAccountsByPerson" />
+    </flow>
+    <flow name="post:\DNAMonetaryTransaction:application\json:ft-utility-api-config">
+        <logger level="INFO" message="post:\DNAMonetaryTransaction:application\json:ft-utility-api-config" />
+        <flow-ref doc:name="dna-core-DNAMonetaryTransactionFlow" doc:id="e9159fd0-4631-44e1-8d6e-dac02678eb9a" name="dna-core-DNAMonetaryTransaction" />
+    </flow>
+    <flow name="post:\v2\DNAMonetaryTransaction:application\json:ft-utility-api-config">
+        <logger level="INFO" message="post:\v2\DNAMonetaryTransaction:application\json:ft-utility-api-config" />
+        <flow-ref doc:name="dna-core-DNAMonetaryTransactionFlow" doc:id="ce4ea851-ad39-423c-b51c-f3eaf7c3a548" name="dna-core-DNAMonetaryTransaction" />
+    </flow>
+    <flow name="post:\DNAMinorChangeMaintenance:application\json:ft-utility-api-config" doc:id="c99ae08f-30e8-44f0-98c4-5804081599ec">
+        <logger level="INFO" doc:name="Logger" doc:id="9852fc41-c42d-4072-93e3-e069a880ed26" message="post:\DNAMinorChangeMaintenance:application\json:ft-utility-api-config" />
+        <flow-ref doc:name="dna-core-DNAMinorChangeMaintenanceFlow" doc:id="7d546725-9230-4695-a3c5-9e2d714dddd1" name="dna-core-DNAMinorChangeManitenance" />
+    </flow>
+    <flow name="post:\DNANoteInquiry:application\json:ft-utility-api-config" doc:id="f1437525-cc71-46bc-be89-04649f81f497">
+        <logger level="INFO" message="post:\DNANoteInquiry:application\json:ft-utility-api-config" />
+        <flow-ref doc:name="dna-core-DNANoteInquiry" doc:id="18e71279-5b66-469a-835e-9e13e9165742" name="dna-core-DNANoteInquiry" />
+    </flow>
+    <flow name="post:\DNAAccExtensionSkipPaymentMaintenance:application\json:ft-utility-api-config">
+        <flow-ref doc:name="dna-core-DNAAccExtensionSkipPaymentMaintenanceFlow" doc:id="47353164-f867-4aa7-9047-0913f3e5191c" name="dna-core-DNAAccExtensionSkipPaymentMaintenanceFlow" />
+    </flow>
+    <flow name="post:\DNACardAgreementMaintenance:application\json:ft-utility-api-config">
+        <flow-ref doc:name="dna-core-DNACardAgreementMaintenanceFlow" doc:id="54575b73-2412-405a-844e-02c2aed1ff7f" name="dna-core-DNACardAgreementMaintenanceFlow" />
+    </flow>
+    <flow name="post:\DNAPersonDetailInquiry:application\json:ft-utility-api-config">
+        <logger level="INFO" message="post:\DNAPersonDetailInquiry:application\json:ft-utility-api-config" />
+        <flow-ref doc:name="dna-core-DNAPersonDetailInquiry" doc:id="395f3cf4-866a-4d64-9a24-f9fe01f315ee" name="dna-core-DNAPersonDetailInquiry" />
+    </flow>
+    <flow name="post:\GetOVDPCheckingAccountFromDNA:application\json:ft-utility-api-config">
+        <flow-ref doc:name="GetOVDPCheckingAccountFromDNA" doc:id="02d665ec-4d4c-4fd1-b58e-4d6749bb3345" name="GetOVDPCheckingAccountFromDNA" />
+    </flow>
+    <flow name="post:\getOrgWarnFlags:application\json:ft-utility-api-config">
+        <logger level="INFO" message="post:\getOrgWarnFlags:application\json:ft-utility-api-config" />
+        <flow-ref doc:name="dna-sp-get-orgwarnflags" doc:id="4c7fad60-fdff-4bfc-9be9-acf5ca1aaff3" name="dna-sp-get-orgwarnflags" />
+    </flow>
+    <flow name="post:\DNARepetitiveTransferList:application\json:ft-utility-api-config" doc:id="285b885c-f6fa-45e2-91f2-892a4d2e0af4">
+        <logger level="INFO" doc:name="Logger" doc:id="71cf821c-f625-4928-8311-4c806edea464" message="post:\DNARepetitiveTransferList:application\json:ft-utility-api-config" />
+        <flow-ref doc:name="dna-sp-DNARepetitiveList" doc:id="52b22a3e-2912-4534-8150-b5fea24cb3c4" name="dna-core-DNARepetitiveTransferListFlow" />
+    </flow>
+    <flow name="post:\DNARepetitiveTransferMaintenance:application\json:ft-utility-api-config" doc:id="217328fc-f5d9-42d7-94d8-ea7354e4da88">
+        <logger level="INFO" doc:name="Logger" doc:id="a0bea699-e6e1-478c-980c-d57a94ab4418" message="post:\DNARepetitiveTransferMaintenance:application\json:ft-utility-api-config" />
+        <flow-ref doc:name="dna-sp-DNARepetitiveMaintenance" doc:id="7cf50bf0-d987-4296-87d4-ded07058add5" name="dna-core-DNARepetitiveTransferMaintenanceFlow" />
+    </flow>
+    <flow name="post:\UpdateOverdraftOptInOut:application\json:ft-utility-api-config" doc:id="26e8ad12-fa48-468c-90af-cec53365ea63">
+        <flow-ref doc:name="UpdateOverdraftOptInOut" doc:id="b8ca3a19-326c-4ee0-a4a8-90fc5ae969bf" name="UpdateOverdraftOptInOut" />
+    </flow>
+    <flow name="post:\DNAOrgMaintenance:application\json:ft-utility-api-config">
+        <logger level="INFO" message="post:\DNAOrgMaintenance:application\json:ft-utility-api-config" />
+        <flow-ref doc:name="dna-core-DNAOrgMaintenance" doc:id="a461f580-a2de-4435-b7d4-88e4ed470cb3" name="dna-core-DNAOrgMaintenance" />
+    </flow>
+    <flow name="post:\v1\DNAOrgMaintenance:application\json:ft-utility-api-config">
+        <logger level="INFO" message="post:\DNAOrgMaintenance:application\json:ft-utility-api-config" />
+        <flow-ref doc:name="dna-core-DNAOrgMaintenance" doc:id="d2a287dc-172a-458d-91d3-474cf42eac27" name="dna-core-DNAOrgMaintenance" />
+    </flow>
+    <flow name="post:\dnaNoteMaintenance:application\json:ft-utility-api-config" doc:id="f2291915-3f84-4c9d-b570-03419ea0fa2f">
+        <flow-ref doc:name="dna-core-NoteMaintenance" doc:id="68e6ade4-b547-4a99-a13f-43e896e8fbb4" name="dna-core-NoteMaintenance" />
+    </flow>
+    <flow name="post:\UpdateDrawAccount:application\json:ft-utility-api-config" doc:id="33242d6e-bec3-4f0c-a0f4-82292ce87c7b">
+        <flow-ref doc:name="UpdateDrawAccount" doc:id="6dd5aa7c-3392-462b-942c-d7a897a47b79" name="UpdateDrawAccount" />
+    </flow>
+    <flow name="post:\GetEmailByPersonNbr:application\json:ft-utility-api-config" doc:id="b43b08b1-2278-429b-a82c-09c67a9b7ea5">
+        <flow-ref doc:name="GetEmailByPersonNbr" doc:id="6ec845e6-d878-4655-8809-6d1cca18ae41" name="GetEmailByPersonNbr" />
+    </flow>
+    <flow name="post:\DNAPersonAgreementInquiry:application\json:ft-utility-api-config" doc:id="75feb27f-fcb1-462c-bfa0-f9e154129f64">
+        <logger level="INFO" message="post:\DNAPersonAgreementInquiry:application\json:ft-utility-api-config" />
+        <flow-ref doc:name="dna-core-DNAPersonAgreementInquiry" doc:id="a4143ba5-72a4-44c8-9948-ec4337992eeb" name="dna-core-DNAPersonAgreementInquiry" />
+    </flow>
+    <flow name="post:\DNAPersonWarningList:application\json:ft-utility-api-config" doc:id="8698f5a1-db19-48bb-9a52-cadc3667bf4a">
+        <flow-ref doc:name="dna-core-DNAPersonWarningList" doc:id="c38618f7-9c0b-48c6-8dd5-ed1cbd6ba279" name="dna-core-DNAPersonWarningList" />
+    </flow>
+    <flow name="post:\getClearPersonVerification:application\json:ft-utility-api-config">
+        <logger level="INFO" message="post:\getClearPersonVerification:application\json:ft-utility-api-config" />
+        <flow-ref doc:name="dna-sp-get-clearPersonverification" doc:id="77820da9-0864-4016-909a-fd32a88ac82d" name="dna-sp-get-clearPersonverification" />
+    </flow>
+    <flow name="post:\DNATransactionHistoryInquiryWithBalance:application\json:ft-utility-api-config">
+        <flow-ref doc:name="DNATransactionHistoryInquiryWithBalance" doc:id="bc2a7927-cde4-4689-92fe-70fa83add17d" name="dna-core-DNATransactionHistoryInquiryWithBalance" />
+    </flow>
+    <flow name="post:\DNAPersonMaintenance:application\json:ft-utility-api-config">
+        <logger level="INFO" message="post:\DNAPersonMaintenance:application\json:ft-utility-api-config" />
+        <flow-ref doc:name="dna-core-DNAPersonMaintenance" doc:id="29352821-bc85-4bcc-893a-c82d0472b753" name="dna-core-DNAPersonMaintenance" />
+    </flow>
+    <flow name="post:\v1\DNAPersonMaintenance:application\json:ft-utility-api-config">
+        <logger level="INFO" message="post:\DNAPersonMaintenance:application\json:ft-utility-api-config" />
+        <flow-ref doc:name="dna-core-DNAPersonMaintenance" doc:id="0e9d39a4-1322-4d66-b6d9-90448e4c3d51" name="dna-core-DNAPersonMaintenance" />
+    </flow>
+	<flow name="post:\fuzzyMatch:application\json:ft-utility-api-config" doc:id="b72646a7-3782-40f9-99df-db826d0d66d7" >
+		<flow-ref doc:name="fuzzy-match-main-flow" doc:id="02b2a07a-0a0b-41e7-b729-bc88f97a9e5d" name="fuzzy-match-main-flow" />
+	</flow>
+    <flow name="post:\DNAOrgDetailInquiry:application\json:ft-utility-api-config" doc:id="2934bb11-5813-4ed2-9c6a-09cd9516e8c5">
+        <flow-ref doc:name="DNAOrgDetailInquiry" doc:id="e02136f5-7127-4df0-8109-16b24530e2f4" name="dna-core-DNAorgDetailInquiry" />
+    </flow>
+    <flow name="post:\DNAPersonSearch:application\json:ft-utility-api-config" doc:id="8500513b-6217-4fe9-af37-cfad1dd3a4b0">
+        <flow-ref doc:name="dna-core-DNAPersonSearch" doc:id="8daf6dca-ea7a-4342-a686-f8fcf18d9c87" name="dna-core-DNAPersonSearch" />
+    </flow>
+    <flow name="post:\DNAReceivableMaintenance:application\json:ft-utility-api-config" doc:id="8ae4032b-1c4e-4cf1-918b-5b58b1c7b7a7">
+        <flow-ref doc:name="dna-core-DNAReceivableMaintenance" doc:id="bbc38755-4d22-4c82-af57-6e6c1fa0273c" name="dna-core-DNAReceivableMaintenance" />
+    </flow>
+    <flow name="post:\getEligibilityAndSegList:application\json:ft-utility-api-config">
+        <logger level="INFO" message="post:\getEligibilityAndSegList:application\json:ft-utility-api-config" />
+        <flow-ref doc:name="call get-eligibilityAndSeg-list-flow" doc:id="293819ce-9143-4101-9fd7-6637ccf9b81f" name="get-eligibilityAndSeg-list-flow" />
+    </flow>
+    <flow name="post:\DNAOneTimeTransferMaintenance:application\json:ft-utility-api-config">
+        <flow-ref doc:name="dna-core-DNAOneTimeTransferMaintenance" doc:id="5507c61c-4cbf-42d2-8491-2f31fef6d0e4" name="dna-core-DNAOneTimeTransferMaintenance" />
+    </flow>
+    <flow name="post:\getNadaData:application\json:ft-utility-api-config">
+        <logger level="INFO" message="post:\getNadaData:application\json:ft-utility-api-config" />
+        <flow-ref doc:name="call-getNadaData-impl-flow" doc:id="f21a1d62-922a-413b-9cc6-3d6c2cb41dfe" name="getNadaData-impl-flow" />
+    </flow>
+    <flow name="post:\DNAPersonWarningMaintenance:application\json:ft-utility-api-config" doc:id="d345b8cb-67bd-4d24-9ec0-4178991eb68f">
+        <logger level="INFO" doc:name="Logger" doc:id="b5cbff18-9e8c-47d5-b0ae-7b005fd16cd2" message="post:\DNAPersonWarningMaintenance:application\json:ft-utility-api-config" />
+        <flow-ref doc:name="dna-core-DNAPersonWarningMaintenance" doc:id="c21584ae-5cf1-4907-9462-1b4e24889f71" name="dna-core-DNAPersonWarningMaintenance" />
+    </flow>
+    <flow name="post:\DNAOrgSearch:application\json:ft-utility-api-config" doc:id="09b84ef0-bb9b-4799-84a0-6174eef241f5">
+        <flow-ref doc:name="DNAOrgSearch" doc:id="8ebcf19a-64ae-4964-b14d-90159904d91c" name="dna-core-DNAOrgSearch" />
+    </flow>
+    <flow name="post:\getOLBStatus:application\json:ft-utility-api-config">
+        <logger level="INFO" message="post:\getOLBStatus:application\json:ft-utility-api-config" />
+        <flow-ref doc:name="call getOLBStatus_Flow" doc:id="7a601395-e2bb-404e-a951-366e435b11dc" name="getOLBStatus_Flow" />
+    </flow>
+    <flow name="post:\getSystemName:application\json:ft-utility-api-config">
+        <logger level="INFO" message="post:\getSystemName:application\json:ft-utility-api-config" />
+        <flow-ref doc:name="call getSystemName_Flow" doc:id="113d2faa-0902-4671-b994-0bbd6a54c0bd" name="getSystemName_Flow" />
+    </flow>
+    <flow name="post:\GetPersonNumberFromSSN:application\json:ft-utility-api-config">
+        <logger level="INFO" message="post:\GetPersonNumberFromSSN:application\json:ft-utility-api-config" />
+        <flow-ref doc:name="call dna-sp-GetPersonNumberFromSSN" doc:id="741ba3a6-a673-4326-ae38-faca2d361b07" name="dna-sp-GetPersonNumberFromSSN" />
+    </flow>
+    <flow name="post:\getDepositProductAccountsListByPersonNbr:application\json:ft-utility-api-config">
+        <logger level="INFO" message="post:\getDepositProductAccountsListByPersonNbr:application\json:ft-utility-api-config" />
+        <flow-ref doc:name="call dna-sp-getDepositProductAccountsListByPersonNbr" doc:id="e5e29288-c039-4794-9205-ebfe4f17d974" name="dna-sp-getDepositProductAccountsListByPersonNbr" />
+    </flow>
+    <flow name="post:\GetCashBoxList:application\json:ft-utility-api-config" doc:id="59fc898d-9959-493d-a64e-8d5439f46feb">
+        <logger level="INFO" doc:name="Logger" doc:id="adeff750-014a-4a4d-9708-670de457d0d7" message="post:\getDepositProductAccountsListByPersonNbr:application\json:ft-utility-api-config" />
+        <flow-ref doc:name="dna-core-GetCashBoxList" doc:id="ada9fbb2-d53b-4e67-b11f-fb2307725b1c" name="dna-core-GetCashBoxList" />
+    </flow>
+    <flow name="post:\DNAUserFieldInfo:application\json:ft-utility-api-config" doc:id="2d928fa2-63f4-42c0-868f-9cd75108035f">
+        <logger level="INFO" doc:name="Logger" doc:id="7d4b7edb-b496-41b9-963f-f9e02b1e423d" message="post:\getDepositProductAccountsListByPersonNbr:application\json:ft-utility-api-config" />
+        <flow-ref doc:name="dna-core-DNAUserFieldInfo" doc:id="0eacac98-d49b-4358-836e-5021fddbdbb1" name="dna-core-DNAUserFieldInfo" />
+    </flow>
+    <flow name="post:\getDepositAccountStatus:application\json:ft-utility-api-config">
+        <logger level="INFO" message="post:\getDepositAccountStatus:application\json:ft-utility-api-config" />
+        <flow-ref doc:name="call getDepositAccountStatus_Flow" doc:id="bfe9a7a1-f4be-4437-abe2-cc842cbdc1d6" name="getDepositAccountStatus_Flow" />
+       </flow>
+    <flow name="post:\DNAGeneratedTransactionsCalculationInquiry:application\json:ft-utility-api-config" doc:id="7d27b1b8-dd9a-4904-9b75-cb758c8867c0">
+		<flow-ref doc:name="call DNAGeneratedTransactionsCalculationInquiry_Flow" doc:id="79047e23-3b0f-4329-89d6-7a74743c608b" name="dna-core-DNAGeneratedTransactionsCalculationInquiry" />
+    </flow>
+    <flow name="post:\DNAPendingAccountTransaction:application\json:ft-utility-api-config">
+		<flow-ref doc:name="DNAPendingAccountTransaction" doc:id="93cdfb46-b013-4af0-8ed4-b68eed34f6b5" name="dna-core-DNAPendingAccountTransaction" />
+    </flow>
+ 
+    <flow name="post:\DNAReceivablesList:application\json:ft-utility-api-config">
+        <logger level="INFO" message="post:\DNAReceivablesList:application\json:ft-utility-api-config" />
+		<flow-ref doc:name="call to DNAReceivablesList" doc:id="33c3f012-852f-47f0-80df-1fe620945cdf" name="dna-core-DNAReceivablesList"/>
+    </flow>
+	<flow name="post:\DNAEntityAttribHistMaintenance:application\json:ft-utility-api-config" doc:id="2312e7b2-84fd-4005-9ad8-1e30b1eb9356" >
+		<flow-ref doc:name="DNAEntityAttribHistMaintenance" doc:id="1f97863b-0eb2-4ac7-a216-efbcfd29e31e" name="dna-core-DNAEntityAttribHistMaintenance" />
+	</flow>
+	<flow name="post:\generateOverrideServiceToken:application\json:ft-utility-api-config">
+		<flow-ref doc:name="dna-rest-overrideservicetoken" doc:id="0944f03a-e349-401b-9e53-e96a6cb6ca19" name="dna-rest-overrideservicetoken"/>
+    </flow>
+    <flow name="post:\generateServiceToken:application\json:ft-utility-api-config">
+		<flow-ref doc:name="dna-rest-servicetoken" doc:id="a8310a65-3565-4910-af79-77288817a0dc" name="dna-rest-servicetoken"/>
+    </flow>
+    <flow name="post:\ServiceFeeTransactions:application\json:ft-utility-api-config">
+        <logger level="INFO" message="post:\ServiceFeeTransactions:application\json:ft-utility-api-config" />
+		<flow-ref doc:name="Call dna-serviceFeeTransaction" doc:id="ebbe13bc-1eb6-4886-86ea-9085a952bd8b" name="dna-serviceFeeTransaction"/>
+    </flow>
+    <flow name="post:\ReverseTransactions:application\json:ft-utility-api-config">
+		<flow-ref doc:name="dna-rest-reversetransaction" doc:id="217ea1de-12d9-44b3-9e08-2d0891d575a6" name="dna-rest-reversetransaction"/>
+    </flow>
+        <flow name="post:\GetDNAEntityAccountInfo:application\json:ft-utility-api-config">
+		<flow-ref doc:name="dna-sp-getEntityActimize" doc:id="6a011a7b-ff7e-4983-9349-7baffbdde279" name="dna-sp-getEntityActimize"/>
+    </flow>
+	<flow name="post:\GetPreapproval:application\json:ft-utility-api-config" doc:id="b2d3f508-5d60-4d63-9b37-51c99dcca96e" >
+		<logger level="INFO" doc:name="Logger" doc:id="62c6164c-c6b8-4dad-8224-4c84069592e7" message="post:\GetPreapproval:application\json:ft-utility-api-config" />
+		<flow-ref doc:name="EloquapreApproval" doc:id="b37a58bf-939d-4ec6-bba9-f0296bc53061" name="eloquapreapproval-sub-flow" />
+	</flow>
+	<flow name="post:\GetAlkamiStmtAccounts:application\json:ft-utility-api-config" doc:id="9b3c9cc8-edbf-4bc6-8908-eb49331f4cb0" >
+		<logger level="INFO" doc:name="Logger" doc:id="b0b9ba16-0be8-4f6a-9fca-afda347fdcd5" message="post:\GetAlkamiStmtAccounts:application\json:ft-utility-api-config" />
+		<flow-ref doc:name="call GetAlkamiStmtAccounts-subflow" doc:id="33e5a426-9532-48bc-8fb2-49b8105a15d4" name="dna-sp-GetAlkamiStmtAccounts" />
+	</flow>
+	<flow name="post:\DNAAccountRateHistoryMaintenance:application\json:ft-utility-api-config" doc:id="cdf50eac-f1fc-47f6-b123-122debb0065f" >
+		<flow-ref doc:name="DNAAccountRateHistoryMaintenance" doc:id="d0e96820-12ef-410d-b754-26233772b578" name="dna-core-DNAAccountRateHistoryMaintenance" />
+	</flow>
+	<flow name="post:\v1\DNAPersonDetailInquiry:application\json:ft-utility-api-config" doc:id="ce310eae-aa92-4977-826e-59ea10776610" >
+		<logger level="INFO" doc:name="Logger" doc:id="3e8d7b90-1324-46fd-bcce-502335b1e76f" message="post:\DNAPersonDetailInquiry:application\json:ft-utility-api-config" />
+		<flow-ref doc:name="dna-core-DNAPersonDetailInquiry" doc:id="9888ea05-b289-4372-93b6-163154b50d10" name="dna-core-DNAPersonDetailInquiry" />
+	</flow>
+	<flow name="post:\updateuserfield:application\json:ft-utility-api-config" doc:id="9b64ed0a-659a-4573-be53-28d4d75ea07c" >
+		<logger level="INFO" doc:name="Logger" doc:id="0d98d99a-fd1f-44d3-a012-93ea475725e1" message="post:\DNAPersonDetailInquiry:application\json:ft-utility-api-config" />
+		<flow-ref doc:name="updateuserfieldFlow" doc:id="d58facda-51cd-4f9b-a8a8-73f90e7441b7" name="updateuserfieldFlow" />
+	</flow>
+</mule>

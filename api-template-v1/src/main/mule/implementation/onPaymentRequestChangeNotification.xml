@@ -1,0 +1,321 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:s3="http://www.mulesoft.org/schema/mule/s3"
+	xmlns:http="http://www.mulesoft.org/schema/mule/http"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+http://www.mulesoft.org/schema/mule/s3 http://www.mulesoft.org/schema/mule/s3/current/mule-s3.xsd">
+	<flow name="OnPaymentRequestChangeNotificationFlow"
+		doc:id="47995754-e6a9-43f7-96a7-16e223b545fe">
+		<async doc:name="Async - Start of the flow" doc:id="f93f5c40-228c-49b7-a92b-cce6f9635a94">
+			<ee:transform doc:name="set log variables" doc:id="27454f19-3a59-47eb-9ab6-2cb663003754">
+				<ee:message />
+				<ee:variables>
+					<ee:set-variable variableName="logmessage"><![CDATA["Start " ++(flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime"><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus"><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="5043f165-9a7b-4afc-8b13-3efcf4c51202" name="common-logger" />
+		</async>
+		<logger level="INFO" doc:name="Logger" doc:id="583416cf-cd44-4474-9baa-22dd24d2ecaa" message="Request payload received for OnPaymentRequestChangeNotification"/>
+		<set-variable value="#[%dw 2.0&#10;output application/json writeAttributes=true&#10;---&#10;read(payload,'application/xml')]" doc:name="inputPayload" doc:id="55b9b8a2-c5f3-454a-9264-73ec51c453e8" variableName="inputPayload" />
+		<ee:transform doc:name="debug logging variables" doc:id="6287448a-4a06-4862-9613-95a5afddb879">
+			<ee:message />
+			<ee:variables>
+				<ee:set-variable variableName="logmessage"><![CDATA["Invoking the flow:  " ++ (flow.name as String)]]></ee:set-variable>
+				<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				<ee:set-variable variableName="requestReceivedTime"><![CDATA[now() >> 'PST']]></ee:set-variable>
+				<ee:set-variable variableName="requestPayload"><![CDATA[vars.inputPayload]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<async doc:name="Async - Archive the file " doc:id="b110c8ed-c0a6-4a8e-9438-3e89c04a02ec">
+				<set-variable value="#[%dw 2.0&#10;output text/plain&#10;import * from dw::core::Strings&#10;---&#10;(((read(payload, &quot;text/plain&quot;)) replace '&lt;?xml version=\&quot;1.0\&quot; encoding=\&quot;UTF-8\&quot;?&gt;' with '')) replace 'xmlns=\&quot;http://clearxchange.com/release4_0\&quot;' with '']" doc:name="varInputPayload" doc:id="7a6f7b95-89e8-461f-a75d-066327c6d514" variableName="varInputPayload" />
+				<ee:transform doc:name="Set FileName" doc:id="6876ace5-9df4-418e-8c9b-903684e3733b">
+					<ee:message />
+					<ee:variables>
+						<ee:set-variable variableName="fileName"><![CDATA[%dw 2.0
+output application/java
+---
+(("Archive/" ++ Mule::p('IBM.MQ.changePaymentRequestqueueName') ++ "/" ++ uuid() ++ ".xml") replace "FTD" with "FTF") replace "FTQ" with "FTF"]]></ee:set-variable>
+						<ee:set-variable variableName="archivePayload"><![CDATA[%dw 2.0
+output application/xml writeDeclaration=false
+import * from dw::core::Strings
+---
+read(vars.varInputPayload, "application/xml")]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				<s3:put-object doc:name="Archive File" doc:id="2f227f91-4d76-427d-a8f9-36672b91a479" config-ref="Amazon_S3_Configuration" bucketName="${aws.s3.bucket}" key="#[vars.fileName]">
+					<s3:content><![CDATA[#[vars.archivePayload]]]></s3:content>
+				</s3:put-object>
+				<logger level="INFO" doc:name="Logger" doc:id="21b23d1d-3904-4143-8ee6-caa423a16a21" message="Archived successfully in AWS - S3" />
+			</async>
+		<ee:transform doc:name="Payment Request Update Call"
+			doc:id="aa679a7d-a0be-479d-96b9-ea8fcc8bcaed">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+var status = if ( !isEmpty(vars.inputPayload.'OnPaymentRequestChangeNotification2.4'.inactive) ) "Inactive" else "Active"
+---
+{
+	"CXCPaymentRequestId": vars.inputPayload.'OnPaymentRequestChangeNotification2.4'.'payment-request-id',
+	"Status": status,
+	"ResponderId": if ( status ~= 'Active' ) vars.inputPayload.'OnPaymentRequestChangeNotification2.4'.responder.id else null,
+	"ResponderOrgId": if ( status ~= 'Active' ) vars.inputPayload.'OnPaymentRequestChangeNotification2.4'.responder.'belongs-to'  else null,
+	"DeactivationReason": vars.inputPayload.'OnPaymentRequestChangeNotification2.4'.'inactive'.'deactivation-reason',
+	"DeactivationMemo": vars.inputPayload.'OnPaymentRequestChangeNotification2.4'.'inactive'.'deactivation-memo'
+}]]></ee:set-payload>
+			</ee:message>
+			<ee:variables>
+				<ee:set-variable variableName="endpoint"><![CDATA[%dw 2.0
+output application/java
+---
+{
+	"path": p('ftCxcDataService.UpdatePaymentRequestStatus'),
+	"method": "POST"
+}]]></ee:set-variable>
+				<ee:set-variable variableName="varActiveIdCount"><![CDATA[%dw 2.0
+output application/json
+---
+sizeOf(flatten(vars.inputPayload.'OnPaymentRequestChangeNotification2.4'.*active.*responder.id default []))]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<flow-ref
+			doc:name="Update Payment Request Status - FTCXC db call Flow Reference"
+			doc:id="9484f673-77ec-4aeb-9f91-2f5bb2262fa6" name="FTCXCdbcall" />
+		<logger level="INFO" doc:name="Logger" doc:id="77a56c3a-b137-4211-8493-18a768e18644" message="FTCXC - Updated Payment Request Status "/>
+		<ee:transform doc:name="required vars"
+			doc:id="22c2e375-30b8-4eae-a621-17052ca6a0e2">
+			<ee:message>
+				<ee:set-payload ><![CDATA[%dw 2.0
+ns soapenv http://schemas.xmlsoap.org/soap/envelope/
+ns rel http://clearxchange.com/release4_0
+ns ns0 http://clearxchange.com/release4_0
+ns xenc http://www.w3.org/2001/04/xmlenc#
+ns ns1 http://www.w3.org/2000/09/xmldsig#
+output application/xml  writeDeclaration=false
+---
+{
+  soapenv#Envelope: {
+    soapenv#Header: {},
+    soapenv#Body: {
+      ns0#'GetTokenStatusRequest4.7' @("xmlns:xenc": xenc, "xmlns:ns1": ns1): {
+        ns0#'request-context': {
+          ns0#actor: {
+            ns0#"organization-id": Mule::p('clx.org'),
+            ns0#"is-customer-service": true,
+            ns0#"actor-id": payload.ResponderId
+          },
+          ns0#"request-id": uuid()
+        },
+        ns0#token:payload.ResponderToken
+      }
+    }
+  }
+}]]></ee:set-payload>
+			</ee:message>
+			<ee:variables>
+				<ee:set-variable variableName="varRequestorOrgId"><![CDATA[%dw 2.0
+output application/json
+---
+payload.RequestorOrgId]]></ee:set-variable>
+				<ee:set-variable variableName="PmtUpdateReqUpdateResponse" ><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-variable>
+				<ee:set-variable variableName="notifyTo" ><![CDATA[%dw 2.0
+output application/json
+---
+payload.RequestorToken]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<choice doc:name="varActiveIdCount ?"
+			doc:id="110bb447-1c50-4a0f-be2d-7fad3891a149">
+			<when expression="#[vars.varActiveIdCount != 0]">
+				<http:request method="POST" doc:name="CLX Token Status Call" doc:id="fc34a015-691c-4e75-a4cd-05b3dbe451f4" config-ref="CLX_HTTP_Request_configuration" path="${clx.path}" sendCorrelationId="ALWAYS">
+					<http:headers ><![CDATA[#[{
+	"Content-Type" : "text/xml;charset=UTF-8"
+}]]]></http:headers>
+				</http:request>
+				<ee:transform doc:name="Payment Request Update Call" doc:id="49e36cfb-86f0-4c8d-aac0-6a87813de8ad">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+var strFirstName = payload.Envelope.Body.'GetTokenStatusResponse4.7'.'first-or-business-name'
+var strLastName = payload.Envelope.Body.'GetTokenStatusResponse4.7'.'last-name'
+var varEnrolledAs = trim (strFirstName ++ " " ++ strLastName) default ""
+---
+{
+	"CXCPaymentRequestId": vars.PmtUpdateReqUpdateResponse.CXCPaymentRequestId,
+	"Status": vars.PmtUpdateReqUpdateResponse.Status,
+	"TransactionType": "Responder",
+	"RecipientEnrolledAs": varEnrolledAs
+}]]></ee:set-payload>
+			</ee:message>
+					<ee:variables >
+						<ee:set-variable variableName="clxTokenResp" ><![CDATA[%dw 2.0
+output application/json writeAttributes=true
+---
+payload]]></ee:set-variable>
+					</ee:variables>
+		</ee:transform>
+				<flow-ref doc:name="UpdatePaymentRequestStatus - FTCXC db call Flow Reference" doc:id="5689b653-756a-4c38-814d-aca4872a3dd7" name="FTCXCdbcall" target="PmtUpdateReqUpdateResponseResponder"/>
+			</when>
+		</choice>
+		<choice doc:name="Choice" doc:id="3742261d-d7aa-48c6-ad68-f9c69d3da424" >
+			<when expression="#[(vars.varActiveIdCount ~= 0) and ((vars.inputPayload.'OnPaymentRequestChangeNotification2.4'.inactive.'deactivation-reason') ~= &quot;declined&quot;) and ((vars.varRequestorOrgId ~= &quot;FTF&quot;) or (vars.varRequestorOrgId ~= &quot;FTD&quot;) or (vars.varRequestorOrgId ~= &quot;FTQ&quot;))]">
+				<ee:transform doc:name="GetCustomerInfo" doc:id="67b7d352-7c0b-4139-aced-b10c6651f1e6" >
+					<ee:message >
+						<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"GetByCXCPaymentProfileId": "false",
+	"GetByToken": "true",
+	"GetByCXCCustomerId": "false",
+	"Token": vars.PmtUpdateReqUpdateResponse.ResponderToken
+}]]></ee:set-payload>
+					</ee:message>
+					<ee:variables >
+						<ee:set-variable variableName="endpoint" ><![CDATA[%dw 2.0
+output application/java
+---
+{
+	"path": Mule::p('ftCxcDataService.getCustomerInfo'),
+	"method": "POST"
+}]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				<flow-ref doc:name="GetCustomerInfo - FTCXC db call Flow Reference - Responder" doc:id="4209713c-8a4f-42bb-8e3a-8fc6a1a838e3" name="FTCXCdbcall" />
+				<ee:transform doc:name="Responder customerDetails and CLX Req" doc:id="84bc50bc-1654-45cc-8531-1fbfa6076484" >
+					<ee:message >
+						<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+    "Id": "",
+    "OrgID": payload.CustomerInfo.OrgId,
+    "ModifiedDate": "",
+    "CreatedDate": "",
+    "ModifiedBy": "",
+    "OrgName": "",
+    "UnknownURL": "",
+    "OrgType": "",
+    "StandardAccount": "",
+    "StandardRouting": "",
+    "RealtimeAccount": "",
+    "RealtimeRouting": "",
+    "StandardNotAllowed": "",
+    "RealtimeNotAllowed": "",
+    "RequestsNotAllowed": "",
+    "DisplayOnLandingPage": "",
+    "CreatedBy": "",
+    "DisputeRoutingNumber": "",
+    "DisputeAccountNumber": ""
+}]]></ee:set-payload>
+					</ee:message>
+					<ee:variables >
+						<ee:set-variable variableName="customerDetails" ><![CDATA[%dw 2.0
+output application/json
+var data = {
+	FirstName: payload.CustomerInfo.FirstName default "",
+	LastName: payload.CustomerInfo.LastName default ""
+}
+---
+{
+	PersonNumber: payload.CustomerInfo.OSICoreId default "",
+	MemberIdentificationNumber: payload.CustomerInfo.ALKMemberId default "",
+	varOrgId: payload.CustomerInfo.OrgId default "",
+	ResponderName: if ( !isEmpty( trim(data.FirstName ++ " " ++ data.LastName) ) ) (trim(data.FirstName ++ " " ++ data.LastName))
+	else 
+	trim((vars.PmtUpdateReqUpdateResponse.ResponderFirstName default "") ++ " " ++ (vars.PmtUpdateReqUpdateResponse.ResponderLastName default ""))
+}]]></ee:set-variable>
+						<ee:set-variable variableName="endpoint" ><![CDATA[%dw 2.0
+output application/java
+---
+{
+	"path": Mule::p('ftCxcDataService.getOrgName'),
+	"method": "POST"
+}	
+]]></ee:set-variable>
+						<ee:set-variable variableName="ModifiedDate" ><![CDATA[%dw 2.0
+output application/java
+---
+((vars.PmtUpdateReqUpdateResponse.ModifiedDate splitBy  "T")[0]) as Date as String {format: "MM/dd/yyyy"}]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				<flow-ref doc:name="GetCXCOrgName - FTCXC db call Flow Reference" doc:id="05f4a1a1-fe09-432e-a8f7-c7e1d12eca36" name="FTCXCdbcall" target="varOrgID" targetValue="#[payload.OrgID]"/>
+				<!-- [STUDIO:"notifyTo"]<set-variable value="#[vars.PmtUpdateReqUpdateResponse.RequestorToken&#93;" doc:name="notifyTo" doc:id="59e9e06d-bfed-415c-ab9f-5a621dcf9a8e" variableName="notifyTo"/> [STUDIO] -->
+				<choice doc:name="email/sms" doc:id="82efcda2-b8c6-4a2b-918c-435b4737f039">
+			<when expression="#[vars.notifyTo contains '@']">
+				<logger level="INFO" doc:name="Before calling  Email" doc:id="40ad94e2-45ae-48d0-b7a0-853d586054fe" message='#["Before calling Email endpoint #[flow.name] "]' />
+				<parse-template doc:name="Parse Template" doc:id="64d0c056-aa82-493a-aef3-4e7ae61a6963" location="templates\email-OnPaymentRequestChangeNotification.template" target="emailBody" targetValue="#[dw::core::Binaries::toBase64(payload as Binary)]" outputMimeType="text/plain" />
+				<ee:transform doc:name="Construct Email Request" doc:id="bf7936db-d98b-4d68-b703-45096aee4b42">
+					<ee:message>
+						<ee:set-payload><![CDATA[%dw 2.0
+import lines from dw::core::Strings
+import * from dw::core::Binaries
+output application/json
+---
+{
+	"FromAddress": Mule::p('email.from'),
+	"ToAddresses": if ( lower(Mule::p('env')) ~= 'prod' ) vars.notifyTo else Mule::p('email.p2p_ToEmailAddress'),
+	"Subject": "Your request of \$" ++ (vars.PmtUpdateReqUpdateResponse.Amount default "") ++  " to " ++ (vars.customerDetails.ResponderName default "") ++ " was declined" ,
+	"receiverName": "None",
+	"emailMessage": vars.emailBody default "",
+	"MessageId": uuid()
+}]]></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+				<http:request method="POST" doc:name="send email notification" doc:id="c8bd04ea-78ed-49d2-9cf2-adabf64f3e04" config-ref="Invoke_email" path="${email.endpoint}" sendCorrelationId="ALWAYS">
+					<http:headers><![CDATA[#[{
+	client_id: p('utilityApi.clientId'),
+	client_secret: p('utilityApi.clientSecret'),
+	"Content-Type" : "application/json"
+}]]]></http:headers>
+				</http:request>
+				<logger level="INFO" doc:name="After calling  Email" doc:id="70ff9673-55ca-4dae-9535-ae5ec7c6fb44" message='#["After calling Email endpoint #[flow.name] "]' />
+			</when>
+			<otherwise>
+				<ee:transform doc:name="SMS Body" doc:id="037be101-ad75-4248-ac33-58467e4e1f4d">
+					<ee:message>
+					</ee:message>
+							<ee:variables >
+								<ee:set-variable variableName="SMSBody" ><![CDATA[%dw 2.0
+output application/json
+import dwl::common::SMSBody
+---
+SMSBody::buildSMS("OnPaymentRequestChangeNotification", vars.OrgDetails.OrgID, vars.ResponderName, "", "\$290.00", "declined your Zelle® payment request of", "", "") // AppName // OrgName // ResponderName // Memo // Amount // FixedText // FixedText1 // FixedText2]]></ee:set-variable>
+								<ee:set-variable variableName="SMSTo" ><![CDATA[%dw 2.0
+output application/java
+---
+if ( lower(Mule::p('env')) ~= 'prod' ) vars.notifyTo else Mule::p('sms.p2p_TestToPhone')]]></ee:set-variable>
+							</ee:variables>
+				</ee:transform>
+						<flow-ref doc:name="twilio-impl Flow Reference" doc:id="6ee7e0c8-093e-45da-9449-e52f65284d6e" name="twilio-implFlow"/>
+						<logger level="INFO" doc:name="Logger" doc:id="cf7f26ca-92f5-4337-8f8e-ef9a0499831e" message="SMS via Twilio call" />
+			</otherwise>
+		</choice>
+			</when>
+		</choice>
+		<async doc:name="Async" doc:id="e8e2716d-738e-4934-8ae7-6ca0cb36fc78" >
+			<flow-ref doc:name="app-debug-logging" doc:id="46a55834-84ae-4edb-8c29-92c5fe084ab1" name="app-debug-logging" />
+		</async>
+		<async doc:name="Async - End of the flow" doc:id="91b71252-945e-492a-bfaf-8b27a51b4b96" >
+			<ee:transform doc:name="set log variables" doc:id="c15fa076-7058-4ff2-9669-6f2fa072561d" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["End of flow : "  ++ (flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="0ce1f86b-d1c4-4ee8-bdeb-0ce63c5a5834" name="common-logger" />
+		</async>
+	</flow>
+</mule>

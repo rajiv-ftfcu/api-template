@@ -1,0 +1,208 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns:http="http://www.mulesoft.org/schema/mule/http"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns:apikit="http://www.mulesoft.org/schema/mule/mule-apikit"
+	xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+http://www.mulesoft.org/schema/mule/mule-apikit http://www.mulesoft.org/schema/mule/mule-apikit/current/mule-apikit.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd">
+	<http:listener-config name="ft-p2p-papi-httpListenerConfig" basePath="${api.basepath}">
+		<http:listener-connection host="${api.https.host}" port="${api.https.port}" />
+	</http:listener-config>
+
+	<!-- DEMO CHANGE: a small local API file replaces the spec from Anypoint Exchange -->
+	<apikit:config name="ft-p2p-papi-config" api="api/ft-p2p-papi-demo.yaml"
+		outboundHeadersMapName="outboundHeaders" httpStatusVarName="httpStatus"
+		disableValidations="${api.disableValidations}">
+		<apikit:flow-mappings>
+			<apikit:flow-mapping resource="/v1/SubmitPmt" action="post" content-type="application/json" flow-ref="post:\v1\SubmitPmt:application\json:ft-p2p-process-api-config" />
+			<apikit:flow-mapping resource="/v1/health" action="get" flow-ref="get:\v1\health:ft-p2p-papi-config" />
+		</apikit:flow-mappings>
+	</apikit:config>
+
+	<!-- Copied unchanged -->
+	<flow name="ft-p2p-papi-main">
+		<http:listener path="${api.path}"
+			config-ref="ft-p2p-papi-httpListenerConfig">
+			<http:response
+				statusCode="#[vars.httpStatus default 200]">
+				<http:headers><![CDATA[#[if(!isEmpty(vars.headerReqId.RequestId)) vars.headerReqId else vars.outboundHeaders default {}]]]></http:headers>
+			</http:response>
+			<http:error-response
+				statusCode="#[vars.httpStatus default 500]">
+				<http:body><![CDATA[#[payload]]]></http:body>
+				<http:headers><![CDATA[#[vars.outboundHeaders default {}]]]></http:headers>
+			</http:error-response>
+		</http:listener>
+		<choice doc:name="Choice"
+			doc:id="e94416d9-e176-42e0-ab7f-bbaabeab0ead">
+			<when expression="#[(attributes.requestUri contains 'heartbeat') or (attributes.method == 'GET')]">
+				<ee:transform doc:name="Store Commom Vars"
+					doc:id="ea6208a9-f011-422f-9c8b-4710876fd73a">
+					<ee:message />
+					<ee:variables>
+						<ee:set-variable variableName="method"><![CDATA[attributes.method]]></ee:set-variable>
+						<ee:set-variable variableName="uripath"><![CDATA[attributes.requestUri]]></ee:set-variable>
+						<ee:set-variable variableName="maskedReqPath"><![CDATA[attributes.maskedRequestPath]]></ee:set-variable>
+						<ee:set-variable variableName="sourceIpAddress"><![CDATA[attributes.remoteAddress]]></ee:set-variable>
+						<ee:set-variable variableName="path"><![CDATA[(attributes.maskedRequestPath splitBy "/") [2]]]></ee:set-variable>
+						<ee:set-variable variableName="businessKey" ><![CDATA[%dw 2.0
+output application/java
+---
+if((attributes.method == 'GET') and (attributes.relativePath contains "/ProcessExpiredPmt")) {"ProcessType": "Expiration"}
+else if((attributes.method == 'GET') and (attributes.relativePath contains "/ProcessPendingNotification")) {"ProcessType": "Reminder"}
+else "unknown request"
+]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+			</when>
+			<otherwise>
+				<ee:transform doc:name="Store Vars"
+					doc:id="c6e329ee-7d83-4288-970b-72fb26b69946">
+					<ee:message />
+					<ee:variables>
+						<ee:set-variable variableName="method"><![CDATA[attributes.method]]></ee:set-variable>
+						<ee:set-variable variableName="uripath"><![CDATA[attributes.requestUri]]></ee:set-variable>
+						<ee:set-variable variableName="sourceIpAddress"><![CDATA[attributes.remoteAddress]]></ee:set-variable>
+						<ee:set-variable variableName="businessKey"><![CDATA[%dw 2.0
+import * from dw::core::Strings
+output application/json skipNullOn = "everywhere"
+
+fun replaceWithChar(data, character, repeatNum, sizeOfMaskString) = 
+	data replace  data with repeat(character, sizeOfMaskString)
+fun showLast4(inputData) = 
+    replaceWithChar(
+        substring(inputData,0, sizeOf(inputData)-4),
+        "X", sizeOf(inputData), sizeOf(inputData)-4) 
+        ++ last(inputData, 4)
+---
+
+if(attributes.relativePath contains "/CheckCXCConnection") {"AlkamiID": payload.AlkamiID}
+else if(attributes.relativePath contains "/UpdateCustomerInfo") {"AlkamiMemberId": if(isEmpty(payload.ALKMemberId) and isEmpty(payload.AlkUserId) and isEmpty(payload.AlkMemberId)) payload.CXCPaymentID default "" else if(isEmpty(payload.ALKMemberId) and isEmpty(payload.AlkMemberId)) payload.AlkUserId default "" else if(isEmpty(payload.AlkMemberId)) payload.ALKMemberId default "" else payload.AlkMemberId default ""}  
+else if(attributes.relativePath contains "/ValidateCustomer") {"AlkamiMemberId": if(isEmpty(payload.ALKMemberId) and isEmpty(payload.AlkUserId) and isEmpty(payload.AlkMemberId)) payload.CXCPaymentID default "" else if(isEmpty(payload.ALKMemberId) and isEmpty(payload.AlkMemberId)) payload.AlkUserId default "" else if(isEmpty(payload.AlkMemberId)) payload.ALKMemberId default "" else payload.AlkMemberId default ""}
+else if(attributes.relativePath contains "/UpdateTokenInfo") {"AlkMemberId": if(!isEmpty(payload.AlkMemberId)) payload.AlkMemberId default "" else ""}
+else if(attributes.relativePath contains "/GetTokenActivities") {"ALKMemberId": if(!isEmpty(payload.ALKMemberId)) payload.AlkMemberId default "" else ""}
+else if(attributes.relativePath contains "/FirstAdminUpdatePmtStatus") {"ActorId": payload.ActorId default ""} 
+else if(attributes.relativePath contains "/RequestPayment") {"AlkUserId": if(!isEmpty(payload.AlkUserId)) payload.AlkUserId default "" else ""}
+else if(attributes.relativePath contains "/GetActiveProfiles") {"AlkMemberId": if(!isEmpty(payload.AlkMemberId)) payload.AlkMemberId default "" else ""}
+else if(attributes.relativePath contains "/ValidateCustomer") {"AlkMemId": if(!isEmpty(payload.AlkMemId)) payload.AlkMemId default "" else ""}
+else if(attributes.relativePath contains "/FirstAdminLoginReport") {"LoginId": payload.LoginId default ""}
+else if(attributes.relativePath contains "/firstAdminRestrictFraudToken") {"Action": payload.Action}
+else if(attributes.relativePath contains "/ValidateToken") {"PhoneNNumber": if (!isEmpty(payload.Phone_Number)) payload.Phone_Number else ""}
+else if(attributes.relativePath contains "/TwoFactorAuth") {"AlkMemberId": payload.AlkMemberId default ""}
+else if(attributes.relativePath contains "/SubmitPmt") {"AlkUserId": if(!isEmpty(payload.AlkUserId)) payload.AlkUserId default "" else ""}
+else if((attributes.relativePath contains "/MaintainRecipients")) {AlkamiMemberId: payload.ALKMemberId default ""}
+else if(attributes.relativePath contains "/ValidateToken") {"PhoneNNumber": if (!isEmpty(payload.Phone_Number)) payload.Phone_Number else ""}
+else if(attributes.relativePath contains "/firstAdminRestrictFraudToken") {"Action": payload.Action}
+else if(attributes.relativePath contains "/GetPmt") {"CXCPaymentID": if (!isEmpty(payload.CXCPaymentID)) payload.CXCPaymentID else ""}
+else if(attributes.relativePath contains "/TwoFactorAuth") {"AlkMemberId": payload.AlkMemberId default ""}
+else if(attributes.relativePath contains "/FirstAdminLoginReport") {"LoginId": payload.LoginId default ""}
+else if(attributes.relativePath contains "/FirstAdminUpdatePmtStatus") {"ActorId": payload.ActorId default ""} 
+else if(attributes.relativePath contains "/GetOrganizations") {"ActorId": payload.ActorId default ""}
+else if(attributes.relativePath contains "/FraudActivityReport") {"FromDate":  payload.FromDate default ""} 
+else if(attributes.relativePath contains "/NotificationOfChange") {"CXCPaymentID": payload.CXCPaymentID default ""}
+else if(attributes.relativePath contains "/RegisterToken") {"AlkUserId": payload.AlkUserId default ""}
+else if((attributes.relativePath contains "/MaintainRecipients")) {AlkamiMemberId: payload.ALKMemberId default ""}
+else if(attributes.relativePath contains "/CheckCXCConnection") {"AlkamiID": payload.AlkamiID}
+else if(attributes.relativePath contains "/FirstAdminTokenAudit") {"AlkamiMemberId": if(isEmpty(payload.ALKMemberId) and isEmpty(payload.AlkUserId) and isEmpty(payload.AlkMemberId)) payload.CXCPaymentID default "" else if(isEmpty(payload.ALKMemberId) and isEmpty(payload.AlkMemberId)) payload.AlkUserId default "" else if(isEmpty(payload.AlkMemberId)) payload.ALKMemberId default "" else payload.AlkMemberId default ""} 
+else if(attributes.relativePath contains "/GetPendingActivityForToken") {"AlkMemberId": if (!isEmpty(payload.AlkMemberId)) payload.AlkMemberId else ""}
+else if(attributes.relativePath contains "/UpdatePmtReqStatus") {"CXCPaymentRequestId": payload.CXCPaymentRequestId default ""}
+else if(attributes.relativePath contains "/") {"AlkamiMemberId": if(isEmpty(payload.ALKMemberId) and isEmpty(payload.AlkUserId) and isEmpty(payload.AlkMemberId)) payload.CXCPaymentID default "" else if(isEmpty(payload.ALKMemberId) and isEmpty(payload.AlkMemberId)) payload.AlkUserId default "" else if(isEmpty(payload.AlkMemberId)) payload.ALKMemberId default "" else payload.AlkMemberId default ""}  
+else "unknown request"]]></ee:set-variable>
+
+						<ee:set-variable variableName="ReqId"><![CDATA[output application/json
+---
+if(attributes.method == 'GET') correlationId default uuid() else 
+(if(payload is Object and !isEmpty(payload.requestId)) payload.requestId 
+else if(payload is Object and !isEmpty(payload.requestID)) payload.requestID 
+else if(payload is Object and !isEmpty(payload.RequestId)) payload.RequestId 
+else if(payload is Object and !isEmpty(payload.RequestID)) payload.RequestID 
+else correlationId)]]></ee:set-variable>
+						<ee:set-variable variableName="maskedReqPath"><![CDATA[attributes.maskedRequestPath]]></ee:set-variable>
+						<ee:set-variable
+							variableName="requestReceivedTime"><![CDATA[%dw 2.0
+output application/java
+---
+now()]]></ee:set-variable>
+						<ee:set-variable variableName="inputPayload"><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-variable>
+						<ee:set-variable variableName="currentYear"><![CDATA[%dw 2.0
+output application/json
+---
+ now() as String {format: "yyyy"}]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+			</otherwise>
+		</choice>
+		<choice doc:name="ForbiddenAPIs"
+			doc:id="f17e00be-a483-4531-875d-8f21011452b8">
+			<when
+				expression="#[(Mule::p('forbiddenAPIs') splitBy &quot;,&quot;) contains vars.maskedReqPath]">
+				<raise-error doc:name="Raise error"
+					doc:id="596fbf46-7180-4a0e-aa54-a5e810b26374" type="FT:FORBIDDEN"
+					description="API not allowed" />
+			</when>
+		</choice>
+		<async doc:name="Async"
+			doc:id="7ddd3280-beda-414a-84e4-980a5aaff39b">
+			<ee:transform doc:name="set log variables"
+				doc:id="be8874e4-8719-4b2f-bdc9-6eab10f70b54">
+				<ee:message />
+				<ee:variables>
+					<ee:set-variable variableName="logmessage"><![CDATA["Start " ++(flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime"><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus"><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger"
+				doc:id="69556095-c031-4f3a-86aa-80cda7bcc3dc" name="common-logger" />
+		</async>
+
+		<logger level="INFO" doc:name="Logger" doc:id="0b79ec2e-171c-4d69-8571-ad63e5de549e" message="#[payload]" />
+		<apikit:router config-ref="ft-p2p-papi-config" />
+		<async doc:name="Async"
+			doc:id="9b3a2803-e8c8-4cb9-a587-97f01eaa1a0a">
+			<ee:transform doc:name="set log variables"
+				doc:id="af39f28a-bf0a-4ddb-b6c0-9d80350394b1">
+				<ee:message />
+				<ee:variables>
+					<ee:set-variable variableName="logmessage"><![CDATA["End " ++(flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime"><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus"><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+					<ee:set-variable variableName="responseSentTime"><![CDATA[%dw 2.0
+output application/java
+---
+vars.requestReceivedTime default now()]]></ee:set-variable>
+					<ee:set-variable variableName="responsePayload"><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger"
+				doc:id="5c72eb83-01d4-4df4-842a-dc1b6846f8ff" name="common-logger" />
+		</async>
+	</flow>
+
+	<flow name="get:\v1\health:ft-p2p-papi-config">
+		<logger level="INFO"
+			message="get:\heartbeat:ft-p2p-papi-config" />
+		<flow-ref doc:name="Flow Reference"
+			doc:id="354ba045-5f08-4c33-9639-be46a8508999" name="healthCheck" />
+	</flow>
+
+	<flow
+		name="post:\v1\SubmitPmt:application\json:ft-p2p-process-api-config"
+		doc:id="1ddedb8c-f6b2-422a-9b21-8b74c4e2c29b">
+		<flow-ref doc:name="call to p2psubmitpmt"
+			doc:id="b202a4ca-c504-4130-acd2-02503ee49164"
+			name="p2pSubmitPmt_Subflow" />
+	</flow>
+</mule>

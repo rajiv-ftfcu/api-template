@@ -1,0 +1,137 @@
+api:
+  id: "19036493"
+  disableValidations: "false"
+https:
+  host: "0.0.0.0"
+  port: "8081"
+        
+email:  
+  host: "us-smtp-outbound-1.mimecast.com"
+  port: "587"
+  username: "donotreply.mulesoft@firsttechfed.com"
+ 
+  deafultEmailAddresses:
+      FromAddress: "donotreply.mulesoft@firsttechfed.com"
+      ToAddresses: "receiver1@ft.com,receiver2@ft.com"
+      Subject: "Utility api Notification"
+      emailMessage: "Notification from Utility API"
+      receiverName: "Dear Support"
+
+loggingApi:
+  host: "ft-logging-sapi-app-dev-037rrj.internal-ka897z.usa-w2.cloudhub.io"
+  port: "443"
+  timeout: "120000"
+  dblogs: "/applicationLogs" 
+  
+splunk:
+  token: ""
+  url: ""
+
+dna:
+  dbconnectionEnabled: Y
+  connection:
+    host: "dnaprod.ftfcu.corp"
+    instance: "DNA_PROD"
+    port: "7200"
+    username: "BIZTALK_SVC"  
+    database: "world"
+    service: "DNA_PROD.world"
+  pooling:
+    maxPoolSize: "70"
+    minPoolSize: "0"
+    acquireIncrement: "1"
+    preparedStmtCacheSize: "5"
+    maxWait: "0"
+    maxIdleTime: "0"
+    maxStatements: "0"
+  retryCount: "2"
+  retryTime: "2000"
+  storedProcedure:
+    delinkDrawAccounts: "{call PACK_PEGA_DECEASED.delink_draw_account(:AccountNumbers, :OutputXml)}"
+    accountRefreshPersonNo: "{call PACK_PEGA_PERSDETAILS.PROC_PERSDETAILS(:PersonNumber, :CUR_PERSDETAILS, :CUR_GETIDS, :CUR_GETUSERFIELDS, :CUR_GETPERSADDR, :CUR_PERSFLAG, :CUR_GETCREDITCARDS, :CUR_GETPHONE, :CUR_GETEMAIL, :CUR_PERSACCOUNTLIST, :CUR_ACCTFLAG, :CUR_ACCTROLE, :CUR_TAXOWNER, :CUR_DRAWACCT, :CUR_GETSTATEMENT, :CUR_GETCARDS, :CUR_ACCTUSERFIELDS, :CUR_ACCTSUBACCT, :CUR_COLLATERAL, :CUR_PERSTYPES, :cur_lastlogin)}"
+    accountRefreshOrgNo: "{call PACK_PEGA_ORGDETAILS.GET_ORGDETAILS(:OrgNumber, :CUR_ORG_DETAILS, :CUR_ORGFLAG, :CUR_ORGACCTLIST, :CUR_USERFIELDS, :CUR_ACCTFLAG, :CUR_ACCTROLE, :CUR_TAXOWNER, :CUR_DRAWACCT, :CUR_GETSTATEMENT, :CUR_GETCARDS, :CUR_EMAILDDR, :CUR_ADDR, :CUR_PHONE, :CUR_ACCTUSERFIELDS, :cur_lastlogin)}"
+    getAvailableBalance: "{call PACK_GFX_ACCOUNT.get_available_balance(:AccountNumber, :out_avail_bal, :out_is_new_fund, :out_miaccttypcd, :out_miaccttypdesc, :out_mjaccttypcd, :out_mjaccttypdesc )}"
+    getLateChargeMtgAccount: "{ call PACK_PEGA_MTG.GET_LATECHARGES(:AccountNumber, :fromDate, :throughDate, :sortOrder, :rcvbState, :OUT_XML)}"   
+    getEntityAccount: "{ call pack_riskassessment_entity.get_entity_account_taxid(:TaxId, :AccountNumber, :outxml)}"
+    getCCAccount: "{ call pack_pega_member.get_cc_accounts(:PersonNumber, :ContractStartDate, :ContractEndDate, :outxml)}"  
+    getAutopayments: "{ call PACK_PEGA_AUTOPAYMENT.GET_AUTOPAY_PAYEE_ACCOUNTS(:IN_ACCTNBR, :xmlout) }"
+    getVehicleDetails: "{ call PACK_PEGA_AUTO.GETCOLLATERALDETAILS(:IN_LOANNBR, :out_vehicles, :out_dealer)}"        
+    personcheck: "{ call PACK_PEGA.FUNC_IS_PERSON(:IN_PERSNBR)}"            
+    getProfileUpdateStatus: "{ call PACK_PEGA_PERSACTV.CHECK_PERS_ACTV(:personnumber, :hasmodified)}"
+    getDepositProductAccountsListByPersonNbr: "call pack_overdraftprotection.proc_available_accts (:in_persnbr, :recordset)"
+    getPersonNumberFromSSN: "call Pack_Common_Utils.Getpers_Withssn(:IN_ssn)"
+    getActimizeEntityAccount: "{ call pack_riskassessment_entity.get_entity_account(:IN_ENTITY_TYPE, :IN_ENTITY_NBR, :in_acctnbr, :outxml)}"
+    getLastUpdated: "{ call ACTIMIZE_LAST_UPDATED_DATE(:IN_ENTITY_NBR, :IN_ENTITY_TYPE, :recordset)}"
+
+
+fcdb:
+  connection:
+    host: "P-FirstConn01.ftfcu.corp"
+    instance: "PROD"
+    port: "58318"
+    username: "SVC-PRODMUSFT-InProc"
+    database: "FirstConnect"
+  storedProcedure:
+    getEligibiltyandSegList: "{ call usp_FirstConnect_GetEligibilityAndSegList}"
+    getNADAdata: "{call usp_NadaData_Select(:year)}"
+    getSystemName: "{call usp_GetSystemNameByReferenceCode(:referenceCode)}"
+    getOLBStatus: "{call usp_GetOlbStatusByReferenceCode(:referenceCode)}"
+    getDepositAccountStatus: "{call usp_getDepositAccountStatusByAppID(:referenceCode)}"
+    getAlkamiStmtAccounts: "{  CALL GET_ALKAMI_STMT_ACCTS(:IN_MBRNBR, :IN_PINNBR, :OUT_CURSOR)}"
+
+fiserv:
+  host: "DNA4-FTFPROD.FTFCU.CORP"
+  port: "10001"
+  username: "BIZTALKUSER"
+  username2: "BIZTALKUSER1"  
+  deviceId: "ROC-BT01"
+  prodEnvCd: "PRODUCTION"
+  prodDefCd: "SAF2006"
+  timeout: "120000"
+  appId: "501660"
+  authType: "SingleSignOn"
+  networkNode: "BVTN2124IT"
+  api:
+    directSignOn: "/saf/ProductIntegration/ProductIntegration.asmx"  
+    coreApiService: "/Extensions/DNA.CoreApiService/CoreApiService.svc/Soap11"
+    acctLoanDetailInquiry: "/Extensions/DNA.CoreApiService/CoreApiService.svc/Soap11"
+
+
+keystorepathAKC: "keys\\updatedKeystore.jks"  
+keystorepathEloqua: "keys\\marketingautomation.jks"
+
+dnarest:
+  #host: "DNA4-FTFPROD.FTFCU.CORP"
+  #port: "10001"
+  path: "/StsIdentityServices/Api/ServiceToken"
+  overridepath: "/StsIdentityServices/api/saftoken/override"
+  timeout: "120000"
+  basicauth: "Qml6VGFsa1JFU1Q6L01oRTk3MTk3eWtoUlZ5anFpUmdLVU9TZ3krandKbURkdz09" 
+  reverseTransactions: "/DnaBusinessServices/Transactions"
+  
+  dnaServiceTransactions:
+    X-ApiChannelId: "E8623AE81E7C4C49A3AE3A3328374C32"
+    accountUpdateKey: "/DnaBusinessServices/Accounts/Query/Id"
+    serviceTransactions: "/DnaBusinessServices/ServiceFeeTransactions"
+  generateToken:
+    serviceAccountId: "JBIZTALK"
+    deviceName: "BIZTALKREST"
+    
+  GetOverrideTokenReq: 
+    userId: "JBIZTALK1"
+    password: "JBIZTALK1"
+    prodnbr: "3"
+    environment: "PRODUCTION"
+
+EloquaPreApproval:
+  host: "marketingautomation.firsttechfed.com"
+  port: "443"
+  path: "/FTProd/api/get/pre-approval"
+  timeout: "120000"
+  installId: "5ee832a7-95ba-45c3-8e07-bb4c8468cf4f"
+  instanceId: "bd3c80d2-64e4-444c-82a4-4f9bd18ee927"
+  token:
+    endpoint: "/FTProd/token/connect/token"
+
+dbQueryTimeout: "120000"
+

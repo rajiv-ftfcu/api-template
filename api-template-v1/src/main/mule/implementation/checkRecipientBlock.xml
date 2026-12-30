@@ -1,0 +1,395 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:http="http://www.mulesoft.org/schema/mule/http" xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd">
+	<sub-flow name="checkRecipientBlockSub_Flow" doc:id="2848a1e3-9d10-4564-a122-fbf87883a6ef" >
+		<async doc:name="Async - Start of Flow" doc:id="943070cf-af02-42ac-81fa-a256fbefbace">
+			<ee:transform doc:name="set log variables" doc:id="eb5a5d27-d51b-441c-8fae-3e11771906c2">
+				<ee:message />
+				<ee:variables>
+					<ee:set-variable variableName="logmessage"><![CDATA["Start " ++(flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime"><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus"><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="dfc3e228-b038-4451-a686-3e1c141f5a8f" name="common-logger" />
+		</async>
+		<ee:transform doc:name="debug logging variables" doc:id="f4e4c6c8-d191-47eb-b3cc-334dab23bf9c">
+			<ee:message />
+			<ee:variables>
+				<ee:set-variable variableName="requestPayload"><![CDATA[payload]]></ee:set-variable>
+				<ee:set-variable variableName="logmessage"><![CDATA["Invoking the flow: DnaPersonDetailInquiry "]]></ee:set-variable>
+				<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				<ee:set-variable variableName="requestReceivedTime"><![CDATA[now() >> 'PST']]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<ee:transform doc:name="IntialPayload" doc:id="54094e44-68b5-4ac9-90fb-624396921a22">
+			<ee:message />
+			<ee:variables>
+				<ee:set-variable variableName="inputPayloadReq"><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<logger level="INFO" doc:name="Before CXC call - CXCGetMemberInfoExt" doc:id="4cf2149f-4194-4668-bc63-6f111cde8109" message='#["Before Calling CXCGetMemberInfoExt API in flow #[flow.name], requestPayload=#[vars.businessKey]"]' />
+		<try doc:name="Try" doc:id="8807adfc-2be2-494c-8fdf-94c66a75d861" >
+			<ee:transform doc:name="Get Customer details" doc:id="bbed7fdb-f74f-45ee-bfe2-774f3594360f">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"ALKMemberId": payload.AlkMemberId
+}]]></ee:set-payload>
+			</ee:message>
+			<ee:variables>
+				<ee:set-variable variableName="endpoint"><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"path": p('ftCxcDataService.getMemberInfoExt'),
+	"method": "POST"
+}]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+			<flow-ref doc:name="call to FTCXC database " doc:id="e69fcc53-4f40-4d5f-90e4-52e2bdadbeef" name="FTCXC-P2PDatabaseCall" />
+			<ee:transform doc:name="Get Customer Id" doc:id="bffd484e-ebaa-44d7-a4ee-712819b22acd">
+			<ee:message />
+			<ee:variables>
+				<ee:set-variable variableName="customerId"><![CDATA[payload.CXCCustomerID]]></ee:set-variable>
+					<ee:set-variable variableName="status" ><![CDATA["Success"]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+			<error-handler >
+				<on-error-continue enableNotifications="true" logException="true" doc:name="On Error Continue" doc:id="58977b2d-7460-402f-9e99-4c09d5d005b0" >
+					<ee:transform doc:name="Transform Message" doc:id="157c47e9-b318-476a-a80f-534c67ecf20c" >
+						<ee:message >
+							<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+error.description]]></ee:set-payload>
+						</ee:message>
+						<ee:variables >
+							<ee:set-variable variableName="status" ><![CDATA["Failed"]]></ee:set-variable>
+						</ee:variables>
+					</ee:transform>
+					<logger level="INFO" doc:name="Logger" doc:id="4e505ecd-1181-4d93-9f77-3d71a5fd894e" message="Failed to retrieve customer details from DB......#[error.description]" />
+				</on-error-continue>
+			</error-handler>
+		</try>
+		<logger level="INFO" doc:name="After CXC call - CXCGetMemberInfoExt" doc:id="97d0323b-bdd0-41cc-85e4-24523a07e54f" message='#["After Calling CXCGetMemberInfoExt API in flow #[flow.name], requestPayload=#[vars.businessKey]"]' />
+		<choice doc:name="Choice" doc:id="9a76f152-50fe-4b1c-8c56-3b3e4df8459c" >
+			<when expression='#[vars.status == "Success" and vars.customerId != "" and vars.customerId != "00000000-0000-0000-0000-000000000000"]'>
+				<logger level="INFO" doc:name="Before CLX-ValidateRecipient Call" doc:id="3003fe27-8c03-457f-922b-d9fe31a2ac57" message='#["Before calling CLX-ValidateRecipient endpoint #[flow.name] "]' />
+				<choice doc:name="Choice" doc:id="8552cda6-f006-4fad-9761-4f5ada71165d" >
+					<when expression='#[vars.inputPayloadReq.ActivityType == "Send" or vars.inputPayloadReq.ActivityType == "" or vars.inputPayloadReq.ActivityType == null]' >
+						<ee:transform doc:name="Construct Validate Recipient Request" doc:id="0aed40e1-671b-4cbe-b374-fb03ce06d2d1" >
+							<ee:message >
+								<ee:set-payload ><![CDATA[%dw 2.0
+output application/xml skipNullOn = "everywhere"
+ns soapenv http://schemas.xmlsoap.org/soap/envelope/
+ns rel http://clearxchange.com/release4_0
+ns ns0 http://clearxchange.com/release4_0
+ns ns1 http://www.w3.org/2000/09/xmldsig#
+ns xenc http://www.w3.org/2001/04/xmlenc#
+var phoneRegex = /^(?:\+?1\s?\(?[2-9]\d{2}\)?[-.\s]?\d{3}[-.\s]?\d{4}|1\(?[2-9]\d{2}\)?[-.]?\d{3}[-.]?\d{4}|\(?[2-9]\d{2}\)?[-.\s]?\d{3}[-.]?\d{4}|[2-9]\d{9}|[2-9]\d{5}-\d{4}|[2-9]\d{2}-\d{7})$/
+
+---
+
+soapenv#Envelope @("xmlns:rel": rel):{
+    soapenv#Header :{},
+    soapenv#Body:{
+    'ns0:ValidateRecipientRequest4.6'  @("xmlns:ns0": ns0, "xmlns:xenc": xenc, "xmlns:ns1": ns1): {
+    'ns0:request-context': {
+      'ns0:actor': {
+        'ns0:organization-id': p('clx.org'),
+        'ns0:is-customer-service': false,
+        'ns0:actor-id': vars.inputPayloadReq.ActorId
+      },
+      'ns0:request-id': uuid()
+    },
+        'ns0:activity-type': "pre-payment",
+        'ns0:directory-reference-number': uuid(),
+        'ns0:originator': {
+        'ns0:originator-entity-known-as': {
+        'ns0:first-or-business-name': vars.inputPayloadReq.FirstName,
+        'ns0:last-name': if(!isEmpty(vars.inputPayloadReq.LastName)) vars.inputPayloadReq.LastName else null,
+        
+    },
+    'ns0:originator-entity-located-by': {
+        'ns0:id': lower(vars.customerId),
+        'ns0:belongs-to': p('clx.org')      
+    },
+    'ns0:originator-type': "person"
+    },
+    'ns0:target': {
+        'ns0:target-entity-known-as': {
+        'ns0:first-or-business-name': vars.inputPayloadReq.RecipientFirstName,
+        'ns0:last-name': if(!isEmpty(vars.inputPayloadReq.RecipientLastName)) vars.inputPayloadReq.RecipientLastName else null,
+        
+    },
+    'ns0:target-entity-located-by': {
+        'ns0:target-identifier': {
+        'ns0:identifier': if (vars.inputPayloadReq.RecipientToken matches phoneRegex)
+vars.inputPayloadReq.RecipientToken replace /[\s\-\.\(\)]/ with ""
+replace /^\+1/ with "1"
+else
+vars.inputPayloadReq.RecipientToken    
+    }}}
+    }  
+    }
+    }
+]]></ee:set-payload>
+							</ee:message>
+						</ee:transform>
+					</when>
+					<otherwise >
+						<ee:transform doc:name="Construct Validate Recipient Request" doc:id="984d4dd6-b75d-4103-8ca0-225c13cba8a6" >
+							<ee:message >
+								<ee:set-payload ><![CDATA[%dw 2.0
+output application/xml skipNullOn = "everywhere"
+ns soapenv http://schemas.xmlsoap.org/soap/envelope/
+ns rel http://clearxchange.com/release4_0
+ns ns0 http://clearxchange.com/release4_0
+ns ns1 http://www.w3.org/2000/09/xmldsig#
+ns xenc http://www.w3.org/2001/04/xmlenc#
+var phoneRegex = /^(?:\+?1\s?\(?[2-9]\d{2}\)?[-.\s]?\d{3}[-.\s]?\d{4}|1\(?[2-9]\d{2}\)?[-.]?\d{3}[-.]?\d{4}|\(?[2-9]\d{2}\)?[-.\s]?\d{3}[-.]?\d{4}|[2-9]\d{9}|[2-9]\d{5}-\d{4}|[2-9]\d{2}-\d{7})$/
+
+---
+
+soapenv#Envelope @("xmlns:rel": rel):{
+    soapenv#Header :{},
+    soapenv#Body:{
+    'ns0:ValidateRecipientRequest4.6'  @("xmlns:ns0": ns0, "xmlns:xenc": xenc, "xmlns:ns1": ns1): {
+    'ns0:request-context': {
+      'ns0:actor': {
+        'ns0:organization-id': p('clx.org'),
+        'ns0:is-customer-service': false,
+        'ns0:actor-id': vars.inputPayloadReq.ActorId
+      },
+      'ns0:request-id': uuid()
+    },
+        'ns0:activity-type': "pre-payment-request",
+        'ns0:directory-reference-number': uuid(),
+        'ns0:originator': {
+        'ns0:originator-entity-known-as': {
+        'ns0:first-or-business-name': vars.inputPayloadReq.FirstName,
+        'ns0:last-name': if(!isEmpty(vars.inputPayloadReq.LastName)) vars.inputPayloadReq.LastName else null,
+        
+    },
+    'ns0:originator-entity-located-by': {
+        'ns0:id': lower(vars.customerId),
+        'ns0:belongs-to': p('clx.org')      
+    },
+    'ns0:originator-type': "person"
+    },
+    'ns0:target': {
+        'ns0:target-entity-known-as': {
+        'ns0:first-or-business-name': vars.inputPayloadReq.RecipientFirstName,
+        'ns0:last-name': if(!isEmpty(vars.inputPayloadReq.RecipientLastName)) vars.inputPayloadReq.RecipientLastName else null,
+        
+    },
+    'ns0:target-entity-located-by': {
+        'ns0:target-identifier': {
+        'ns0:identifier': if (vars.inputPayloadReq.RecipientToken matches phoneRegex)
+vars.inputPayloadReq.RecipientToken replace /[\s\-\.\(\)]/ with ""
+replace /^\+1/ with "1"
+else
+vars.inputPayloadReq.RecipientToken     
+    }}}
+    }  
+    }
+    }
+]]></ee:set-payload>
+							</ee:message>
+						</ee:transform>
+					</otherwise>
+				</choice>
+				<flow-ref doc:name="Call-CLX Validate Recipient" doc:id="80bb4927-8228-401f-b4f8-9871ba8358c3" name="call-Clx_Flow" />
+				<logger level="INFO" doc:name="After calling CLX-ValidateRecipient" doc:id="4bbdae03-a42c-49e1-995c-e7c563952716" message='#["After calling CLX-ValidateRecipient endpoint #[flow.name] "]' />
+				<ee:transform doc:name="Capture Validate recipient response details" doc:id="2fe9187d-8d13-4740-8625-2208a010a2d8">
+			<ee:message />
+			<ee:variables>
+				<ee:set-variable variableName="clxResponseFailureReasonCode"><![CDATA[%dw 2.0
+output application/json
+var recipientres = payload.Envelope.Body."ValidateRecipientResponse4.6"
+---
+recipientres."response-context"."failure-reason-code" default ""]]></ee:set-variable>
+				<ee:set-variable variableName="clxResponseFailureReasonDescription"><![CDATA[%dw 2.0
+output application/json
+var recipientres = payload.Envelope.Body."ValidateRecipientResponse4.6"
+---
+recipientres."response-context"."failure-reason-description" default ""]]></ee:set-variable>
+				<ee:set-variable variableName="clxRecipientStatus"><![CDATA[%dw 2.0
+output application/json
+var recipientres = payload.Envelope.Body."ValidateRecipientResponse4.6"
+---
+if((recipientres."match-recipient-response"."active-payment-profile"."profile-base-info"."acceptance-mode" ~= "auto") and (recipientres."match-recipient-response"."active-payment-profile"."profile-base-info"."can-receive-real-time-payments" ~= true) and (recipientres."response-context".status ~= "success")) "RealTime" else if((recipientres."match-recipient-response"."active-payment-profile"."profile-base-info"."acceptance-mode" ~= "auto") and (recipientres."match-recipient-response"."active-payment-profile"."profile-base-info"."can-receive-real-time-payments" ~= false) and (recipientres."response-context".status ~= "success")) "Standard" else if((recipientres."match-recipient-response".token.status ~= "restricted") and (recipientres."response-context".status ~= "success")) "Restricted" else if(recipientres."response-context".status ~= "success") "Unknown" else ""]]></ee:set-variable>
+				<ee:set-variable variableName="recipientId"><![CDATA[%dw 2.0
+output application/json
+var recipientres = payload.Envelope.Body."ValidateRecipientResponse4.6"."match-recipient-response"
+---
+recipientres."active-payment-profile".customer.id default ""]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+				<choice doc:name="Choice1" doc:id="907ec0d5-dd7c-4407-8427-123a61dea3ac" >
+					<when expression='#[vars.clxResponseFailureReasonCode == "connection-not-allowed"]' >
+						<logger level="INFO" doc:name="Construct Final Response" doc:id="608873bf-f944-414d-8e07-2d249ebbc304" message='#["Constructing Final Response" ++ "CLX response: " ++ vars.clxResponseFailureReasonCode as String]' />
+						<ee:transform doc:name="Construct Validate Recipient Request" doc:id="37f87fb1-e3ec-4487-8834-af5b62ce37b2" >
+							<ee:message >
+								<ee:set-payload ><![CDATA[%dw 2.0
+output application/xml skipNullOn = "everywhere"
+ns soapenv http://schemas.xmlsoap.org/soap/envelope/
+ns rel http://clearxchange.com/release4_0
+ns ns0 http://clearxchange.com/release4_0
+ns ns1 http://www.w3.org/2000/09/xmldsig#
+ns xenc http://www.w3.org/2001/04/xmlenc#
+var phoneRegex = /^(?:\+?1\s?\(?[2-9]\d{2}\)?[-.\s]?\d{3}[-.\s]?\d{4}|1\(?[2-9]\d{2}\)?[-.]?\d{3}[-.]?\d{4}|\(?[2-9]\d{2}\)?[-.\s]?\d{3}[-.]?\d{4}|[2-9]\d{9}|[2-9]\d{5}-\d{4}|[2-9]\d{2}-\d{7})$/
+
+---
+
+soapenv#Envelope @("xmlns:rel": rel):{
+    soapenv#Header :{},
+    soapenv#Body:{
+    'ns0:ValidateRecipientRequest4.6'  @("xmlns:ns0": ns0, "xmlns:xenc": xenc, "xmlns:ns1": ns1): {
+    'ns0:request-context': {
+      'ns0:actor': {
+        'ns0:organization-id': p('clx.org'),
+        'ns0:is-customer-service': false,
+        'ns0:actor-id': vars.inputPayloadReq.ActorId
+      },
+      'ns0:request-id': uuid()
+    },
+        'ns0:activity-type': "pre-payment",
+        'ns0:directory-reference-number': uuid(),
+        'ns0:originator': {
+        'ns0:originator-entity-known-as': {
+        'ns0:first-or-business-name': vars.inputPayloadReq.FirstName,
+        'ns0:last-name': if(!isEmpty(vars.inputPayloadReq.LastName)) vars.inputPayloadReq.LastName else null,
+        
+    },
+    'ns0:originator-entity-located-by': {
+        'ns0:id': uuid(),
+        'ns0:belongs-to': p('clx.org')      
+    },
+    'ns0:originator-type': "person"
+    },
+    'ns0:target': {
+        'ns0:target-entity-known-as': {
+        'ns0:first-or-business-name': vars.inputPayloadReq.RecipientFirstName,
+        'ns0:last-name': if(!isEmpty(vars.inputPayloadReq.RecipientLastName)) vars.inputPayloadReq.RecipientLastName else null,
+        
+    },
+    'ns0:target-entity-located-by': {
+        'ns0:target-identifier': {
+        'ns0:identifier': if (vars.inputPayloadReq.RecipientToken matches phoneRegex)
+vars.inputPayloadReq.RecipientToken replace /[\s\-\.\(\)]/ with ""
+replace /^\+1/ with "1"
+else
+vars.inputPayloadReq.RecipientToken    
+    }}}
+    }  
+    }
+    }
+]]></ee:set-payload>
+							</ee:message>
+						</ee:transform>
+						<flow-ref doc:name="Call-CLX Validate Recipient" doc:id="2e86a8bf-c6ac-45b3-a5f1-324c52f27588" name="call-Clx_Flow" />
+						<ee:transform doc:name="Final Response" doc:id="32c77537-3cf3-4e0d-9233-a262ce892183" >
+							<ee:message >
+								<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+var recipientres = payload.Envelope.Body."ValidateRecipientResponse4.6"."match-recipient-response"
+
+---
+{
+    "AlkMemberId": vars.inputPayloadReq.AlkMemberId,
+    "ActorId": vars.inputPayloadReq.ActorId,
+    "FirstName": vars.inputPayloadReq.FirstName,
+    "LastName": vars.inputPayloadReq.LastName,
+    "ActivityType" : vars.inputPayloadReq.ActivityType,
+    "RecipientToken": vars.inputPayloadReq.RecipientToken,
+    "RecipientFirstName": vars.inputPayloadReq.RecipientFirstName,
+    "RecipientLastName": vars.inputPayloadReq.RecipientLastName,
+    "RecipientCustomerId": recipientres."active-payment-profile".customer.id default "",
+    "IsRecipientBlocked": true,
+    "StatusMessage": vars.clxResponseFailureReasonDescription
+}]]></ee:set-payload>
+							</ee:message>
+							<ee:variables />
+						</ee:transform>
+					</when>
+					<otherwise >
+						<logger level="INFO" doc:name="Construct Final Response" doc:id="5cc41bda-44a7-4d71-bd1f-c35af9cf75a3" message='#["Constructing Final Response" ++ "CLX Recipient Token status: " ++ (vars.clxRecipientStatus as String) default vars.clxResponseFailureReasonCode default ""]' />
+						<ee:transform doc:name="Final Response" doc:id="c3969bbd-4a5d-47ac-b18e-21a88ea901c1" >
+							<ee:message >
+								<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+    "AlkMemberId": vars.inputPayloadReq.AlkMemberId,
+    "ActorId": vars.inputPayloadReq.ActorId,
+    "FirstName": vars.inputPayloadReq.FirstName,
+    "LastName": vars.inputPayloadReq.LastName,
+    "ActivityType" : vars.inputPayloadReq.ActivityType,
+    "RecipientToken": vars.inputPayloadReq.RecipientToken,
+    "RecipientFirstName": vars.inputPayloadReq.RecipientFirstName,
+    "RecipientLastName": vars.inputPayloadReq.RecipientLastName,
+    "RecipientCustomerId": vars.recipientId,
+    "IsRecipientBlocked": false,
+    "StatusMessage": vars.clxRecipientStatus default vars.clxResponseFailureReasonCode default ""
+}]]></ee:set-payload>
+							</ee:message>
+							<ee:variables />
+						</ee:transform>
+					</otherwise>
+				</choice>
+				<set-variable value="#[200]" doc:name="200 statusCode" doc:id="24f80071-6036-4235-a398-f50c2758abbc" variableName="statusCode" />
+			</when>
+			<otherwise >
+				<ee:transform doc:name="Final Response" doc:id="2cd1c014-c677-4fc8-a590-ae6f54870a6c" >
+					<ee:message >
+						<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+    "AlkMemberId": vars.inputPayloadReq.AlkMemberId,
+    "ActorId": vars.inputPayloadReq.ActorId,
+    "FirstName": vars.inputPayloadReq.FirstName,
+    "LastName": vars.inputPayloadReq.LastName,
+    "ActivityType" : vars.inputPayloadReq.ActivityType,
+    "RecipientToken": vars.inputPayloadReq.RecipientToken,
+    "RecipientFirstName": vars.inputPayloadReq.RecipientFirstName,
+    "RecipientLastName": vars.inputPayloadReq.RecipientLastName,
+    "RecipientCustomerId": vars.recipientId,
+    "IsRecipientBlocked": false,
+    "StatusMessage": error.description default "Failed to retrieve customer details from DB"
+}]]></ee:set-payload>
+					</ee:message>
+					<ee:variables />
+				</ee:transform>
+				<set-variable value="#[500]" doc:name="statusCode" doc:id="9179c42a-e3b8-475d-90a7-87cb879a2f9a" variableName="statusCode" />
+			</otherwise>
+		</choice>
+		<async doc:name="Async" doc:id="55949572-8381-4733-b30f-9389a6185aa7" >
+			<flow-ref doc:name="app-debug-logging" doc:id="cb7c2f77-9987-4f3f-ae50-1760acd59f8b" name="app-debug-logging" />
+		</async>
+		<async doc:name="Async - End of the flow" doc:id="82a90c33-ec0f-4bf5-960f-4864246ca761" >
+			<ee:transform doc:name="set log variables" doc:id="6d2ef689-0117-462b-a082-312b051b43c0" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["End of flow : "  ++ (flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="3892e45b-92d6-4671-95be-762dbadf4e76" name="common-logger" />
+		</async>
+	</sub-flow>
+</mule>

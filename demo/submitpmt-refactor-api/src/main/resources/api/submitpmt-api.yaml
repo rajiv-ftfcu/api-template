@@ -1,0 +1,45 @@
+openapi: "3.0.0"
+info:
+  title: SubmitPmt refactor demo
+  version: "1.0.0"
+paths:
+  /v1/SubmitPmt:
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Payment result. Check the Error field.
+          content:
+            application/json:
+              schema:
+                type: object
+  /v1/health:
+    get:
+      responses:
+        "200":
+          description: App is running
+          content:
+            application/json:
+              schema:
+                type: object
+  /v1/trace:
+    get:
+      description: Demo only. Shows the system calls and log entries of one request.
+      parameters:
+        - name: correlationId
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Calls and logs in order
+          content:
+            application/json:
+              schema:
+                type: object

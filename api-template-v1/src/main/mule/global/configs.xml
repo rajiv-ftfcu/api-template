@@ -1,0 +1,273 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:s3="http://www.mulesoft.org/schema/mule/s3"
+	xmlns:ibm-mq="http://www.mulesoft.org/schema/mule/ibm-mq"
+	xmlns:wsc="http://www.mulesoft.org/schema/mule/wsc"
+	xmlns:db="http://www.mulesoft.org/schema/mule/db"
+	xmlns:os="http://www.mulesoft.org/schema/mule/os"
+	xmlns:tls="http://www.mulesoft.org/schema/mule/tls"
+	xmlns:secure-properties="http://www.mulesoft.org/schema/mule/secure-properties"
+	xmlns:api-gateway="http://www.mulesoft.org/schema/mule/api-gateway"
+	xmlns:apikit="http://www.mulesoft.org/schema/mule/mule-apikit"
+	xmlns:http="http://www.mulesoft.org/schema/mule/http"
+	xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="
+http://www.mulesoft.org/schema/mule/db http://www.mulesoft.org/schema/mule/db/current/mule-db.xsd http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+http://www.mulesoft.org/schema/mule/mule-apikit http://www.mulesoft.org/schema/mule/mule-apikit/current/mule-apikit.xsd
+http://www.mulesoft.org/schema/mule/api-gateway http://www.mulesoft.org/schema/mule/api-gateway/current/mule-api-gateway.xsd
+http://www.mulesoft.org/schema/mule/secure-properties http://www.mulesoft.org/schema/mule/secure-properties/current/mule-secure-properties.xsd
+http://www.mulesoft.org/schema/mule/tls http://www.mulesoft.org/schema/mule/tls/current/mule-tls.xsd
+http://www.mulesoft.org/schema/mule/os http://www.mulesoft.org/schema/mule/os/current/mule-os.xsd
+http://www.mulesoft.org/schema/mule/wsc http://www.mulesoft.org/schema/mule/wsc/current/mule-wsc.xsd
+http://www.mulesoft.org/schema/mule/ibm-mq http://www.mulesoft.org/schema/mule/ibm-mq/current/mule-ibm-mq.xsd
+http://www.mulesoft.org/schema/mule/s3 http://www.mulesoft.org/schema/mule/s3/current/mule-s3.xsd">
+	<configuration-properties
+		doc:name="Configuration properties"
+		doc:id="f1e50068-4a56-42c5-9614-b802c85ad41f"
+		file="config/configuration-${env}.yaml" />
+	<global-property doc:name="Global Property"
+		doc:id="9cdead49-b4c2-43a9-bdd9-21a03ac2abae" name="env" value="dev" />
+	<configuration doc:name="Configuration"
+		doc:id="0c02575e-9163-43b3-b222-f07d98c5fcb6"
+		defaultErrorHandler-ref="global-error-handler" />
+	<configuration-properties
+		doc:name="Configuration properties"
+		doc:id="9e55562d-8ea4-47bd-9eed-eef59f9638b6"
+		file="config\configuration-common.yaml" />
+
+	<api-gateway:autodiscovery apiId="${api.id}"
+		ignoreBasePath="true" doc:name="API Autodiscovery"
+		doc:id="aa2ce751-8d33-426d-bc6e-bd8e51477175"
+		flowRef="ft-p2p-papi-main" />
+	<http:request-config name="Invoke_UtilityApi"
+		doc:name="HTTP Request configuration"
+		doc:id="7ac4c51f-8b33-403c-ba91-fe72d96b75e8"
+		responseTimeout="${utilityApi.timeout}">
+		<http:request-connection protocol="HTTPS"
+			host="${utilityApi.host}" port="${utilityApi.port}"
+			connectionIdleTimeout="${utilityApi.timeout}">
+		</http:request-connection>
+	</http:request-config>
+	<http:request-config name="Invoke_Onlinebanking_papi"
+		doc:name="HTTP Request configuration"
+		doc:id="1a2bc025-0b60-4df7-b926-503050d18947"
+		responseTimeout="${onlinebanking.timeout}">
+		<http:request-connection protocol="HTTPS"
+			host="${onlinebanking.host}" port="${onlinebanking.port}"
+			connectionIdleTimeout="${onlinebanking.timeout}">
+		</http:request-connection>
+	</http:request-config>
+	<http:request-config
+		name="HTTP_Request_configuration-Loggingapi"
+		doc:name="HTTP Request configuration"
+		doc:id="64dc5541-7343-426b-b130-538625704fe4"
+		responseTimeout="${loggingApi.timeout}">
+		<http:request-connection
+			host="${loggingApi.host}" port="${loggingApi.port}" protocol="HTTPS" />
+	</http:request-config>
+	<secure-properties:config
+		name="Secure_Properties_Config" doc:name="Secure Properties Config"
+		doc:id="69434f23-6921-4a6b-bb93-f6fdb73be07b"
+		file="config\configuration-${env}-secure.yaml" key="${secret.key}" />
+	<http:request-config name="Invoke_email"
+		doc:name="HTTP Request configuration"
+		doc:id="141418fa-cc4a-4fa9-ad26-cd205cb8596c"
+		responseTimeout="${email.timeout}">
+		<http:request-connection protocol="HTTPS"
+			host="${utilityApi.host}" port="${utilityApi.port}" />
+	</http:request-config>
+	<db:config name="FCDB_SqlServer_Database_Config"
+		doc:name="Database Config"
+		doc:id="cb8f6115-3376-4a46-bfd4-7c0bc21ede96">
+		<db:mssql-connection
+			host="${fcdb.connection.host}" port="${fcdb.connection.port}"
+			databaseName="${fcdb.connection.database}"
+			password="${fcdb.connection.password.plain}"
+			user="${fcdb.connection.username}">
+			<db:connection-properties>
+				<db:connection-property key="encrypt"
+					value="true" />
+				<db:connection-property
+					key="trustServerCertificate" value="true" />
+			</db:connection-properties>
+		</db:mssql-connection>
+	</db:config>
+	<db:config name="FCDB_SqlServer_Database_Config_logs"
+		doc:name="Database Config"
+		doc:id="d848dce2-8f6f-4b72-b42d-4cb687a3b163">
+		<db:mssql-connection
+			host="${fcdb.connection.logsHost}" port="${fcdb.connection.port}"
+			databaseName="${fcdb.connection.logsDB}"
+			password="${fcdb.connection.password.plain}"
+			user="${fcdb.connection.username}">
+			<db:connection-properties>
+				<db:connection-property key="encrypt"
+					value="true" />
+				<db:connection-property
+					key="trustServerCertificate" value="true" />
+			</db:connection-properties>
+		</db:mssql-connection>
+	</db:config>
+
+	<http:request-config
+		name="EWS_HTTP_Request_configuration"
+		doc:name="HTTP Request configuration"
+		doc:id="c946fa5b-dce8-48fc-b6aa-98443a786b6f"
+		responseTimeout="${ews.timeout}">
+		<http:request-connection protocol="HTTPS"
+			host="${ews.host}" port="${ews.port}">
+		</http:request-connection>
+	</http:request-config>
+	<http:request-config
+		name="EWS_activeProfiles_HTTP_Request_configuration"
+		doc:name="HTTP Request configuration"
+		doc:id="f50ffed8-d0d9-429c-9dbd-03b2cdfca606" responseTimeout="900000">
+		<http:request-connection protocol="HTTPS"
+			host="${ews.activeProfiles.host}" maxConnections="200">
+		</http:request-connection>
+	</http:request-config>
+	<http:request-config
+		name="FTCXCDataService_Request_configuration"
+		doc:name="HTTP Request configuration"
+		doc:id="5464334f-0e2b-4094-8304-d778a091d685"
+		responseTimeout="${ftCxcDataService.timeout}">
+		<http:request-connection
+			host="${ftCxcDataService.host}" port="${ftCxcDataService.port}"
+			protocol="HTTPS">
+			<http:authentication>
+				<http:ntlm-authentication
+					username="${ftCxcDataService.username}"
+					password="${ftCxcDataService.password}" domain="FTFCU.corp" />
+			</http:authentication>
+		</http:request-connection>
+	</http:request-config>
+	<http:request-config name="CLX_HTTP_Request_configuration"
+		doc:name="HTTP Request configuration"
+		doc:id="c1883824-9119-4bb3-ad63-dada6e83bcfe"
+		responseTimeout="${clx.timeout}">
+		<http:request-connection protocol="HTTPS"
+			host="${clx.host}" port="${clx.port}">
+			<tls:context>
+				<tls:key-store type="pkcs12" path="${clx.keystore}"
+					keyPassword="${clx.password}" password="${clx.password}" />
+			</tls:context>
+		</http:request-connection>
+	</http:request-config>
+	<db:config name="DNA_Database_Config"
+		doc:name="Database Config"
+		doc:id="c9a91ba8-a62f-46f1-a770-4052d7de0065">
+		<db:oracle-connection
+			host="${dna.connection.host}" port="${dna.connection.port}"
+			user="${dna.connection.username}"
+			password="${dna.connection.password.plain}"
+			serviceName="${dna.connection.service}">
+		</db:oracle-connection>
+	</db:config>
+	<http:request-config name="DNACoreAPIcall"
+		doc:name="HTTP Request configuration"
+		doc:id="195e286c-7df6-4f44-abf5-7f1839881e4d">
+		<http:request-connection protocol="HTTPS"
+			host="${utilityApi.host}" port="${utilityApi.port}" />
+	</http:request-config>
+	<http:request-config
+		name="Twilio_verify_Request_configuration"
+		doc:name="HTTP Request configuration"
+		doc:id="80ce2576-68e4-4259-94f4-44566592504a">
+		<http:request-connection host="${twilio.host}"
+			protocol="HTTPS">
+			<tls:context>
+				<tls:trust-store insecure="true" />
+			</tls:context>
+			<http:authentication>
+				<http:basic-authentication
+					username="#[vars.twilioUsername]" password="#[vars.twilioPassword]" />
+			</http:authentication>
+		</http:request-connection>
+	</http:request-config>
+	<http:request-config
+		name="Twilio_lookup_Request_configuration"
+		doc:name="HTTP Request configuration"
+		doc:id="4267fe62-c72b-4262-b47b-bbad06dbf5a2">
+		<http:request-connection
+			host="${twilio.lookups.host}" protocol="HTTPS">
+			<tls:context>
+				<tls:trust-store insecure="true" />
+			</tls:context>
+			<http:authentication>
+				<http:basic-authentication
+					username="#[p('twilio.username')]"
+					password="#[p('twilio.password')]" />
+			</http:authentication>
+		</http:request-connection>
+	</http:request-config>
+
+	<ibm-mq:config name="IBM_MQ_Config"
+		doc:name="IBM MQ Config" doc:id="8aec22d4-1d16-48a4-9908-e7e1be05aa10"
+		sendCorrelationId="ALWAYS">
+		<ibm-mq:connection
+			username="#[&quot;ftfcu&quot; ++ &quot;\\&quot; ++ p('IBM.MQ.username')]"
+			cipherSuiteMapping="IBM_CIPHER_SUITES" cipherSuite="${IBM.MQ.cipher}">
+			<reconnection>
+				<reconnect-forever />
+			</reconnection>
+			<tls:context>
+				<tls:trust-store insecure="true" />
+				<tls:key-store type="pkcs12"
+					path="${IBM.MQ.keyStorePath}"
+					keyPassword="${IBM.MQ.keyStorePassword}"
+					password="${IBM.MQ.Password}" />
+			</tls:context>
+			<ibm-mq:connection-mode>
+				<ibm-mq:client host="${IBM.MQ.host}"
+					queueManager="${IBM.MQ.queueManager}" channel="${IBM.MQ.channel}"
+					connectionNameList="${IBM.MQ.connectionList}" port="${IBM.MQ.port}" />
+			</ibm-mq:connection-mode>
+			<ibm-mq:caching-strategy>
+				<ibm-mq:default-caching
+					sessionCacheSize="100" />
+			</ibm-mq:caching-strategy>
+		</ibm-mq:connection>
+	</ibm-mq:config>
+	<ibm-mq:config name="IBM_DR_MQ_Config"
+		doc:name="IBM DR MQ Config" doc:id="7b1a92e7-a906-489e-8139-55ad42772e01"
+		sendCorrelationId="ALWAYS">
+		<ibm-mq:connection
+			username="#[&quot;ftfcu&quot; ++ &quot;\\&quot; ++ p('IBM.MQ.username')]"
+			cipherSuiteMapping="IBM_CIPHER_SUITES" cipherSuite="${IBM.MQ.cipher}">
+			<reconnection>
+				<reconnect-forever />
+			</reconnection>
+			<tls:context>
+				<tls:trust-store insecure="true" />
+				<tls:key-store type="pkcs12"
+					path="${IBM.MQ.keyStorePath}"
+					keyPassword="${IBM.MQ.keyStorePassword}"
+					password="${IBM.MQ.Password}" />
+			</tls:context>
+			<ibm-mq:connection-mode>
+				<ibm-mq:client host="${IBM.MQ.DR.host}"
+					queueManager="${IBM.MQ.queueManager}" channel="${IBM.MQ.channel}"
+					connectionNameList="${IBM.MQ.connectionList}" port="${IBM.MQ.DR.port}" />
+			</ibm-mq:connection-mode>
+			<ibm-mq:caching-strategy>
+				<ibm-mq:default-caching
+					sessionCacheSize="100" />
+			</ibm-mq:caching-strategy>
+		</ibm-mq:connection>
+	</ibm-mq:config>
+	<http:request-config name="Invoke_Onlinebanlking_Oauth" doc:name="HTTP Request configuration" doc:id="902dc14a-62d1-427f-ab87-fe2ecca2af21" >
+		<http:request-connection protocol="HTTPS" host="${onlineBankingOauth.host}" port="${onlinebanking.port}" connectionIdleTimeout="${onlinebanking.timeout}"/>
+	</http:request-config>
+	<s3:config name="Amazon_S3_Configuration"
+		doc:name="Amazon S3 Configuration"
+		doc:id="41db1793-bff2-4eb7-b98a-11379f9699f0">
+		<s3:connection region="${aws.region}"
+			accessKey="${aws.access.key}" secretKey="${aws.secret.key}"
+			tryDefaultAWSCredentialsProviderChain="true" connectionTimeout="60" responseTimeout="120" maxConnections="10">
+			<reconnection />
+			<s3:role arn="${aws.role.arn}" />
+		</s3:connection>
+	</s3:config>
+</mule>

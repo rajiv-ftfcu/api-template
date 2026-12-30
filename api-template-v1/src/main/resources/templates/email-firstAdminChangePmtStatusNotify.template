@@ -1,0 +1,62 @@
+<xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0">
+<xsl:template match="/">
+<html>
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=UTF-8"/>
+<title>P2P Application - HTML Email to the Business</title>
+<style> table#P2P td { border: 1px solid black; table-layout:auto; } table#P2P th { border: 1px solid black; border-collapse: collapse; table-layout:auto; } </style>
+</head>
+<body>
+<p align="left">
+<a href="https://www.firsttechfed.com">
+    <img src="https://www.firsttechfed.com/-/media/FirstTech-Web/external-images/LOGO-OLMB-1314914-Zelle-360x86-201120.png" alt="First Tech Logo"/>
+</a>
+<table>
+<tr>
+<td height="100" width="550">
+<p style="font-size:15px; color:dimgray;font-family:Arial">
+<b> Hello, </b>
+<br/>
+<br/>
+<b> Please find below the P2P Payment Status Changes that occurred today. </b>
+</p>
+</td>
+</tr>
+<tr>
+<td>
+<table id="P2P">
+<tr>
+<th>Actor Name</th>
+<th>Date/Time of Action</th>
+<th>PaymentID</th>
+<th>TransactionType</th>
+<th>Member Number</th>
+<th>Member Name</th>
+<th>Initial Status</th>
+<th>New Status</th>
+</tr>
+ #[vars.varFinalMsg]
+</table>
+</td>
+</tr>
+<br/>
+<tr>
+<td style="text-align:left">
+<p style="font-size:13px;color:dimgray;font-family:Arial">
+<b>Thanks,</b>
+</p>
+</td>
+</tr>
+<tr style="padding-bottom:10px;text-align:left">
+<td style="text-align:left;color:dimgray;font-family:Arial">
+<p style="font-size:13px">
+<b>First Admin</b>
+</p>
+</td>
+</tr>
+</table>
+</p>
+</body>
+</html>
+</xsl:template>
+</xsl:stylesheet>

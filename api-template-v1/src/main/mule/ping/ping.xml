@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core" xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd">
+	<flow name="healthCheck" doc:id="258b747a-854c-4dcc-9929-db5e40688933" >
+		<async doc:name="Async" doc:id="ecb6e3aa-d54a-4a88-a908-571f16a2eea4">
+			<ee:transform doc:name="set log variables" doc:id="d37449d8-30bc-4ca2-8cc2-6f37cd7929ae">
+				<ee:message />
+				<ee:variables>
+					<ee:set-variable variableName="logmessage"><![CDATA["Started the flow:  " ++(flow.name as String) ]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime"><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus"><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="96cf0d5c-588b-4d50-8229-32cc95c987b4" name="common-logger" />
+		</async>
+		<ee:transform doc:name="Healthcheck-payload" doc:id="ee1dd9d0-a646-4c97-9128-78fdd7ce6abd" >
+			<ee:message >
+				<ee:set-payload resource="dwl/ping/healthcheck-response.dwl" />
+			</ee:message>
+		</ee:transform>
+		<async doc:name="Async1" doc:id="ba7907cb-e893-4bfb-a12a-9a9051e06757" >
+			<ee:transform doc:name="set log variables" doc:id="874ed4a9-8ffd-41ac-852f-3f90ced91be4" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["End of the flow:  " ++(flow.name as String) ]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="7b4e6a33-4bb8-44d6-a13c-3ef0a4e35e74" name="common-logger" />
+		</async>
+	</flow>
+</mule>

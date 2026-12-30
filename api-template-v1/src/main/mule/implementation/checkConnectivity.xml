@@ -1,0 +1,117 @@
+<mule xmlns:http="http://www.mulesoft.org/schema/mule/http"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns="http://www.mulesoft.org/schema/mule/core" xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd 
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd">
+	<sub-flow name="CXPing-CLX" doc:id="c6f92fb1-c9ce-4d05-9eb3-a3a7acb18168" >
+		<async doc:name="Async" doc:id="b54b7b31-14f1-4930-8c0e-910bfb4499dd" >
+			<ee:transform doc:name="set log variables" doc:id="d57fa478-3c4a-4c52-bf4f-b934ea208b83" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["Start of the flow:  " ++ (flow.name as String) ]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="c8dd40ed-7a3d-4fac-bdb0-039ce82c74bf" name="common-logger" />
+		</async>
+		<ee:transform doc:name="set initialPayload" doc:id="91507a82-46a2-4a53-af34-e755860e48d9" >
+			<ee:message >
+			</ee:message>
+			<ee:variables >
+				<ee:set-variable variableName="initialPayload" ><![CDATA[payload]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<logger level="INFO" doc:name="before clx ping" doc:id="510fe7d0-62c3-4cfd-9a99-9cde403f9f70" message='#["Prepare payload for clx ping #[flow.name] "]' />
+		<ee:transform doc:name="set payload" doc:id="d0d53add-ed21-4c4e-b680-b87c2e202d44" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/xml skipNullOn = "everywhere"
+ns soapenv http://schemas.xmlsoap.org/soap/envelope/
+ns rel http://clearxchange.com/release4_0
+ns ns0 http://clearxchange.com/release2_0
+---
+
+soapenv#Envelope @("xmlns:rel": rel):{
+    soapenv#Header :{},
+    soapenv#Body:{
+    ns0#PingCLXRequest: {
+    ns0#"request-context": {
+ns0#actor : {
+ns0#"organization-id": p('clx.org'),
+ns0#"is-customer-service" : false,
+ns0#"actor-id": "admin",
+},
+ns0#"request-id": 123456,
+
+    }    
+    }
+    }}
+]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<http:request method="POST" doc:name="clx call" doc:id="0c483cfc-1ed6-4fa0-8950-186d84ad2d7b" config-ref="CLX_HTTP_Request_configuration" path="${clx.path}">
+			<http:headers ><![CDATA[#[{
+	"Content-Type" : "text/xml;charset=UTF-8"
+}]]]></http:headers>
+		</http:request>
+		<logger level="INFO" doc:name="After clx call" doc:id="f53d8af1-0f80-4824-b099-77c4e24063c8" message='#["After clx call flow #[flow.name] "]'/>
+		<ee:transform doc:name="set payload" doc:id="2d960a9d-6121-4c3e-a707-44eaf5678b77" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+payload.Envelope.Body.PingCLXResponse]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+	</sub-flow>
+	<sub-flow name="check-ftcxcdataservice-connection" doc:id="9406d78e-1020-4b3f-a4c8-cdc3489792d2" >
+		<async doc:name="Async" doc:id="8ed89f66-2ac0-471d-8367-6bea720d91e4" >
+			<ee:transform doc:name="set log variables" doc:id="79762124-6c4b-4a18-a0c2-4d6b4c61f799" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["Start " ++(flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="46041be9-8baa-4fed-8ddf-4df84520d5c4" name="common-logger" />
+		</async>
+		<logger level="INFO" doc:name="Before CXC Call" doc:id="a8f93fc7-ebdb-47e2-a7a0-3352239b3d2e" message='#["Before calling CXC endpoint #[flow.name] "]' />
+		<ee:transform doc:name="Transform_To_CXCRequest" doc:id="7702b201-cb02-4b96-b143-1eda608c3899" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+
+---
+{
+    "ALKMemberId": payload.AlkamiID
+}]]></ee:set-payload>
+			</ee:message>
+			<ee:variables />
+		</ee:transform>
+		<http:request method="POST" doc:name="Request" doc:id="114849f0-78e2-4434-b233-23cef2c8c835" config-ref="FTCXCDataService_Request_configuration" path="${ftCxcDataService.getByALKMemberIdPath}" >
+			<http:headers ><![CDATA[#[output application/java
+---
+{
+	"Content-Type" : "application/json;charset=UTF-8"
+}]]]></http:headers>
+		</http:request>
+		<logger level="INFO" doc:name="After CXC Call" doc:id="b9fb30b9-9441-43a5-be01-f9bf754cbef3" message='#["After calling CXC endpoint #[flow.name] "]' />
+		<ee:transform doc:name="Transform Message" doc:id="536ae18b-9d47-4c0a-93d4-124cec1a76ba" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+  "error": if(payload.Id >=0) "false" else "true",
+  "errorMessage": ""
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+	</sub-flow>
+	</mule>

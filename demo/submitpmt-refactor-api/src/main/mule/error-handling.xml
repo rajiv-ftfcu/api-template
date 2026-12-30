@@ -1,0 +1,129 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd">
+	<!-- Same HTTP status and same body as today for every type of failure -->
+	<error-handler name="submitpmt-error-handler">
+		<on-error-propagate doc:name="APP:BAD_REQUEST" enableNotifications="true" logException="false" type="APP:BAD_REQUEST">
+			<ee:transform doc:name="400 response">
+				<ee:message>
+					<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	RequestId: vars.requestId,
+	statusMessage: error.description,
+	StatusCode: 400
+}]]></ee:set-payload>
+				</ee:message>
+			</ee:transform>
+			<set-variable doc:name="HTTP 400" variableName="httpStatus" value="#[400]" />
+		</on-error-propagate>
+		<on-error-propagate doc:name="*:BAD_REQUEST" enableNotifications="true" logException="false" type="*:BAD_REQUEST">
+			<choice doc:name="Not logged yet?">
+				<when expression="#[vars.requestPayload == null]">
+					<flow-ref doc:name="Log the error" name="log-error" />
+				</when>
+			</choice>
+			<ee:transform doc:name="422 response">
+				<ee:message>
+					<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	requestId: vars.requestId,
+	statusMessage: error.description,
+	statusCode: 422
+}]]></ee:set-payload>
+				</ee:message>
+			</ee:transform>
+			<set-variable doc:name="HTTP 422" variableName="httpStatus" value="#[422]" />
+		</on-error-propagate>
+		<on-error-propagate doc:name="*:NOT_FOUND" enableNotifications="true" logException="false" type="*:NOT_FOUND">
+			<choice doc:name="Not logged yet?">
+				<when expression="#[vars.requestPayload == null]">
+					<flow-ref doc:name="Log the error" name="log-error" />
+				</when>
+			</choice>
+			<ee:transform doc:name="404 response">
+				<ee:message>
+					<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	requestId: vars.requestId,
+	statusMessage: error.description,
+	statusCode: 404
+}]]></ee:set-payload>
+				</ee:message>
+			</ee:transform>
+			<set-variable doc:name="HTTP 404" variableName="httpStatus" value="#[404]" />
+		</on-error-propagate>
+		<on-error-propagate doc:name="*:METHOD_NOT_ALLOWED" enableNotifications="true" logException="false" type="*:METHOD_NOT_ALLOWED">
+			<choice doc:name="Not logged yet?">
+				<when expression="#[vars.requestPayload == null]">
+					<flow-ref doc:name="Log the error" name="log-error" />
+				</when>
+			</choice>
+			<ee:transform doc:name="405 response">
+				<ee:message>
+					<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	statusCode: 405,
+	requestId: vars.requestId,
+	errorMessage: "Method not allowed"
+}]]></ee:set-payload>
+				</ee:message>
+			</ee:transform>
+			<set-variable doc:name="HTTP 405" variableName="httpStatus" value="#[405]" />
+		</on-error-propagate>
+		<on-error-propagate doc:name="ANY" enableNotifications="true" logException="false" type="ANY">
+			<choice doc:name="Not logged yet?">
+				<when expression="#[vars.requestPayload == null]">
+					<flow-ref doc:name="Log the error" name="log-error" />
+				</when>
+			</choice>
+			<ee:transform doc:name="500 response">
+				<ee:message>
+					<ee:set-payload resource="dwl/error-response.dwl" />
+				</ee:message>
+			</ee:transform>
+			<set-variable doc:name="HTTP 500" variableName="httpStatus" value="#[500]" />
+		</on-error-propagate>
+	</error-handler>
+
+	<!-- ONE LOG SUB-FLOW: replaces 104 loggers. Set vars.log first: step, outcome and, for a failure, level and errorCategory. -->
+	<sub-flow name="submitpmt-log">
+		<ee:transform doc:name="Same fields every time, masked">
+			<ee:message />
+			<ee:variables>
+				<ee:set-variable variableName="logEntry" resource="dwl/log-entry.dwl" />
+			</ee:variables>
+		</ee:transform>
+		<choice doc:name="Level?">
+			<when expression="#[vars.log.level == &quot;ERROR&quot;]">
+				<logger doc:name="ERROR" level="ERROR" category="submitpmt" message="#[vars.logEntry]" />
+			</when>
+			<otherwise>
+				<logger doc:name="INFO" level="INFO" category="submitpmt" message="#[vars.logEntry]" />
+			</otherwise>
+		</choice>
+		<flow-ref doc:name="DEMO ONLY: remember for Postman" name="demo-remember-log" />
+	</sub-flow>
+
+	<!-- The error type tells us the system, so support sees at once who to call -->
+	<sub-flow name="log-error">
+		<set-variable doc:name="Log: which system failed, and how" variableName="log" value="#[{ step: vars.operation default &quot;SUBMITPMT&quot;, outcome: &quot;error&quot;, level: &quot;ERROR&quot;, errorCategory: { APP: &quot;FTCXC&quot;, FTCXC: &quot;FTCXC&quot;, CLX: &quot;CLX&quot;, DNA: &quot;DNA&quot;, EFMS: &quot;EFMS&quot;, NOTIFY: &quot;NOTIFICATION&quot;, SUBMITPMT: &quot;VALIDATION&quot;, APIKIT: &quot;VALIDATION&quot; }[error.errorType.namespace] default &quot;INTERNAL&quot;, errorType: error.errorType.namespace ++ &quot;:&quot; ++ error.errorType.identifier, message: error.description }]" />
+		<flow-ref doc:name="Write log" name="submitpmt-log" />
+	</sub-flow>
+
+	<!-- Masked request or reply. Off by default: see log4j2.xml. -->
+	<sub-flow name="debug-call">
+		<logger doc:name="DEBUG, masked" level="DEBUG" category="submitpmt.debug" message="#[vars.operation ++ &quot; &quot; ++ write(submitpmt::Mask::mask(payload), &quot;application/json&quot;, {indent: false})]" />
+	</sub-flow>
+</mule>

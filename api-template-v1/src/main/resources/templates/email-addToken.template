@@ -1,0 +1,62 @@
+<html>
+  <head>
+    <meta http-equiv="Content-Type" content="text/html; charset=windows-1252" />
+    <title>You added a contact to send or receive money with <i>Zelle®</i></title>
+  </head>
+      <body>
+        <p align="center">
+          <a href="https://www.firsttechfed.com">
+            <img src="https://www.firsttechfed.com/-/media/FirstTech-Web/external-images/emailheader.jpg">
+          </a>
+        <table style="width:580">
+            <tr>
+              <td>
+			    <br/><br/>
+                <p style="font-size:15px;font-family:Arial">
+                  Dear #[%dw 2.0 output text/plain ---vars.inputPayload.FirstName], <br/><br/>
+                  On #[%dw 2.0 output text/plain ---now() as Date {format: "MM/dd/yyyy"}] you added a new contact to send or receive money with <i>Zelle</i>. If you did not add #[%dw 2.0 output text/plain ---vars.inputPayload.TokenValue] to <i>Zelle</i> in the First Tech app or
+                  if you have questions,please call us at 855.855.8805.  <br /><br /><br/><br/>
+                 <a href="https://www.firsttechfed.com/bank/digital-banking/zelle">Learn more</a> about <i>Zelle</i> at First Tech
+         
+				  </p> <br/><br/>
+                  </td>
+            </tr>
+          <tr>
+             
+            <p> Sincerely,<br/><br/>
+               First Tech Federal Credit Union </br><br/>
+               <i>Zelle</i> and the <i>Zelle</i> related marks are wholly owned by Early Warning Services, LLC and are used herein under license.  </p>
+            <p style="text-align:center"> If you have any questions, updates or concerns PLEASE DO NOT REPLY TO THIS EMAIL. 
+            Please send First Tech Federal Credit Union a secure message using the Message Center feature in Online or Mobile Banking or call us at 855.855.8805. 
+            <br /><br /> 
+         
+        </tr>
+        <tr>
+          <td style="text-align:center">
+            <p style="font-size:13px;font-family:Arial">© #[%dw 2.0 output text/plain --- vars.currentYear] First Technology Federal Credit Union, d/b/a First Tech Federal Credit Union. <br/> <br/>
+            </p>
+          </td>
+        </tr>
+        <tr>
+          <td style="text-align:center">
+            <p style="font-size:13px;font-family:Arial"> All rights reserved. <br/> <br/>
+           
+              <a href="https://www.firsttechfed.com">firsttechfed.com</a> | <a href="https://www.firsttechfed.com/help/consumer-privacy">Privacy</a> | 855.855.8805 
+            </p>
+          </td>
+        </tr>
+        <tr style="padding-bottom:10px;text-align:center">
+          <td style="text-align:center;font-family:Arial">
+            <p style="font-size:13px">First Tech Federal Credit Union | PO Box 2100 | Beaverton, OR 97075</p>
+          </td>
+        </tr>
+        <tr>
+          <td style="text-align:10px;text-align:center">
+            <p style="font-size:smaller;font-family:Arial">Federally Insured by NCUA</p>
+          </td>
+        </tr>
+      </table>
+      
+    </p>
+  </body>
+</html>

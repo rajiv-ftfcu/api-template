@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:ftp="http://www.mulesoft.org/schema/mule/ftp" xmlns:file="http://www.mulesoft.org/schema/mule/file"
+	xmlns:ibm-mq="http://www.mulesoft.org/schema/mule/ibm-mq"
+	xmlns:http="http://www.mulesoft.org/schema/mule/http" xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core" xmlns="http://www.mulesoft.org/schema/mule/core" xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+http://www.mulesoft.org/schema/mule/ibm-mq http://www.mulesoft.org/schema/mule/ibm-mq/current/mule-ibm-mq.xsd
+http://www.mulesoft.org/schema/mule/file http://www.mulesoft.org/schema/mule/file/current/mule-file.xsd
+http://www.mulesoft.org/schema/mule/ftp http://www.mulesoft.org/schema/mule/ftp/current/mule-ftp.xsd">
+	<flow name="P2PNotificationOfChangeFlow" doc:id="94a9c301-99e2-4542-a104-aca9c9b0e73f" >
+		<async doc:name="Async" doc:id="25790727-c7be-468d-bdf6-461eca509eb9">
+			<ee:transform doc:name="set log variables" doc:id="3fd95c15-ca38-4920-bafc-52bff0a84faf">
+				<ee:message />
+				<ee:variables>
+					<ee:set-variable variableName="logmessage"><![CDATA["Start " ++(flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime"><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus"><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="78d49491-38f5-4357-9609-b8c19fc36b7e" name="common-logger" />
+		</async>
+		<ee:transform doc:name="Set Variables" doc:id="5f89ec40-f5d2-473f-b0f1-190548166206" >
+			<ee:message >
+			</ee:message>
+			<ee:variables >
+				<ee:set-variable variableName="CXCPaymentID" ><![CDATA[%dw 2.0
+import * from dw::core::Strings
+output application/json
+---
+"ETV" ++ substring(payload.CXCPaymentID, 4,13)]]></ee:set-variable>
+				<ee:set-variable variableName="eventTime" ><![CDATA[%dw 2.0
+output application/json
+---
+now() as String {format: "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'"}]]></ee:set-variable>
+				<ee:set-variable variableName="inputPayload" ><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<ee:transform doc:name="Payload" doc:id="3baaf188-b0f3-4e5e-8109-4a4e2c7862ba" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/xml
+ns soapenv http://schemas.xmlsoap.org/soap/envelope/
+ns rel http://clearxchange.com/release4_0
+ns ns0 http://clearxchange.com/release2_0
+ns xenc http://www.w3.org/2001/04/xmlenc#
+ns ns1 http://www.w3.org/2000/09/xmldsig#
+
+---
+soapenv#Envelope @("xmlns:rel": rel):{
+	soapenv#Header:{
+		
+	},
+	soapenv#Body:{
+		ns0#'OnNotificationOfChangeNotification' @("xmlns:xenc":xenc,"xmlns:ns1":ns1):{
+			ns0#'event-id': vars.CXCPaymentID,
+			ns0#'event-time': vars.eventTime,
+			ns0#'original-transaction':{
+					ns0#'payment-id': vars.inputPayload.CXCPaymentID,
+					ns0#'routing-number': vars.inputPayload.RoutingNo,
+					ns0#'account-number': vars.inputPayload.AccountNo,
+					ns0#'type' : vars.inputPayload.Type
+			},
+			ns0#'changed':{
+					ns0#'routing-number': vars.inputPayload.ChangedRoutingNo,
+					ns0#'account-number': vars.inputPayload.ChangedAccountNo,
+					ns0#'ach-type': vars.inputPayload.ChangedAchType
+			}
+		}
+		
+	}
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<ee:transform doc:name="debug logging variables" doc:id="3a2e1350-5cb5-4088-b524-4b9a88e43f47">
+			<ee:message />
+			<ee:variables>
+				<ee:set-variable variableName="requestPayload"><![CDATA[payload]]></ee:set-variable>
+				<ee:set-variable variableName="logmessage"><![CDATA["Notification Of Change call"]]></ee:set-variable>
+				<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				<ee:set-variable variableName="requestReceivedTime"><![CDATA[now() >> 'PST']]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<async doc:name="Async" doc:id="30c16278-2ed4-41c2-bf17-1d312da578b5" >
+			<flow-ref doc:name="app-debug-logging" doc:id="7a14355b-51d2-4a80-8809-7291c1bf445f" name="app-debug-logging" />
+		</async>
+		<scatter-gather doc:name="Scatter-Gather" doc:id="e8a1d8b6-da9d-4b30-b0d2-6ec0505e6546" >
+			<route >
+				<logger level="INFO" doc:name="Logger" doc:id="a6accdd2-07e7-424d-b14b-63b73e193215" message='#["Before calling the IBM MQ"]' />
+				<ibm-mq:publish doc:name="Publish" doc:id="44bd6171-273a-42ce-87b6-6e451debc30f" config-ref="IBM_MQ_Config" destination="${IBM.MQ.NOCqueueName}" sendCorrelationId="ALWAYS" >
+					<reconnect-forever />
+				</ibm-mq:publish>
+				<logger level="INFO" doc:name="Logger" doc:id="f68f7374-b84f-4578-aba6-07666fe84d2f" message='#["Connection established"]' />
+			</route>
+			<route >
+				<async doc:name="Async1" doc:id="1db811eb-4d89-4282-8197-714553aefc76">
+					<file:write doc:name="Write" doc:id="d8f925b7-ef6e-4c4d-8233-3159b400b067" path='#["\\\\ftfcu.corp\\MiscShares\\P2PStaging\\Archive\\NEXT.FTF.NOC\\" ++ uuid() ++ ".xml"]'/>
+		</async>
+				<logger level="INFO" doc:name="Logger" doc:id="dc32fd18-d937-4b44-8376-06f3ed3ca524" message='#["After calling the Write "]'/>
+			</route>
+		</scatter-gather>
+		<logger level="INFO" doc:name="Logger" doc:id="ca7b1ae0-60a6-4d10-9a19-ac784a044a52" message='#["After the Scatter-Gather"]'/>
+		<ee:transform doc:name="Transform Message1" doc:id="d80bd159-58e9-47eb-89b0-591dda8f4bd2">
+			<ee:message >
+				<ee:set-payload ><![CDATA[""]]></ee:set-payload>
+			</ee:message>
+			<ee:variables>
+				<ee:set-variable variableName="httpStatus"><![CDATA[%dw 2.0
+output application/json
+---
+200]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<async doc:name="Async - End of the flow" doc:id="7d65181f-a9c0-4de3-8608-473a0cbe61ea" >
+			<ee:transform doc:name="set log variables" doc:id="998d0b86-4497-45b3-943d-abf076bf2317" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["End of flow : "  ++ (flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="7783e23a-0763-4054-9e43-b740d1e64e1f" name="common-logger" />
+		</async>
+	</flow>
+</mule>

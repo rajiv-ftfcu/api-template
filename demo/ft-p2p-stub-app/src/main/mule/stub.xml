@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns:http="http://www.mulesoft.org/schema/mule/http"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns:os="http://www.mulesoft.org/schema/mule/os"
+	xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+http://www.mulesoft.org/schema/mule/os http://www.mulesoft.org/schema/mule/os/current/mule-os.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd">
+
+	<!-- Stands in for every system SubmitPmt calls. It has no outbound connections at all. -->
+	<configuration-properties doc:name="Stub properties" file="config/stub.yaml" />
+	<http:listener-config name="stub-listener" doc:name="Stub listener">
+		<http:listener-connection host="${stub.host}" port="${stub.port}" />
+	</http:listener-config>
+	<!-- Remembers each call for 30 minutes so the demo can show the order of calls -->
+	<os:object-store name="call-journal" doc:name="Call journal" persistent="false" maxEntries="2000" entryTtl="30" entryTtlUnit="MINUTES" expirationInterval="5" expirationIntervalUnit="MINUTES" />
+
+	<flow name="stub-all-systems">
+		<http:listener doc:name="Any system call" config-ref="stub-listener" path="/*">
+			<http:response statusCode="#[vars.route.httpStatus default 200]" />
+			<http:error-response statusCode="599">
+				<http:body><![CDATA[#[output application/json --- { Message: "Stub app problem: " ++ (error.description default "") }]]]></http:body>
+			</http:error-response>
+		</http:listener>
+		<ee:transform doc:name="Which system and scenario">
+			<ee:message />
+			<ee:variables>
+				<ee:set-variable variableName="route" resource="stub/route.dwl" />
+			</ee:variables>
+		</ee:transform>
+		<logger level="INFO" doc:name="Log the call" message="#['STUB ' ++ vars.route.system ++ ' ' ++ vars.route.operation ++ ' scenario=' ++ vars.route.scenario ++ ' status=' ++ (vars.route.httpStatus as String)]" category="demo.stub" />
+		<os:store doc:name="Remember the call" objectStore="call-journal" key="#[(now() as String {format: 'yyyyMMddHHmmssnnnnnnnnn'}) ++ '-' ++ uuid()]">
+			<os:value><![CDATA[#[%dw 2.0
+output application/java
+---
+write({
+	time: now() as String {format: "HH:mm:ss.SSS"},
+	correlationId: correlationId,
+	system: vars.route.system,
+	operation: vars.route.operation,
+	scenario: vars.route.scenario,
+	httpStatus: vars.route.httpStatus
+}, "application/json") as String]]]></os:value>
+		</os:store>
+		<choice doc:name="Answer as that system">
+			<when expression="#[vars.route.system == 'FTCXC']">
+				<ee:transform doc:name="FTCXC reply">
+					<ee:message>
+						<ee:set-payload resource="stub/ftcxc.dwl" />
+					</ee:message>
+				</ee:transform>
+			</when>
+			<when expression="#[vars.route.system == 'CLX']">
+				<ee:transform doc:name="CLX reply">
+					<ee:message>
+						<ee:set-payload resource="stub/clx.dwl" />
+					</ee:message>
+				</ee:transform>
+			</when>
+			<when expression="#[vars.route.system == 'DNA' or vars.route.system == 'DNA-DB']">
+				<ee:transform doc:name="DNA reply">
+					<ee:message>
+						<ee:set-payload resource="stub/dna.dwl" />
+					</ee:message>
+				</ee:transform>
+			</when>
+			<otherwise>
+				<ee:transform doc:name="EFMS, email and text reply">
+					<ee:message>
+						<ee:set-payload resource="stub/other.dwl" />
+					</ee:message>
+				</ee:transform>
+			</otherwise>
+		</choice>
+		<choice doc:name="Slow reply?">
+			<when expression="#[vars.route.delayMs > 0]">
+				<set-variable doc:name="Wait" variableName="waited" value="#[dw::Runtime::wait(true, vars.route.delayMs)]" />
+			</when>
+		</choice>
+	</flow>
+
+	<flow name="stub-list-calls">
+		<http:listener doc:name="GET /demo/calls" config-ref="stub-listener" path="/demo/calls" allowedMethods="GET" />
+		<set-variable doc:name="Wanted ID" variableName="wanted" value="#[attributes.queryParams.correlationId]" />
+		<os:retrieve-all doc:name="Read journal" objectStore="call-journal" />
+		<ee:transform doc:name="Calls in order">
+			<ee:message>
+				<ee:set-payload resource="stub/calls.dwl" />
+			</ee:message>
+		</ee:transform>
+	</flow>
+
+	<flow name="stub-clear-calls">
+		<http:listener doc:name="DELETE /demo/calls" config-ref="stub-listener" path="/demo/calls" allowedMethods="DELETE" />
+		<os:clear doc:name="Clear journal" objectStore="call-journal" />
+		<set-payload doc:name="Done" value="#[output application/json --- { cleared: true }]" />
+	</flow>
+
+	<flow name="stub-health">
+		<http:listener doc:name="GET /demo/health" config-ref="stub-listener" path="/demo/health" allowedMethods="GET" />
+		<set-payload doc:name="Running" value="#[output application/json --- { appName: 'ft-p2p-stub-app', appStatus: 'RUNNING' }]" />
+	</flow>
+</mule>

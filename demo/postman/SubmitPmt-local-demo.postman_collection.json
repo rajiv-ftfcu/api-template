@@ -1,0 +1,1139 @@
+{
+  "info": {
+    "name": "SubmitPmt local demo",
+    "description": "Runs against the two local Mule apps only. See demo/README.md.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "0. Check both apps are running",
+      "description": "Run these first.",
+      "item": [
+        {
+          "name": "0.1 Stub app is running",
+          "request": {
+            "method": "GET",
+            "url": "{{stubUrl}}/demo/health"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Stub app is running', () => pm.expect(pm.response.json().appStatus).to.eql('RUNNING'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "0.2 Main API demo is running",
+          "request": {
+            "method": "GET",
+            "url": "{{mainUrl}}/v1/health"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Main API demo is running', () => pm.expect(pm.response.json().appStatus).to.eql('RUNNING'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "1. Payments that work",
+      "description": "One request for each payment path.",
+      "item": [
+        {
+          "name": "1.1 RealTime recipient",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "DEMO-REALTIME-{{runId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{mainUrl}}/v1/SubmitPmt",
+            "description": "Hold the money, then send the payment.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"requestId\": \"DEMO-REQUEST\",\n  \"IsCustomerService\": false,\n  \"ActorId\": \"demo-actor\",\n  \"SessionId\": \"demo-session\",\n  \"AlkUserId\": \"DEMO-MEMBER-01\",\n  \"PersonNumber\": \"1000001\",\n  \"AccountNo\": \"1000000099\",\n  \"FirstName\": \"Morgan\",\n  \"LastName\": \"Member\",\n  \"RecipientToken\": \"riley@example.com\",\n  \"RecipientFirstName\": \"Riley\",\n  \"RecipientLastName\": \"Receiver\",\n  \"Amount\": 25.0,\n  \"Memo\": \"Demo lunch\",\n  \"EFMSContent\": {\n    \"TransactionId\": \"DEMO-TX-1\",\n    \"OLBUserId\": \"demo-user\",\n    \"Channel\": \"WEB\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// What today's code does. Checked after the response.",
+                  "pm.variables.set('expected', JSON.stringify({\"status\": 200, \"body\": {\"Error\": false, \"TokenType\": \"RealTime\"}, \"called\": [\"EFMS Payments\", \"FTCXC Payment/Insert\", \"DNA PlaceHold\", \"CLX AddPaymentRequest4.5\", \"FTCXC ResetCount\"], \"notCalled\": [\"DNA DNAMonetaryTransaction\"]}));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.2 Standard recipient",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "DEMO-STANDARD-{{runId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{mainUrl}}/v1/SubmitPmt",
+            "description": "Send the payment, debit the member, then email them.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"requestId\": \"DEMO-REQUEST\",\n  \"IsCustomerService\": false,\n  \"ActorId\": \"demo-actor\",\n  \"SessionId\": \"demo-session\",\n  \"AlkUserId\": \"DEMO-MEMBER-01\",\n  \"PersonNumber\": \"1000001\",\n  \"AccountNo\": \"1000000099\",\n  \"FirstName\": \"Morgan\",\n  \"LastName\": \"Member\",\n  \"RecipientToken\": \"riley@example.com\",\n  \"RecipientFirstName\": \"Riley\",\n  \"RecipientLastName\": \"Receiver\",\n  \"Amount\": 25.0,\n  \"Memo\": \"Demo lunch\",\n  \"EFMSContent\": {\n    \"TransactionId\": \"DEMO-TX-1\",\n    \"OLBUserId\": \"demo-user\",\n    \"Channel\": \"WEB\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// What today's code does. Checked after the response.",
+                  "pm.variables.set('expected', JSON.stringify({\"status\": 200, \"body\": {\"Error\": false, \"TokenType\": \"Standard\"}, \"called\": [\"CLX AddPaymentRequest4.5\", \"DNA DNAMonetaryTransaction\", \"EMAIL email\"], \"notCalled\": [\"DNA PlaceHold\"]}));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.3 Standard recipient, member gets a text",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "DEMO-STANDARD_SMS-{{runId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{mainUrl}}/v1/SubmitPmt",
+            "description": "The member has no email on file, so the text message path is used.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"requestId\": \"DEMO-REQUEST\",\n  \"IsCustomerService\": false,\n  \"ActorId\": \"demo-actor\",\n  \"SessionId\": \"demo-session\",\n  \"AlkUserId\": \"DEMO-MEMBER-01\",\n  \"PersonNumber\": \"1000001\",\n  \"AccountNo\": \"1000000099\",\n  \"FirstName\": \"Morgan\",\n  \"LastName\": \"Member\",\n  \"RecipientToken\": \"riley@example.com\",\n  \"RecipientFirstName\": \"Riley\",\n  \"RecipientLastName\": \"Receiver\",\n  \"Amount\": 25.0,\n  \"Memo\": \"Demo lunch\",\n  \"EFMSContent\": {\n    \"TransactionId\": \"DEMO-TX-1\",\n    \"OLBUserId\": \"demo-user\",\n    \"Channel\": \"WEB\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// What today's code does. Checked after the response.",
+                  "pm.variables.set('expected', JSON.stringify({\"status\": 200, \"body\": {\"Error\": false, \"TokenType\": \"Standard\"}, \"called\": [\"DNA DNAMonetaryTransaction\", \"TWILIO Messages\"], \"notCalled\": [\"EMAIL email\"]}));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.4 Unknown recipient",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "DEMO-UNKNOWN-{{runId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{mainUrl}}/v1/SubmitPmt",
+            "description": "The recipient is not enrolled. Hold the money and save the payment as pending.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"requestId\": \"DEMO-REQUEST\",\n  \"IsCustomerService\": false,\n  \"ActorId\": \"demo-actor\",\n  \"SessionId\": \"demo-session\",\n  \"AlkUserId\": \"DEMO-MEMBER-01\",\n  \"PersonNumber\": \"1000001\",\n  \"AccountNo\": \"1000000099\",\n  \"FirstName\": \"Morgan\",\n  \"LastName\": \"Member\",\n  \"RecipientToken\": \"riley@example.com\",\n  \"RecipientFirstName\": \"Riley\",\n  \"RecipientLastName\": \"Receiver\",\n  \"Amount\": 25.0,\n  \"Memo\": \"Demo lunch\",\n  \"EFMSContent\": {\n    \"TransactionId\": \"DEMO-TX-1\",\n    \"OLBUserId\": \"demo-user\",\n    \"Channel\": \"WEB\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// What today's code does. Checked after the response.",
+                  "pm.variables.set('expected', JSON.stringify({\"status\": 200, \"body\": {\"Error\": false, \"TokenType\": \"Unknown\"}, \"called\": [\"DNA PlaceHold\", \"CLX AddPaymentRequest4.5\", \"EMAIL email\"], \"notCalled\": []}));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.5 Existing payment, RealTime",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "DEMO-EXISTING_REALTIME-{{runId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{mainUrl}}/v1/SubmitPmt",
+            "description": "What happens when a pending recipient enrolls. Note: the success response has no CXCPaymentID.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"requestId\": \"DEMO-REQUEST\",\n  \"IsCustomerService\": false,\n  \"ActorId\": \"demo-actor\",\n  \"SessionId\": \"demo-session\",\n  \"AlkUserId\": \"DEMO-MEMBER-01\",\n  \"PersonNumber\": \"1000001\",\n  \"AccountNo\": \"1000000099\",\n  \"FirstName\": \"Morgan\",\n  \"LastName\": \"Member\",\n  \"RecipientToken\": \"riley@example.com\",\n  \"RecipientFirstName\": \"Riley\",\n  \"RecipientLastName\": \"Receiver\",\n  \"Amount\": 25.0,\n  \"Memo\": \"Demo lunch\",\n  \"EFMSContent\": {\n    \"TransactionId\": \"DEMO-TX-1\",\n    \"OLBUserId\": \"demo-user\",\n    \"Channel\": \"WEB\"\n  },\n  \"ExistingPayment\": true,\n  \"CXCPaymentID\": \"FTDDEMO00001\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// What today's code does. Checked after the response.",
+                  "pm.variables.set('expected', JSON.stringify({\"status\": 200, \"body\": {\"Error\": false, \"TokenType\": \"RealTime\", \"CXCPaymentID\": null}, \"called\": [\"CLX ChangePaymentStatusRequest4.6\"], \"notCalled\": [\"CLX AddPaymentRequest4.5\", \"FTCXC Payment/Insert\"]}));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1.6 Existing payment, Standard",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "DEMO-EXISTING_STANDARD-{{runId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{mainUrl}}/v1/SubmitPmt",
+            "description": "Look at the call list: the DNA hold release is sent twice.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"requestId\": \"DEMO-REQUEST\",\n  \"IsCustomerService\": false,\n  \"ActorId\": \"demo-actor\",\n  \"SessionId\": \"demo-session\",\n  \"AlkUserId\": \"DEMO-MEMBER-01\",\n  \"PersonNumber\": \"1000001\",\n  \"AccountNo\": \"1000000099\",\n  \"FirstName\": \"Morgan\",\n  \"LastName\": \"Member\",\n  \"RecipientToken\": \"riley@example.com\",\n  \"RecipientFirstName\": \"Riley\",\n  \"RecipientLastName\": \"Receiver\",\n  \"Amount\": 25.0,\n  \"Memo\": \"Demo lunch\",\n  \"EFMSContent\": {\n    \"TransactionId\": \"DEMO-TX-1\",\n    \"OLBUserId\": \"demo-user\",\n    \"Channel\": \"WEB\"\n  },\n  \"ExistingPayment\": true,\n  \"CXCPaymentID\": \"FTDDEMO00001\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// What today's code does. Checked after the response.",
+                  "pm.variables.set('expected', JSON.stringify({\"status\": 200, \"body\": {\"Error\": false, \"TokenType\": \"Standard\"}, \"called\": [\"CLX ChangePaymentStatusRequest4.6\", \"DNA ReleaseHold\", \"DNA DNAMonetaryTransaction\", \"EMAIL email\"], \"notCalled\": [\"CLX AddPaymentRequest4.5\"]}));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. Payments the checks reject",
+      "description": "These return HTTP 200 with Error: true. That is how the API works today.",
+      "item": [
+        {
+          "name": "2.1 Another payment is in progress",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "DEMO-LIMIT-{{runId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{mainUrl}}/v1/SubmitPmt",
+            "description": "Stops before the Zelle network is called.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"requestId\": \"DEMO-REQUEST\",\n  \"IsCustomerService\": false,\n  \"ActorId\": \"demo-actor\",\n  \"SessionId\": \"demo-session\",\n  \"AlkUserId\": \"DEMO-MEMBER-01\",\n  \"PersonNumber\": \"1000001\",\n  \"AccountNo\": \"1000000099\",\n  \"FirstName\": \"Morgan\",\n  \"LastName\": \"Member\",\n  \"RecipientToken\": \"riley@example.com\",\n  \"RecipientFirstName\": \"Riley\",\n  \"RecipientLastName\": \"Receiver\",\n  \"Amount\": 25.0,\n  \"Memo\": \"Demo lunch\",\n  \"EFMSContent\": {\n    \"TransactionId\": \"DEMO-TX-1\",\n    \"OLBUserId\": \"demo-user\",\n    \"Channel\": \"WEB\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// What today's code does. Checked after the response.",
+                  "pm.variables.set('expected', JSON.stringify({\"status\": 200, \"body\": {\"Error\": true, \"ErrorCode\": \"system-error\"}, \"called\": [\"FTCXC ResetCount\"], \"notCalled\": [\"CLX ValidateRecipientRequest4.6\", \"FTCXC Payment/Insert\"]}));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.2 Duplicate payment",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "DEMO-DUPLICATE-{{runId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{mainUrl}}/v1/SubmitPmt",
+            "description": "Note the field name: Errorcode, not ErrorCode.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"requestId\": \"DEMO-REQUEST\",\n  \"IsCustomerService\": false,\n  \"ActorId\": \"demo-actor\",\n  \"SessionId\": \"demo-session\",\n  \"AlkUserId\": \"DEMO-MEMBER-01\",\n  \"PersonNumber\": \"1000001\",\n  \"AccountNo\": \"1000000099\",\n  \"FirstName\": \"Morgan\",\n  \"LastName\": \"Member\",\n  \"RecipientToken\": \"riley@example.com\",\n  \"RecipientFirstName\": \"Riley\",\n  \"RecipientLastName\": \"Receiver\",\n  \"Amount\": 25.0,\n  \"Memo\": \"Demo lunch\",\n  \"EFMSContent\": {\n    \"TransactionId\": \"DEMO-TX-1\",\n    \"OLBUserId\": \"demo-user\",\n    \"Channel\": \"WEB\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// What today's code does. Checked after the response.",
+                  "pm.variables.set('expected', JSON.stringify({\"status\": 200, \"body\": {\"Error\": true, \"Errorcode\": \"System Initiated - Duplicate transaction\"}, \"called\": [\"FTCXC Payment/Insert\", \"FTCXC ResetCount\"], \"notCalled\": [\"CLX AddPaymentRequest4.5\"]}));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.3 Memo not allowed",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "DEMO-BAD_MEMO-{{runId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{mainUrl}}/v1/SubmitPmt",
+            "description": "Rejected by the memo check.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"requestId\": \"DEMO-REQUEST\",\n  \"IsCustomerService\": false,\n  \"ActorId\": \"demo-actor\",\n  \"SessionId\": \"demo-session\",\n  \"AlkUserId\": \"DEMO-MEMBER-01\",\n  \"PersonNumber\": \"1000001\",\n  \"AccountNo\": \"1000000099\",\n  \"FirstName\": \"Morgan\",\n  \"LastName\": \"Member\",\n  \"RecipientToken\": \"riley@example.com\",\n  \"RecipientFirstName\": \"Riley\",\n  \"RecipientLastName\": \"Receiver\",\n  \"Amount\": 25.0,\n  \"Memo\": \"Demo lunch\",\n  \"EFMSContent\": {\n    \"TransactionId\": \"DEMO-TX-1\",\n    \"OLBUserId\": \"demo-user\",\n    \"Channel\": \"WEB\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// What today's code does. Checked after the response.",
+                  "pm.variables.set('expected', JSON.stringify({\"status\": 200, \"body\": {\"Error\": true, \"ErrorCode\": \"Invalid Memo\"}, \"called\": [\"FTCXC ResetCount\"], \"notCalled\": [\"CLX ValidateRecipientRequest4.6\"]}));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.4 Recipient not valid",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "DEMO-BAD_RECIPIENT-{{runId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{mainUrl}}/v1/SubmitPmt",
+            "description": "CLX does not accept the recipient.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"requestId\": \"DEMO-REQUEST\",\n  \"IsCustomerService\": false,\n  \"ActorId\": \"demo-actor\",\n  \"SessionId\": \"demo-session\",\n  \"AlkUserId\": \"DEMO-MEMBER-01\",\n  \"PersonNumber\": \"1000001\",\n  \"AccountNo\": \"1000000099\",\n  \"FirstName\": \"Morgan\",\n  \"LastName\": \"Member\",\n  \"RecipientToken\": \"riley@example.com\",\n  \"RecipientFirstName\": \"Riley\",\n  \"RecipientLastName\": \"Receiver\",\n  \"Amount\": 25.0,\n  \"Memo\": \"Demo lunch\",\n  \"EFMSContent\": {\n    \"TransactionId\": \"DEMO-TX-1\",\n    \"OLBUserId\": \"demo-user\",\n    \"Channel\": \"WEB\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// What today's code does. Checked after the response.",
+                  "pm.variables.set('expected', JSON.stringify({\"status\": 200, \"body\": {\"Error\": true, \"ErrorCode\": \"invalid-token\"}, \"called\": [\"CLX ValidateRecipientRequest4.6\", \"FTCXC ResetCount\"], \"notCalled\": [\"FTCXC Payment/Insert\"]}));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.5 Fraud check declines",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "DEMO-FRAUD_DECLINE-{{runId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{mainUrl}}/v1/SubmitPmt",
+            "description": "The payment is saved as failed.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"requestId\": \"DEMO-REQUEST\",\n  \"IsCustomerService\": false,\n  \"ActorId\": \"demo-actor\",\n  \"SessionId\": \"demo-session\",\n  \"AlkUserId\": \"DEMO-MEMBER-01\",\n  \"PersonNumber\": \"1000001\",\n  \"AccountNo\": \"1000000099\",\n  \"FirstName\": \"Morgan\",\n  \"LastName\": \"Member\",\n  \"RecipientToken\": \"riley@example.com\",\n  \"RecipientFirstName\": \"Riley\",\n  \"RecipientLastName\": \"Receiver\",\n  \"Amount\": 25.0,\n  \"Memo\": \"Demo lunch\",\n  \"EFMSContent\": {\n    \"TransactionId\": \"DEMO-TX-1\",\n    \"OLBUserId\": \"demo-user\",\n    \"Channel\": \"WEB\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// What today's code does. Checked after the response.",
+                  "pm.variables.set('expected', JSON.stringify({\"status\": 200, \"body\": {\"Error\": true, \"ErrorCode\": \"Precondition Failed - payment declined\"}, \"called\": [\"EFMS Payments\", \"FTCXC Payment/Insert\", \"FTCXC ResetCount\"], \"notCalled\": [\"CLX AddPaymentRequest4.5\", \"DNA PlaceHold\"]}));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2.6 Recipient is restricted",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "DEMO-RESTRICTED-{{runId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{mainUrl}}/v1/SubmitPmt",
+            "description": "No payment is saved.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"requestId\": \"DEMO-REQUEST\",\n  \"IsCustomerService\": false,\n  \"ActorId\": \"demo-actor\",\n  \"SessionId\": \"demo-session\",\n  \"AlkUserId\": \"DEMO-MEMBER-01\",\n  \"PersonNumber\": \"1000001\",\n  \"AccountNo\": \"1000000099\",\n  \"FirstName\": \"Morgan\",\n  \"LastName\": \"Member\",\n  \"RecipientToken\": \"riley@example.com\",\n  \"RecipientFirstName\": \"Riley\",\n  \"RecipientLastName\": \"Receiver\",\n  \"Amount\": 25.0,\n  \"Memo\": \"Demo lunch\",\n  \"EFMSContent\": {\n    \"TransactionId\": \"DEMO-TX-1\",\n    \"OLBUserId\": \"demo-user\",\n    \"Channel\": \"WEB\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// What today's code does. Checked after the response.",
+                  "pm.variables.set('expected', JSON.stringify({\"status\": 200, \"body\": {\"Error\": true, \"ErrorCode\": \"token-is-restricted\"}, \"called\": [\"EFMS Payments\", \"FTCXC ResetCount\"], \"notCalled\": [\"FTCXC Payment/Insert\", \"CLX AddPaymentRequest4.5\"]}));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. Payments a system rejects",
+      "description": "The payment has started when CLX or DNA says no.",
+      "item": [
+        {
+          "name": "3.1 CLX rejects a RealTime payment",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "DEMO-CLX_REJECT-{{runId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{mainUrl}}/v1/SubmitPmt",
+            "description": "The payment is marked failed and the hold is released.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"requestId\": \"DEMO-REQUEST\",\n  \"IsCustomerService\": false,\n  \"ActorId\": \"demo-actor\",\n  \"SessionId\": \"demo-session\",\n  \"AlkUserId\": \"DEMO-MEMBER-01\",\n  \"PersonNumber\": \"1000001\",\n  \"AccountNo\": \"1000000099\",\n  \"FirstName\": \"Morgan\",\n  \"LastName\": \"Member\",\n  \"RecipientToken\": \"riley@example.com\",\n  \"RecipientFirstName\": \"Riley\",\n  \"RecipientLastName\": \"Receiver\",\n  \"Amount\": 25.0,\n  \"Memo\": \"Demo lunch\",\n  \"EFMSContent\": {\n    \"TransactionId\": \"DEMO-TX-1\",\n    \"OLBUserId\": \"demo-user\",\n    \"Channel\": \"WEB\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// What today's code does. Checked after the response.",
+                  "pm.variables.set('expected', JSON.stringify({\"status\": 200, \"body\": {\"Error\": true, \"ErrorCode\": \"payment-rejected\"}, \"called\": [\"DNA PlaceHold\", \"CLX AddPaymentRequest4.5\", \"FTCXC Payment/Update\", \"DNA ReleaseHold\", \"FTCXC ResetCount\"], \"notCalled\": []}));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3.2 CLX rejects a Standard payment",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "DEMO-STANDARD_CLX_REJECT-{{runId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{mainUrl}}/v1/SubmitPmt",
+            "description": "The member is not debited.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"requestId\": \"DEMO-REQUEST\",\n  \"IsCustomerService\": false,\n  \"ActorId\": \"demo-actor\",\n  \"SessionId\": \"demo-session\",\n  \"AlkUserId\": \"DEMO-MEMBER-01\",\n  \"PersonNumber\": \"1000001\",\n  \"AccountNo\": \"1000000099\",\n  \"FirstName\": \"Morgan\",\n  \"LastName\": \"Member\",\n  \"RecipientToken\": \"riley@example.com\",\n  \"RecipientFirstName\": \"Riley\",\n  \"RecipientLastName\": \"Receiver\",\n  \"Amount\": 25.0,\n  \"Memo\": \"Demo lunch\",\n  \"EFMSContent\": {\n    \"TransactionId\": \"DEMO-TX-1\",\n    \"OLBUserId\": \"demo-user\",\n    \"Channel\": \"WEB\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// What today's code does. Checked after the response.",
+                  "pm.variables.set('expected', JSON.stringify({\"status\": 200, \"body\": {\"Error\": true, \"ErrorCode\": \"payment-rejected\"}, \"called\": [\"CLX AddPaymentRequest4.5\", \"FTCXC Payment/Update\", \"FTCXC ResetCount\"], \"notCalled\": [\"DNA DNAMonetaryTransaction\"]}));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3.3 CLX rejects an Unknown payment",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "DEMO-UNKNOWN_CLX_REJECT-{{runId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{mainUrl}}/v1/SubmitPmt",
+            "description": "The hold is released, but FTCXC is told the hold is still Active.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"requestId\": \"DEMO-REQUEST\",\n  \"IsCustomerService\": false,\n  \"ActorId\": \"demo-actor\",\n  \"SessionId\": \"demo-session\",\n  \"AlkUserId\": \"DEMO-MEMBER-01\",\n  \"PersonNumber\": \"1000001\",\n  \"AccountNo\": \"1000000099\",\n  \"FirstName\": \"Morgan\",\n  \"LastName\": \"Member\",\n  \"RecipientToken\": \"riley@example.com\",\n  \"RecipientFirstName\": \"Riley\",\n  \"RecipientLastName\": \"Receiver\",\n  \"Amount\": 25.0,\n  \"Memo\": \"Demo lunch\",\n  \"EFMSContent\": {\n    \"TransactionId\": \"DEMO-TX-1\",\n    \"OLBUserId\": \"demo-user\",\n    \"Channel\": \"WEB\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// What today's code does. Checked after the response.",
+                  "pm.variables.set('expected', JSON.stringify({\"status\": 200, \"body\": {\"Error\": true, \"ErrorCode\": \"payment-rejected\"}, \"called\": [\"DNA PlaceHold\", \"CLX AddPaymentRequest4.5\", \"FTCXC Payment/Update\", \"DNA ReleaseHold\", \"FTCXC ResetCount\"], \"notCalled\": []}));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3.4 Not enough money for the hold",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "DEMO-HOLD_FAILS-{{runId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{mainUrl}}/v1/SubmitPmt",
+            "description": "The payment is never sent to CLX.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"requestId\": \"DEMO-REQUEST\",\n  \"IsCustomerService\": false,\n  \"ActorId\": \"demo-actor\",\n  \"SessionId\": \"demo-session\",\n  \"AlkUserId\": \"DEMO-MEMBER-01\",\n  \"PersonNumber\": \"1000001\",\n  \"AccountNo\": \"1000000099\",\n  \"FirstName\": \"Morgan\",\n  \"LastName\": \"Member\",\n  \"RecipientToken\": \"riley@example.com\",\n  \"RecipientFirstName\": \"Riley\",\n  \"RecipientLastName\": \"Receiver\",\n  \"Amount\": 25.0,\n  \"Memo\": \"Demo lunch\",\n  \"EFMSContent\": {\n    \"TransactionId\": \"DEMO-TX-1\",\n    \"OLBUserId\": \"demo-user\",\n    \"Channel\": \"WEB\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// What today's code does. Checked after the response.",
+                  "pm.variables.set('expected', JSON.stringify({\"status\": 200, \"body\": {\"Error\": true, \"ErrorCode\": \"Stub: insufficient funds\"}, \"called\": [\"DNA PlaceHold\", \"FTCXC Payment/Update\", \"FTCXC ResetCount\"], \"notCalled\": [\"CLX AddPaymentRequest4.5\"]}));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4. Error handler",
+      "description": "Unexpected failures that reach the global error handler. Search the main app console for the correlation ID.",
+      "item": [
+        {
+          "name": "4.1 FTCXC is down",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "DEMO-FTCXC_DOWN-{{runId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{mainUrl}}/v1/SubmitPmt",
+            "description": "Any FTCXC failure becomes HTTP 400. The real reason is not in the response, and the count is not reset. Note the field name: StatusCode, not statusCode.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"requestId\": \"DEMO-REQUEST\",\n  \"IsCustomerService\": false,\n  \"ActorId\": \"demo-actor\",\n  \"SessionId\": \"demo-session\",\n  \"AlkUserId\": \"DEMO-MEMBER-01\",\n  \"PersonNumber\": \"1000001\",\n  \"AccountNo\": \"1000000099\",\n  \"FirstName\": \"Morgan\",\n  \"LastName\": \"Member\",\n  \"RecipientToken\": \"riley@example.com\",\n  \"RecipientFirstName\": \"Riley\",\n  \"RecipientLastName\": \"Receiver\",\n  \"Amount\": 25.0,\n  \"Memo\": \"Demo lunch\",\n  \"EFMSContent\": {\n    \"TransactionId\": \"DEMO-TX-1\",\n    \"OLBUserId\": \"demo-user\",\n    \"Channel\": \"WEB\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// What today's code does. Checked after the response.",
+                  "pm.variables.set('expected', JSON.stringify({\"status\": 400, \"body\": {\"StatusCode\": 400}, \"called\": [\"FTCXC Customer/GetByALKMemberId\"], \"notCalled\": [\"FTCXC ResetCount\", \"CLX ValidateRecipientRequest4.6\"]}));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4.2 DNA returns 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "DEMO-DNA_400-{{runId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{mainUrl}}/v1/SubmitPmt",
+            "description": "Becomes HTTP 422. The payment stays saved as sent and the count is not reset.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"requestId\": \"DEMO-REQUEST\",\n  \"IsCustomerService\": false,\n  \"ActorId\": \"demo-actor\",\n  \"SessionId\": \"demo-session\",\n  \"AlkUserId\": \"DEMO-MEMBER-01\",\n  \"PersonNumber\": \"1000001\",\n  \"AccountNo\": \"1000000099\",\n  \"FirstName\": \"Morgan\",\n  \"LastName\": \"Member\",\n  \"RecipientToken\": \"riley@example.com\",\n  \"RecipientFirstName\": \"Riley\",\n  \"RecipientLastName\": \"Receiver\",\n  \"Amount\": 25.0,\n  \"Memo\": \"Demo lunch\",\n  \"EFMSContent\": {\n    \"TransactionId\": \"DEMO-TX-1\",\n    \"OLBUserId\": \"demo-user\",\n    \"Channel\": \"WEB\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// What today's code does. Checked after the response.",
+                  "pm.variables.set('expected', JSON.stringify({\"status\": 422, \"body\": {\"statusCode\": 422}, \"called\": [\"FTCXC Payment/Insert\", \"DNA PlaceHold\"], \"notCalled\": [\"CLX AddPaymentRequest4.5\", \"FTCXC Payment/Update\", \"FTCXC ResetCount\"]}));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4.3 CLX times out",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "DEMO-CLX_TIMEOUT-{{runId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{mainUrl}}/v1/SubmitPmt",
+            "description": "Takes about 5 seconds. HTTP 500, the hold is not released and the count is not reset.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"requestId\": \"DEMO-REQUEST\",\n  \"IsCustomerService\": false,\n  \"ActorId\": \"demo-actor\",\n  \"SessionId\": \"demo-session\",\n  \"AlkUserId\": \"DEMO-MEMBER-01\",\n  \"PersonNumber\": \"1000001\",\n  \"AccountNo\": \"1000000099\",\n  \"FirstName\": \"Morgan\",\n  \"LastName\": \"Member\",\n  \"RecipientToken\": \"riley@example.com\",\n  \"RecipientFirstName\": \"Riley\",\n  \"RecipientLastName\": \"Receiver\",\n  \"Amount\": 25.0,\n  \"Memo\": \"Demo lunch\",\n  \"EFMSContent\": {\n    \"TransactionId\": \"DEMO-TX-1\",\n    \"OLBUserId\": \"demo-user\",\n    \"Channel\": \"WEB\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// What today's code does. Checked after the response.",
+                  "pm.variables.set('expected', JSON.stringify({\"status\": 500, \"body\": {\"statusCode\": 500}, \"called\": [\"DNA PlaceHold\", \"CLX AddPaymentRequest4.5\"], \"notCalled\": [\"DNA ReleaseHold\", \"FTCXC ResetCount\", \"FTCXC Payment/Update\"]}));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4.4 Payment ID is not valid",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "DEMO-EXISTING_REALTIME-{{runId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{mainUrl}}/v1/SubmitPmt",
+            "description": "Input check. HTTP 422 and no system is called.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"requestId\": \"DEMO-REQUEST\",\n  \"IsCustomerService\": false,\n  \"ActorId\": \"demo-actor\",\n  \"SessionId\": \"demo-session\",\n  \"AlkUserId\": \"DEMO-MEMBER-01\",\n  \"PersonNumber\": \"1000001\",\n  \"AccountNo\": \"1000000099\",\n  \"FirstName\": \"Morgan\",\n  \"LastName\": \"Member\",\n  \"RecipientToken\": \"riley@example.com\",\n  \"RecipientFirstName\": \"Riley\",\n  \"RecipientLastName\": \"Receiver\",\n  \"Amount\": 25.0,\n  \"Memo\": \"Demo lunch\",\n  \"EFMSContent\": {\n    \"TransactionId\": \"DEMO-TX-1\",\n    \"OLBUserId\": \"demo-user\",\n    \"Channel\": \"WEB\"\n  },\n  \"ExistingPayment\": true,\n  \"CXCPaymentID\": \"bad\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// What today's code does. Checked after the response.",
+                  "pm.variables.set('expected', JSON.stringify({\"status\": 422, \"body\": {\"statusCode\": 422}, \"called\": [], \"notCalled\": [\"CLX ValidateRecipientRequest4.6\"]}));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4.5 Wrong path",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "DEMO-REALTIME-{{runId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{mainUrl}}/v1/NotARealPath",
+            "description": "HTTP 404.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"requestId\": \"DEMO-REQUEST\",\n  \"IsCustomerService\": false,\n  \"ActorId\": \"demo-actor\",\n  \"SessionId\": \"demo-session\",\n  \"AlkUserId\": \"DEMO-MEMBER-01\",\n  \"PersonNumber\": \"1000001\",\n  \"AccountNo\": \"1000000099\",\n  \"FirstName\": \"Morgan\",\n  \"LastName\": \"Member\",\n  \"RecipientToken\": \"riley@example.com\",\n  \"RecipientFirstName\": \"Riley\",\n  \"RecipientLastName\": \"Receiver\",\n  \"Amount\": 25.0,\n  \"Memo\": \"Demo lunch\",\n  \"EFMSContent\": {\n    \"TransactionId\": \"DEMO-TX-1\",\n    \"OLBUserId\": \"demo-user\",\n    \"Channel\": \"WEB\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// What today's code does. Checked after the response.",
+                  "pm.variables.set('expected', JSON.stringify({\"status\": 404, \"body\": {\"statusCode\": 404}, \"called\": [], \"notCalled\": [\"CLX ValidateRecipientRequest4.6\"]}));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4.6 Wrong method",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "DEMO-REALTIME-{{runId}}"
+              }
+            ],
+            "url": "{{mainUrl}}/v1/SubmitPmt",
+            "description": "HTTP 405."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// What today's code does. Checked after the response.",
+                  "pm.variables.set('expected', JSON.stringify({\"status\": 405, \"body\": {\"statusCode\": 405}, \"called\": [], \"notCalled\": [\"CLX ValidateRecipientRequest4.6\"]}));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "5. Problems to talk about",
+      "description": "These pass because they check what the code does today, not what it should do.",
+      "item": [
+        {
+          "name": "5.1 Fraud check is down, payment still goes out",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "DEMO-EFMS_DOWN-{{runId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{mainUrl}}/v1/SubmitPmt",
+            "description": "EFMS returns 503 and the payment is sent anyway.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"requestId\": \"DEMO-REQUEST\",\n  \"IsCustomerService\": false,\n  \"ActorId\": \"demo-actor\",\n  \"SessionId\": \"demo-session\",\n  \"AlkUserId\": \"DEMO-MEMBER-01\",\n  \"PersonNumber\": \"1000001\",\n  \"AccountNo\": \"1000000099\",\n  \"FirstName\": \"Morgan\",\n  \"LastName\": \"Member\",\n  \"RecipientToken\": \"riley@example.com\",\n  \"RecipientFirstName\": \"Riley\",\n  \"RecipientLastName\": \"Receiver\",\n  \"Amount\": 25.0,\n  \"Memo\": \"Demo lunch\",\n  \"EFMSContent\": {\n    \"TransactionId\": \"DEMO-TX-1\",\n    \"OLBUserId\": \"demo-user\",\n    \"Channel\": \"WEB\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// What today's code does. Checked after the response.",
+                  "pm.variables.set('expected', JSON.stringify({\"status\": 200, \"body\": {\"Error\": false, \"TokenType\": \"RealTime\"}, \"called\": [\"EFMS Payments\", \"CLX AddPaymentRequest4.5\"], \"notCalled\": []}));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "5.2 Debit fails, member is told it worked",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "DEMO-STANDARD_DEBIT_FAILS-{{runId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{mainUrl}}/v1/SubmitPmt",
+            "description": "CLX has the payment, DNA refuses the debit, and the response is still a success.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"requestId\": \"DEMO-REQUEST\",\n  \"IsCustomerService\": false,\n  \"ActorId\": \"demo-actor\",\n  \"SessionId\": \"demo-session\",\n  \"AlkUserId\": \"DEMO-MEMBER-01\",\n  \"PersonNumber\": \"1000001\",\n  \"AccountNo\": \"1000000099\",\n  \"FirstName\": \"Morgan\",\n  \"LastName\": \"Member\",\n  \"RecipientToken\": \"riley@example.com\",\n  \"RecipientFirstName\": \"Riley\",\n  \"RecipientLastName\": \"Receiver\",\n  \"Amount\": 25.0,\n  \"Memo\": \"Demo lunch\",\n  \"EFMSContent\": {\n    \"TransactionId\": \"DEMO-TX-1\",\n    \"OLBUserId\": \"demo-user\",\n    \"Channel\": \"WEB\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// What today's code does. Checked after the response.",
+                  "pm.variables.set('expected', JSON.stringify({\"status\": 200, \"body\": {\"Error\": false, \"TokenType\": \"Standard\"}, \"called\": [\"CLX AddPaymentRequest4.5\", \"DNA DNAMonetaryTransaction\"], \"notCalled\": [\"FTCXC Payment/UpdateRTXN\", \"FTCXC Payment/Update\"]}));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "5.3 Hold release retry fails",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "DEMO-POST_DATE-{{runId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{mainUrl}}/v1/SubmitPmt",
+            "description": "DNA asks for its post date. The retry then fails with HTTP 500, so the hold stays. Depends on the real DNA reply shape: see the README.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"requestId\": \"DEMO-REQUEST\",\n  \"IsCustomerService\": false,\n  \"ActorId\": \"demo-actor\",\n  \"SessionId\": \"demo-session\",\n  \"AlkUserId\": \"DEMO-MEMBER-01\",\n  \"PersonNumber\": \"1000001\",\n  \"AccountNo\": \"1000000099\",\n  \"FirstName\": \"Morgan\",\n  \"LastName\": \"Member\",\n  \"RecipientToken\": \"riley@example.com\",\n  \"RecipientFirstName\": \"Riley\",\n  \"RecipientLastName\": \"Receiver\",\n  \"Amount\": 25.0,\n  \"Memo\": \"Demo lunch\",\n  \"EFMSContent\": {\n    \"TransactionId\": \"DEMO-TX-1\",\n    \"OLBUserId\": \"demo-user\",\n    \"Channel\": \"WEB\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// What today's code does. Checked after the response.",
+                  "pm.variables.set('expected', JSON.stringify({\"status\": 500, \"body\": {\"statusCode\": 500}, \"called\": [\"DNA-DB dna-post-date\"], \"notCalled\": [\"FTCXC ResetCount\"]}));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "5.4 Email is down, payment still works",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Correlation-ID",
+                "value": "DEMO-STANDARD_EMAIL_DOWN-{{runId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{mainUrl}}/v1/SubmitPmt",
+            "description": "Expected: the response is a success. The email error is only in the console.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"requestId\": \"DEMO-REQUEST\",\n  \"IsCustomerService\": false,\n  \"ActorId\": \"demo-actor\",\n  \"SessionId\": \"demo-session\",\n  \"AlkUserId\": \"DEMO-MEMBER-01\",\n  \"PersonNumber\": \"1000001\",\n  \"AccountNo\": \"1000000099\",\n  \"FirstName\": \"Morgan\",\n  \"LastName\": \"Member\",\n  \"RecipientToken\": \"riley@example.com\",\n  \"RecipientFirstName\": \"Riley\",\n  \"RecipientLastName\": \"Receiver\",\n  \"Amount\": 25.0,\n  \"Memo\": \"Demo lunch\",\n  \"EFMSContent\": {\n    \"TransactionId\": \"DEMO-TX-1\",\n    \"OLBUserId\": \"demo-user\",\n    \"Channel\": \"WEB\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// What today's code does. Checked after the response.",
+                  "pm.variables.set('expected', JSON.stringify({\"status\": 200, \"body\": {\"Error\": false, \"TokenType\": \"Standard\"}, \"called\": [\"DNA DNAMonetaryTransaction\", \"EMAIL email\"], \"notCalled\": []}));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "pm.variables.set('runId', Date.now());",
+          "pm.variables.unset('expected');",
+          "['mainUrl', 'stubUrl'].forEach((name) => {",
+          "  if (!/^http:\\/\\/(127\\.0\\.0\\.1|localhost)(:|\\/|$)/.test(pm.variables.get(name))) {",
+          "    throw new Error(name + ' must be on this computer. Request stopped.');",
+          "  }",
+          "});"
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const expectedText = pm.variables.get('expected');",
+          "if (expectedText) {",
+          "  const expected = JSON.parse(expectedText);",
+          "  const id = pm.request.headers.get('X-Correlation-ID');",
+          "  const body = pm.response.json();",
+          "  pm.test('HTTP status is ' + expected.status, () => pm.response.to.have.status(expected.status));",
+          "  Object.keys(expected.body).forEach((key) => {",
+          "    pm.test(key + ' is ' + expected.body[key], () => pm.expect(body[key]).to.eql(expected.body[key]));",
+          "  });",
+          "  // Some calls run in the background, so wait before asking the stub what it received.",
+          "  setTimeout(() => {",
+          "    pm.sendRequest(pm.variables.get('stubUrl') + '/demo/calls?correlationId=' + encodeURIComponent(id), (error, response) => {",
+          "      const calls = error ? [] : response.json();",
+          "      const names = calls.map((call) => call.system + ' ' + call.operation);",
+          "      pm.test('Stub call list was read', () => pm.expect(error).to.equal(null));",
+          "      expected.called.forEach((name) => pm.test('Called: ' + name, () => pm.expect(names).to.include(name)));",
+          "      expected.notCalled.forEach((name) => pm.test('Not called: ' + name, () => pm.expect(names).to.not.include(name)));",
+          "      console.log(id + '\\n' + calls.map((call) => call.order + '. ' + call.system + ' ' + call.operation + ' ' + call.httpStatus).join('\\n'));",
+          "      pm.visualizer.set('<p>Search the consoles for <b>{{id}}</b></p><table border=\"1\" cellpadding=\"6\" style=\"border-collapse:collapse\"><tr><th>#</th><th>Time</th><th>System</th><th>Call</th><th>Reply</th></tr>{{#each calls}}<tr><td>{{order}}</td><td>{{time}}</td><td>{{system}}</td><td>{{operation}}</td><td>{{httpStatus}}</td></tr>{{/each}}</table>', { id: id, calls: calls });",
+          "    });",
+          "  }, 1500);",
+          "}"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "mainUrl",
+      "value": "http://127.0.0.1:8081/p2p"
+    },
+    {
+      "key": "stubUrl",
+      "value": "http://127.0.0.1:8091"
+    }
+  ]
+}

@@ -1,0 +1,395 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:http="http://www.mulesoft.org/schema/mule/http" xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd">
+	
+	<sub-flow name="p2p2-tier-limit" doc:id="84d1eb0e-7836-4857-b6fd-7ef461b9d7da" >
+		<async doc:name="Async" doc:id="3bdb5098-a789-43e2-a897-c38150d0eb4e" >
+			<ee:transform doc:name="set log variables" doc:id="855172cf-e0f5-4145-9b7a-44aa178d8883" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["Start " ++(flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="de428f33-74a9-4f73-a99a-7110fa198786" name="common-logger" />
+		</async>
+		<logger level="INFO" doc:name="Before P2GetP2P Call" doc:id="c3e2aab8-dd71-4902-bb34-c7b0dea8500d" message='#["Before calling P2GetP2P endpoint #[flow.name] "]' />
+		<ee:transform doc:name="IntialPayload" doc:id="de700aab-bbc0-450f-9f17-f853f1a41df3" >
+			<ee:message />
+			<ee:variables >
+				<ee:set-variable variableName="inputPayloadReq" ><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<choice doc:name="Choice" doc:id="b8f137a6-3be9-4c04-8341-ef306ac3df56" >
+			<when expression="#[(isEmpty(vars.inputPayloadReq.MemberIdentificationNumber) and isEmpty(vars.inputPayloadReq.PersonNumber))]">
+				<set-variable value="400" doc:name="Set Variable status" doc:id="d58817a4-6f87-45d6-883f-0fa70669c5ea" variableName="httpStatus"/>
+				<raise-error doc:name="Raise error" doc:id="7c3ca7a5-dc0c-48e1-9ed6-754dbdac412d" type="CLX:INVALIDINPUT"/>
+			</when>
+		</choice>
+		<logger level="INFO" doc:name="calling to DNA Core Api" doc:id="e5b63ea2-d5c4-4d32-9b27-81745f6c51e2" message='#["calling to DNA Core Api endpoint #[flow.name] "]' />
+		<ee:transform doc:name="Request Payload to DNA CoreAPi" doc:id="44bd4bc7-2179-4c75-81d6-c3ce6d9b8b54">
+					<ee:message>
+						<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+    "requests": {
+        "requestBase": {
+            ("taxId": vars.inputPayloadReq.MemberIdentificationNumber as String) if !isEmpty(vars.inputPayloadReq.MemberIdentificationNumber),
+            ("personNumber":  vars.inputPayloadReq.PersonNumber as String) if !isEmpty(vars.inputPayloadReq.PersonNumber)
+        }
+    }
+}]]></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+		<http:request method="POST" doc:name="Request to DNACoreAPI" doc:id="9f460044-370e-4086-a313-aac41a69a1cc" path="${utilityApi.dnaPersonDetailInquiry}" config-ref="DNACoreAPIcall">
+			<http:headers><![CDATA[#[{
+	client_id: p('utilityApi.clientId'),
+	client_secret: p('utilityApi.clientSecret'),
+	"Content-Type" : "application/json"
+}]]]></http:headers>
+		</http:request>
+		<ee:transform doc:name="Transform Message" doc:id="3ec919f2-e9ea-452b-a086-36a285a258f3">
+					<ee:message>
+					</ee:message>
+			<ee:variables >
+				<ee:set-variable variableName="personResponse" ><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-variable>
+			</ee:variables>
+				</ee:transform>
+		<ee:transform doc:name="/p2p/MappingtoFTCX" doc:id="c4ba70dc-4053-41fe-b3c7-4cc8387a8973">
+					<ee:message>
+						<ee:set-payload><![CDATA[%dw 2.0
+output application/json  skipNullOn="everywhere"
+var tierGroup = (flatten(payload.responses.responseBase.UserFields.PersOrgUserField) filter ($.UserFieldCode == "RLTR" ))[0].Value default "New Member"
+---
+{
+    "ALKMemberId": vars.inputPayloadReq.ALKMemberId,
+    "MemberIdentificationNumber":  vars.inputPayloadReq.MemberIdentificationNumber default null,
+    "TierGroup" : tierGroup default null
+}
+
+]]></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+		<http:request method="GET" doc:name="Request to FTCXCDataService" doc:id="f59648aa-910f-471a-a50c-5a47f7747d10" config-ref="FTCXCDataService_Request_configuration" path="${ftCxcDataService.getTierDetail}">
+			<http:headers><![CDATA[#[output application/java
+---
+{
+	"Content-Type" : "application/json;charset=UTF-8"
+}]]]></http:headers>
+			<http:uri-params ><![CDATA[#[{
+	ALKID: payload.ALKMemberId,
+	TierGroup: payload.TierGroup
+}]]]></http:uri-params>
+		</http:request>
+		<logger level="INFO" doc:name="After CXC Call" doc:id="8d105fd7-cfd4-4c28-9479-17be3c3fdd0e" message='#["After calling CXC endpoint #[flow.name] "]' />
+		<ee:transform doc:name="Final Response" doc:id="68a047cb-12a7-44ef-b1de-d5c9149b3d84" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+var inputPayload = vars.inputPayloadReq
+---
+{
+    "ALKMemberId": payload.ALKMemberId,
+    "MemberIdentificationNumber": inputPayload.MemberIdentificationNumber,
+    "FirstName": payload.FirstName,
+    "LastName": payload.LastName,
+    "Tier": payload.Tier,
+    "TierMin": payload.TierMin,
+    "TierLimits": {
+        "Monthly": {
+            "MaxAmount": payload.MonthlyTierLimit
+        },
+        "Weekly": {
+            "MaxAmount": payload.WeeklyTierLimit
+        },
+        "Daily": {
+            "MaxAmount": payload.DailyTierLimit,
+            "MaxTransactions": payload.DailyMaxTransactions
+        }
+    },
+    "TierLimitsReference": payload.TierLimitsReference,
+    "Error": false
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<async doc:name="Async - End of the flow" doc:id="63eb421e-25f8-4566-a0e3-a08fcfda4f28">
+			<ee:transform doc:name="set log variables" doc:id="a60409b6-9d31-4cb4-a071-999e12365989">
+				<ee:message />
+				<ee:variables>
+					<ee:set-variable variableName="logmessage"><![CDATA["End of flow : "  ++ (flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime"><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus"><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="80bfb468-acd6-4883-841b-665b302f9f6e" name="common-logger" />
+		</async>
+	</sub-flow>
+	<sub-flow name="p2pUpdateTierLimit-Connection" doc:id="b8560bdb-eb51-44f7-a769-55e28ce9607d" >
+		<async doc:name="Async" doc:id="246a6f74-d596-4049-bca0-577d33057622" >
+			<ee:transform doc:name="set log variables" doc:id="fdc7d33f-4172-4783-a52b-2204b548d3fa" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["Start " ++(flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="9d28907e-db25-424a-8ce0-b8d627da00b2" name="common-logger" />
+		</async>
+		<ee:transform doc:name="UpdateTierLimit Request" doc:id="36ec1da6-272d-4623-9e70-f6a63b7170bb" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+ALKMemberId: vars.inputRequest.ALKMemberId,
+IsCustomerService: vars.inputRequest.IsCustomerService as String,
+ActorId: vars.inputRequest.ActorId as String,
+TierMin: vars.inputRequest.TierMin as String,
+DailyTierLimit: vars.inputRequest.TierLimits.Daily.MaxAmount as String,
+WeeklyTierLimit: vars.inputRequest.TierLimits.Weekly.MaxAmount as String,
+MonthlyTierLimit:vars.inputRequest.TierLimits.Monthly.MaxAmount as String
+
+
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<logger level="INFO" doc:name="Request Logger" doc:id="9db05fb6-557b-4c66-8669-17ef8f894801" message="UpdateTirelimit Request.........#[payload]" />
+		<try doc:name="Try" doc:id="d6f57292-633c-45e1-ac65-056ee44aac48" >
+			<http:request method="POST" doc:name="P2P Update Tier Limit POST  Request" doc:id="37f5b4f5-6217-48c5-96b9-9addb3f3175a" config-ref="FTCXCDataService_Request_configuration" path="${ftCxcDataService.UpdateTierLimit}" >
+				<http:headers ><![CDATA[#[output application/java
+---
+{
+	"Content-Type" : "application/json;charset=UTF-8"
+}]]]></http:headers>
+			</http:request>
+			<error-handler >
+				<on-error-continue enableNotifications="true" logException="true" doc:name="On Error Continue" doc:id="c1e529ce-cde6-4521-84bc-b9dfa10a1d1e" type="HTTP:BAD_REQUEST" >
+					<set-variable value="200" doc:name="Set Variable" doc:id="d2aa26ff-737a-4b81-a4f6-80d6fc2fc5f3" variableName="httpStatus" />
+					<ee:transform doc:name="Transform Message" doc:id="63b293c1-2d7a-4b80-91b8-294451f80780" >
+						<ee:message >
+							<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+   "ALKMemberId": vars.inputRequest.ALKMemberId,
+   "FirstName": "",
+   "LastName": "",
+   "TierMin": "",
+   "Error": true,
+   "TierLimits":    {
+      "Monthly": {"MaxAmount": ""},
+      "Weekly": {"MaxAmount": ""},
+      "Daily": {"MaxAmount": ""}
+   }
+}]]></ee:set-payload>
+						</ee:message>
+					</ee:transform>
+				</on-error-continue>
+			</error-handler>
+		</try>
+		<choice doc:name="Choice" doc:id="b3c3aaf0-58c4-4a44-888a-8c1ef1554033" >
+			<when expression="#[isEmpty(payload.Error)]" >
+				<logger level="INFO" doc:name="response Logger" doc:id="9f6892f9-18e8-45c7-90c7-cce359cc54d3" message="After Response from UpdateTireLimit.............#[payload]" />
+				<ee:transform doc:name="Transform Message" doc:id="6f1a7ca7-f5aa-410f-948d-40c768cfa58a" >
+					<ee:message >
+						<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+    "ALKMemberId": vars.inputRequest.ALKMemberId
+}]]></ee:set-payload>
+					</ee:message>
+					<ee:variables >
+						<ee:set-variable variableName="updateTierLimitResponse" ><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				<http:request method="POST" doc:name="GetByALKMemberId Request" doc:id="3cada4d5-5f49-4833-9436-1a37e9022603" config-ref="FTCXCDataService_Request_configuration" path="${ftCxcDataService.getbyAlkMemberId}" >
+					<http:headers ><![CDATA[#[output application/java
+---
+{
+	"Content-Type" : "application/json;charset=UTF-8"
+}]]]></http:headers>
+				</http:request>
+				<logger level="INFO" doc:name="Response Logger" doc:id="e75d5882-faae-45f5-b6b7-d2b12ddfe08d" message="GetByALKM Response......................#[payload]" />
+				<ee:transform doc:name="set email subject and body" doc:id="a111ab3e-4e7d-406a-8870-cb2f365c0a98" >
+					<ee:message />
+					<ee:variables >
+						<ee:set-variable variableName="emailMessage" ><![CDATA[%dw 2.0
+import * from dw::core::Strings
+output application/json
+
+---
+"
+<html>
+<head>
+<style>
+table, th, td {
+  border: 1px solid black;
+}
+</style>
+</head>
+<body>
+<img src='https://www.firsttechfed.com/-/media/FirstTech-Web/external-images/LOGO-OLMB-1314914-Zelle-360x86-201120.png'>
+<p> Hello, <br>
+Please find attached the P2P Tier Limit Changes that occurred today:
+</p> 
+<table border=11>
+
+<tr>
+
+<th>Actor Name</th>
+
+<th>Date/Time of Action</th>
+
+<th>Member Number</th>
+
+<th>Member Name</th>
+
+<th>New Daily Tier Limit</th>
+
+<th>New Weekly Tier Limit</th>
+
+<th>New Monthly Tier Limit</th>
+
+
+</tr>
+
+<tr>
+
+<td>"++ (vars.inputRequest.ActorId default "Brahma")  ++"</td>
+
+<td>"++ now () as DateTime as  String {"format":"MMMM dd,yyyy hh:mm a"} ++"</td>
+
+<td>"++ (payload.OSICoreId default "") ++"</td>
+
+<td>"++ (payload.FirstName default "" ++ " " ++ payload.LastName default "") ++"</td>
+
+<td>"++ (vars.updateTierLimitResponse.DailyTierLimit default "") ++"</td>
+
+<td>"++ (vars.updateTierLimitResponse.WeeklyTierLimit default "" )++"</td>
+
+<td>"++ (vars.updateTierLimitResponse.MonthlyTierLimit default "") ++"</td> 
+
+
+</tr>
+
+
+</table>
+
+<p> Thanks, <br>
+First Admin 
+ </p>
+</body>
+
+</html>"
+
+
+
+
+
+
+
+]]></ee:set-variable>
+						<ee:set-variable variableName="emailSubject" ><![CDATA[%dw 2.0
+output application/json
+---
+
+"P2P Tier Changes on " ++ (now()  as String  {format:"MMMM dd,yyyy hh:mm a"})]]></ee:set-variable>
+						<ee:set-variable variableName="receiverName" ><![CDATA["None" ]]></ee:set-variable>
+						<ee:set-variable variableName="ToAddress" ><![CDATA[%dw 2.0
+output application/json
+---
+if(p('email.env')~="prod" ) p('email.p2p_PaymentServicesDL')
+else
+p('email.p2p_ToEmailAddress')	
+default
+p('email.p2p_ToEmailAddress')	]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				<ee:transform doc:name="Transform Message1" doc:id="6a40201c-5ca6-41dc-9222-ccf765e6b8e0" >
+					<ee:message />
+					<ee:variables >
+						<ee:set-variable variableName="notificationPayload" ><![CDATA[%dw 2.0
+import lines from dw::core::Strings
+import * from dw::core::Binaries
+output application/json
+---
+{
+	"MessageId" : vars.inputRequest.ALKMemberId,
+	"Subject" : vars.emailSubject,
+	"emailMessage": toBase64(vars.emailMessage),
+	"receiverName":vars.receiverName,
+	"FromAddress": p('email.p2p_FromAddress') ,
+	"ToAddresses": vars.ToAddress
+	
+}]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				<http:request method="POST" doc:name="send email notification" doc:id="9ecb9fa8-d4e7-4d06-b82f-c933e7538842" config-ref="Invoke_email" path="${email.endpoint}" >
+					<http:body ><![CDATA[#[vars.notificationPayload]]]></http:body>
+					<http:headers ><![CDATA[#[{
+	client_id: p("utilityApi.clientId"),
+	client_secret: p("utilityApi.clientSecret"),
+	"Content-Type" : "application/json"
+}]]]></http:headers>
+				</http:request>
+				<logger level="INFO" doc:name="Email Logger" doc:id="f973d9a8-7aff-4854-afbc-47bfca92d8ea" message='#["Email sent successfully in flow #[flow.name] "]' />
+				<ee:transform doc:name="Transform Message2" doc:id="153f0d8e-0730-4e0a-8ac2-c826342b9dc5" >
+					<ee:message >
+						<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+   "ALKMemberId": vars.updateTierLimitResponse.ALKMemberId,
+   "FirstName": vars.updateTierLimitResponse.FirstName,
+   "LastName": vars.updateTierLimitResponse.LastName,
+   "TierMin": vars.updateTierLimitResponse.TierMin as String,
+   "Error": false,
+   "TierLimits":    {
+     
+     "Monthly": {"MaxAmount": vars.updateTierLimitResponse.MonthlyTierLimit},
+      "Weekly": {"MaxAmount": vars.updateTierLimitResponse.WeeklyTierLimit},
+      "Daily": {"MaxAmount": vars.updateTierLimitResponse.DailyTierLimit}
+   }
+}]]></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+			</when>
+			<otherwise >
+				<logger level="INFO" doc:name="AlkMemberId is invalid Logger" doc:id="f06b5054-e0a2-4854-ba80-e4c0792202e4" message="AlkMemberId is invalid...#[payload]" />
+			</otherwise>
+		</choice>
+		<async doc:name="Async - End of the flow" doc:id="a4b8fad8-4f93-4292-8e40-9995133d7f11" >
+			<ee:transform doc:name="set log variables" doc:id="1d9a908b-2f8d-4208-bcd3-4c60ce11ab92" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["End of flow : "  ++ (flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="718e3592-7d8b-4809-a919-884cbd191294" name="common-logger" />
+		</async>
+	</sub-flow>
+	
+</mule>

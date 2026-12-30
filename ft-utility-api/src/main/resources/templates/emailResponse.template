@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html>
+    <body>
+        <img src="https://www.firsttechfed.com/-/media/FirstTech-Web/external-images/emailheader.jpg;base64">
+         <div>
+                <p>#[%dw 2.0 output text/plain ---vars.originalPayload.receiverName],
+                               
+                    <br/>
+                    <br/>
+                    #[%dw 2.0 output text/plain ---vars.emailBody.emailMessage]
+				</p>
+            </div>
+            <div>
+                <p>
+                <br/>
+                <br/>
+                  Best Regards,
+                  
+                    <br/>
+                    <br/>
+                  First Tech Federal Credit Union    
+					<tr>
+					<td>
+					<font size="1" face="Arial">
+					<p style="font-size: .75em">&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;© First Tech Federal Credit Union 2016. 855.855.8805</p>
+					</font>
+					
+					<img src="https://www.firsttechfed.com/-/media/FirstTech-Web/external-images/emailfooter.jpg"> 
+					
+					<p align="left">
+					
+					&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+					&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+					&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+					&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+					&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+					<b>
+					<a href="https://www.facebook.com/firsttechfed">
+					<img src="https://www.firsttechfed.com/-/media/FirstTech-Web/external-images/emailfacebook.jpg">
+					</a>
+					<a href="https://www.twitter.com/firsttechfed">
+					<img src="https://www.firsttechfed.com/-/media/FirstTech-Web/external-images/emailtwitter.jpg">
+					</a>
+					
+					</b>
+					</p>
+					</td>
+					</tr>
+            </p>
+        	</div>
+    </body>
+</html>

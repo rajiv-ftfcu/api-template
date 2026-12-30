@@ -1,0 +1,1096 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core" xmlns:http="http://www.mulesoft.org/schema/mule/http"
+	xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd">
+	<sub-flow name="getLargestNum" doc:id="331d56b9-3ad6-4ea7-af68-81ee36d92fe4">
+		<ee:transform doc:name="getLargestNum" doc:id="98464381-f195-4ebc-b940-6c8260376340">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/java
+
+
+fun largestNum(arr: Array<Number>, n: Number): Number = 
+    arr[0 to n-1] reduce((item,acc) -> 
+    if(item > acc) item else acc) default arr[0]
+
+---
+largestNum(payload.percentArray,payload.percentArrayLen)]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+	</sub-flow>
+	<sub-flow name="phonetic-search-soundex" doc:id="9f66310a-3ec2-4e24-8ef0-3dc11642d518">
+		<ee:transform doc:name="phonetic serach by soundex" doc:id="66c696e4-3656-45e4-9e86-b1aaf990931d">
+							<ee:message>
+								<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+
+var nameArray = upper(payload) splitBy ""
+var firstLetter = nameArray[0]
+
+fun getCharNumberForLetter(letter) = 
+if ("BFPV" contains(letter)) '1'
+else if ("CGJKQSXZ" contains(letter)) '2'
+else if ("DT" contains(letter)) '3'
+else if ("L" == letter) '4'
+else if ("MN" contains(letter)) '5'
+else if ("R" == letter) '6'
+else '0'
+
+
+fun soundex(name) = 
+	firstLetter ++ (
+		(nameArray[1 to -1]
+			map(letter) -> getCharNumberForLetter(letter)
+			//Remove consecutive duplicates and 0's
+			filter(item, idx) -> (item != upper(name)[idx-1] and item != "0")
+		)
+		joinBy ""
+		++ "0000" //Pad with zeros
+		[0 to 3] // truncate to 4 chars
+	)
+
+---
+soundex(payload)]]></ee:set-payload>
+							</ee:message>
+						</ee:transform>
+	</sub-flow>
+	<sub-flow name="getCleanName" doc:id="7b433831-f3cf-4479-9238-4604de26e680">
+		<ee:transform doc:name="Remove special chars" doc:id="3f0ae156-e45b-487b-a804-c4b3476df675">
+					<ee:message>
+						<ee:set-payload><![CDATA[%dw 2.0
+output application/java
+
+fun cleanSpecialChars1(inputString) = inputString replace /[:!@#$%^&*()}{|\":?><+'\/.,~]/  with ""
+
+---
+cleanSpecialChars1(payload)]]></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+		<ee:transform doc:name="var nameData, suffixPrefixList" doc:id="b1acb79b-063e-42e5-906c-6474e211b1f6">
+			<ee:message />
+			<ee:variables>
+				<ee:set-variable variableName="suffixPrefixList"><![CDATA[%dw 2.0
+output application/java
+---
+[" Jr", " JR", " Sr", " SR", "Mr ", "MR ", "Mrs ", "MRS ", "Ms ", "MS ", " I", " II", " III"]]]></ee:set-variable>
+				<ee:set-variable variableName="nameData"><![CDATA[%dw 2.0
+output application/java
+---
+payload]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<foreach doc:name="For Each - suffixPrefix" doc:id="99ef2353-c7ea-4d98-8d7f-c8ff65053394" collection="#[vars.suffixPrefixList]">
+			<choice doc:name="Does nameData contains suffixPrefix?" doc:id="0677cea8-375a-4243-85cc-b72852d316cd">
+				<when expression="#[vars.nameData contains payload]">
+					<ee:transform doc:name="Remove suffixPrefix and update nameData" doc:id="eec6b77b-f6ae-41e3-9cf9-3daa01f28739">
+						<ee:message />
+						<ee:variables>
+							<ee:set-variable variableName="nameData"><![CDATA[%dw 2.0
+output application/java
+---
+vars.nameData replace vars.suffixPrefixList[vars.counter-1] with ""]]></ee:set-variable>
+						</ee:variables>
+					</ee:transform>
+				</when>
+			</choice>
+		</foreach>
+		<set-payload value="#[vars.nameData]" doc:name="nameData" doc:id="00c5e88b-256b-465b-afda-de71cd23e620" />
+		<ee:transform doc:name="Remove special chars" doc:id="7f6a5640-0364-4246-912b-873b6c7d15f5" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/java
+
+fun cleanSpecialChars2(inputString) = inputString replace /\s+/ with " "
+
+---
+cleanSpecialChars2(payload)]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+	</sub-flow>
+	<sub-flow name="get-phonetic-tokens" doc:id="954e216a-68e5-4038-b8e2-0997c21ac221" >
+		<async doc:name="Async - Start of the flow" doc:id="7ebfd295-9b44-4a4f-a1ef-b2fe3a916379">
+			<ee:transform doc:name="set log variables" doc:id="89ac6646-384c-475e-9186-91d0a8552d2e">
+				<ee:message />
+				<ee:variables>
+					<ee:set-variable variableName="logmessage"><![CDATA["Start " ++(flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime"><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus"><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="3ed877d7-a094-42bc-bd8d-bf7a2c1dcd74" name="common-logger" />
+		</async>
+		<ee:transform doc:name="checkSimilarityInput1Array, checkSimilarityInput2Array" doc:id="1c27b45e-923e-45d6-8ded-25f670184b74">
+							<ee:message>
+							</ee:message>
+							<ee:variables>
+				<ee:set-variable variableName="checkSimilarityInput2Array"><![CDATA[%dw 2.0
+output application/java
+---
+vars.checkSimilarityInput2 splitBy  " "]]></ee:set-variable>
+				<ee:set-variable variableName="checkSimilarityInput1Array"><![CDATA[%dw 2.0
+output application/java
+---
+vars.checkSimilarityInput1 splitBy  " "]]></ee:set-variable>
+							</ee:variables>
+						</ee:transform>
+		<ee:transform doc:name="fullName1,fullName2, fn1, fn2, ln1, ln2" doc:id="f1c8f42f-e50c-4f8a-8bce-563a18753729">
+																<ee:message>
+																</ee:message>
+							<ee:variables>
+								<ee:set-variable variableName="fn2"><![CDATA[%dw 2.0
+output application/java
+---
+vars.checkSimilarityInput2Array[0] default ""]]></ee:set-variable>
+								<ee:set-variable variableName="fn1"><![CDATA[%dw 2.0
+output application/java
+---
+vars.checkSimilarityInput1Array[0] default ""]]></ee:set-variable>
+								<ee:set-variable variableName="ln1"><![CDATA[%dw 2.0
+output application/java
+---
+vars.checkSimilarityInput1Array[sizeOf(vars.checkSimilarityInput1Array)-1] default ""]]></ee:set-variable>
+								<ee:set-variable variableName="ln2"><![CDATA[%dw 2.0
+output application/java
+---
+vars.checkSimilarityInput2Array[sizeOf(vars.checkSimilarityInput2Array)-1] default ""]]></ee:set-variable>
+								<ee:set-variable variableName="fullName1"><![CDATA[%dw 2.0
+output application/java
+
+var fullName1 = (vars.checkSimilarityInput1Array[0] default "") ++ " " ++ (vars.checkSimilarityInput1Array[sizeOf(vars.checkSimilarityInput1Array)-1] default "")
+---
+upper(fullName1)]]></ee:set-variable>
+								<ee:set-variable variableName="fullName2"><![CDATA[%dw 2.0
+output application/java
+
+var fullName2 = (vars.checkSimilarityInput2Array[0] default "") ++ " " ++ (vars.checkSimilarityInput2Array[sizeOf(vars.checkSimilarityInput2Array)-1] default "")
+---
+upper(fullName2)]]></ee:set-variable>
+							</ee:variables>
+															</ee:transform>
+		<scatter-gather doc:name="Scatter-Gather (Get PhoneticToken)" doc:id="d0b16393-8e38-471a-ab71-0f9c2ca97803">
+							<route>
+								<set-payload value="#[vars.fullName1]" doc:name="fullName1" doc:id="e4c4b2da-9f9d-4515-ac55-3e7bcfd2dcb3" />
+								<flow-ref doc:name="phonetic-search-soundex-fullName1, soundexToken1" doc:id="cdeffc0f-73c5-48fe-a02d-6d76933de446" name="phonetic-search-soundex" target="soundexToken1" />
+							</route>
+							<route>
+								<set-payload value="#[vars.fullName2]" doc:name="fullName2" doc:id="db3ce5ae-79f2-4756-8ae8-de73fd567a38" />
+								<flow-ref doc:name="phonetic-search-soundex-fullName2, soundexToken2" doc:id="22526219-47f4-430d-9c27-e21bd7c1213c" name="phonetic-search-soundex" target="soundexToken2" />
+							</route>
+						</scatter-gather>
+		<async doc:name="Async - End of the flow" doc:id="f22f8b20-57d5-4b23-bdd3-bb84857f1493" >
+			<ee:transform doc:name="set log variables" doc:id="d57630e2-699c-4043-8399-b111a9f52e95" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["End of flow : "  ++ (flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="ba7d97f4-fd1b-450b-aefe-801c863b4733" name="common-logger" />
+		</async>
+	</sub-flow>
+	<sub-flow name="check-similarity" doc:id="548d96c2-8f03-4289-bad9-d380e110a8a7">
+		<async doc:name="Async - Start of the flow" doc:id="0f33d355-5dbc-4b47-b77f-7d1d073ee9f1">
+			<ee:transform doc:name="set log variables" doc:id="45a992a7-04f7-4c71-8e73-54f083edb2e3">
+				<ee:message />
+				<ee:variables>
+					<ee:set-variable variableName="logmessage"><![CDATA["Start " ++(flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime"><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus"><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="b7662ee7-125e-46b4-90d9-713d4e931788" name="common-logger" />
+		</async>
+		<flow-ref doc:name="get-phonetic-tokens" doc:id="ed7a8e82-d87b-49e3-89b0-9b864bb43444" name="get-phonetic-tokens" />
+		<choice doc:name="Is soundexToken1 and soundexToken2 equal?" doc:id="03202436-344e-4eab-ae10-e3ea7da195ae">
+							<when expression="#[vars.soundexToken1 == vars.soundexToken2]">
+				<ee:transform doc:name="update percent[ ] with 100" doc:id="b17c28fb-a135-435d-a1c3-a4d0f89060d4" >
+					<ee:message />
+					<ee:variables >
+						<ee:set-variable variableName="percent" ><![CDATA[%dw 2.0
+output application/java
+
+var arr = vars.percent
+var newElement = 100
+var counter = vars.arrayCounter-1
+---
+if(isEmpty(arr) or counter==0) [newElement]
+else arr[0 to counter-1] ++ [newElement] //++ arr[counter to -1]]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+							</when>
+							<otherwise>
+								<ee:transform doc:name="var FirstNamePercent, LastNamePercent" doc:id="e64081a9-9c57-4fc2-bdcd-9d06fe6c394e">
+					<ee:message>
+					</ee:message>
+					<ee:variables >
+						<ee:set-variable variableName="FirstNamePercent" ><![CDATA[0.0]]></ee:set-variable>
+						<ee:set-variable variableName="LastNamePercent" ><![CDATA[0.0]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				<ee:transform doc:name="CalculateSimilarity fn1, fn2, ln1,ln2 and set FirstNamePercent, LastNamePercent" doc:id="d2daf4e0-0821-40a2-9910-e71922bac128">
+									<ee:message>
+									</ee:message>
+									<ee:variables>
+						<ee:set-variable variableName="LastNamePercent" ><![CDATA[%dw 2.0
+import levenshteinDistance from dw::core::Strings
+output application/java
+
+fun getLargest(source, target) = 
+	if(sizeOf(source)>sizeOf(target)) sizeOf(source) 
+	else sizeOf(target)
+
+fun calculateSimilarity(source, target) = 
+	if(isEmpty(source) or isEmpty(target)) 0.0
+	else if(source ~= target) 1.0
+	else (1.0-(source levenshteinDistance target)/getLargest(source, target))
+---
+if(sizeOf(vars.ln1) >= 3) 
+	if((upper(vars.ln1) contains upper(vars.ln2)) 
+		or (upper(vars.ln1) ~= upper(vars.ln2))
+	) vars.firstNameWeightage
+	else calculateSimilarity(upper(vars.ln1), upper(vars.ln2))* 100 * 0.6
+else 0]]></ee:set-variable>
+						<ee:set-variable variableName="FirstNamePercent" ><![CDATA[%dw 2.0
+import levenshteinDistance from dw::core::Strings
+output application/java
+
+fun getLargest(source, target) = 
+	if(sizeOf(source)>sizeOf(target)) sizeOf(source) 
+	else sizeOf(target)
+
+fun calculateSimilarity(source, target) = 
+	if(isEmpty(source) or isEmpty(target)) 0.0
+	else if(source ~= target) 1.0
+	else (1.0-(source levenshteinDistance target)/getLargest(source, target))
+---
+if(sizeOf(vars.fn1) >= 3) 
+	if((upper(vars.fn1) contains upper(vars.fn2)) 
+		or (upper(vars.fn1) ~= upper(vars.fn2))
+	) vars.firstNameWeightage
+	else calculateSimilarity(upper(vars.fn1), upper(vars.fn2))* 100 * 0.4
+else 0]]></ee:set-variable>
+									</ee:variables>
+								</ee:transform>
+				<ee:transform doc:name="update percent[input2ArrayCounter] with sum of names percent" doc:id="687de49b-96b2-4c43-8406-c8e79e7408a3">
+					<ee:message />
+					<ee:variables>
+						<ee:set-variable variableName="percent"><![CDATA[%dw 2.0
+output application/java
+
+var arr = vars.percent
+var newElement = vars.FirstNamePercent + vars.LastNamePercent
+var counter = vars.arrayCounter-1
+---
+if(isEmpty(arr) or counter==0) [newElement]
+else arr[0 to counter-1] ++ [newElement] //++ arr[counter to -1]]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+								<choice doc:name="Is percent[input2ArrayCounter] &lt;=40" doc:id="2f5e40e9-010e-4d2d-88a3-7b6e086dd54c">
+									<when expression="#[vars.percent[vars.arrayCounter-1]&lt;=40]">
+										<ee:transform doc:name="set FirstNamePercent, LastNamePercent" doc:id="eb77de5b-b8d3-4b66-b15e-f034610d225e">
+											<ee:message>
+											</ee:message>
+											<ee:variables>
+								<ee:set-variable variableName="LastNamePercent" ><![CDATA[%dw 2.0
+output application/java
+---
+if(sizeOf(vars.ln1)>=3 
+	and (upper(vars.fullName2) contains upper(vars.ln1)))
+		vars.lastNameWeightage 
+else vars.LastNamePercent]]></ee:set-variable>
+								<ee:set-variable variableName="FirstNamePercent" ><![CDATA[%dw 2.0
+output application/java
+---
+if(sizeOf(vars.fn1)>=3 
+	and (upper(vars.fullName2) contains upper(vars.fn1)))
+		vars.firstNameWeightage 
+else vars.FirstNamePercent]]></ee:set-variable>
+											</ee:variables>
+										</ee:transform>
+										<ee:transform doc:name="update percent[input2ArrayCounter] with sum of names percent" doc:id="a3ec95a9-0227-4f1e-89ad-cdfcc3671cc5">
+							<ee:message />
+							<ee:variables>
+								<ee:set-variable variableName="percent"><![CDATA[%dw 2.0
+output application/java
+
+var arr = vars.percent
+var newElement = vars.FirstNamePercent + vars.LastNamePercent
+var counter = vars.arrayCounter-1
+---
+if(isEmpty(arr) or counter==0) [newElement]
+else arr[0 to counter-1] ++ [newElement] //++ arr[counter to -1]]]></ee:set-variable>
+							</ee:variables>
+						</ee:transform>
+									</when>
+								</choice>
+							</otherwise>
+						</choice>
+		<async doc:name="Async - End of the flow" doc:id="b9a46900-cd82-44ff-8139-eac0583f4534" >
+			<ee:transform doc:name="set log variables" doc:id="a1e51fce-165e-4f2d-b7c6-02de9f18daa5" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["End of flow : "  ++ (flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="30522f3c-4038-4fa3-bbcb-282d5e34b454" name="common-logger" />
+		</async>
+	</sub-flow>
+	<sub-flow name="check-similarity-single-name" doc:id="2f1d6f76-4007-4432-97d2-7f3629a82ec8">
+		<async doc:name="Async - Start of the flow" doc:id="0cf1f2fc-e5fc-4af0-92af-78aa4640c157">
+			<ee:transform doc:name="set log variables" doc:id="de68c697-ff56-4be1-ab4f-a1dcab02d93a">
+				<ee:message />
+				<ee:variables>
+					<ee:set-variable variableName="logmessage"><![CDATA["Start " ++(flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime"><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus"><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="39620cb6-0355-4d9f-9c17-12c30816519b" name="common-logger" />
+		</async>
+		<ee:transform doc:name="var checkSimilarityInput1, checkSimilarityInput" doc:id="8734e9ba-5b65-4ea2-bd2b-6cfb9d0d33ff">
+														<ee:message />
+														<ee:variables>
+															<ee:set-variable variableName="checkSimilarityInput1"><![CDATA[%dw 2.0
+output application/java
+---
+vars.singleName1]]></ee:set-variable>
+															<ee:set-variable variableName="checkSimilarityInput2"><![CDATA[%dw 2.0
+output application/java
+---
+vars.singleName2]]></ee:set-variable>
+														</ee:variables>
+													</ee:transform>
+		<flow-ref doc:name="get-phonetic-tokens, var soundexToken1, soundexToken2" doc:id="788fb123-5301-4af8-9125-b9e2a9153a1c" name="get-phonetic-tokens" />
+		<choice doc:name="Are soundexToken1 and soundexToken2 equal?" doc:id="01b04209-6831-4e43-baa2-558d7d023b6b">
+														<when expression="#[vars.soundexToken1 == vars.soundexToken2]">
+															<logger level="INFO" doc:name="Logger-Soundex tokens same" doc:id="dbd86321-9cda-40ee-a10f-21bc43f92f2a" message='#["Soundex tokens are same"]'/>
+				<set-variable value="100" doc:name="Set 100 percentage" doc:id="a3639595-efdb-4253-998b-33384044c202" variableName="percentage" />
+														</when>
+														<otherwise>
+															<ee:transform doc:name="var FirstNamePercent, LastNamePercent" doc:id="157c30ef-821a-49cf-8f86-e92942be26e0">
+																<ee:message />
+																<ee:variables>
+																	<ee:set-variable variableName="LastNamePercent"><![CDATA[0.0]]></ee:set-variable>
+						<ee:set-variable variableName="FirstNamePercent"><![CDATA[0.0]]></ee:set-variable>
+																</ee:variables>
+															</ee:transform>
+															<ee:transform doc:name="CalculateSimilarity fn1, fn2, ln1,ln2 and set FirstNamePercent, LastNamePercent" doc:id="81c96d7d-14cc-40d7-b892-5f8df8daf2d8">
+																<ee:message />
+																<ee:variables>
+																	<ee:set-variable variableName="LastNamePercent"><![CDATA[%dw 2.0
+import levenshteinDistance from dw::core::Strings
+output application/java
+
+fun getLargest(source, target) = 
+	if(sizeOf(source)>sizeOf(target)) sizeOf(source) 
+	else sizeOf(target)
+
+fun calculateSimilarity(source, target) = 
+	if(isEmpty(source) or isEmpty(target)) 0.0
+	else if(source ~= target) 1.0
+	else (1.0-(source levenshteinDistance target)/getLargest(source, target))
+---
+if(sizeOf(vars.ln1) >= 3) 
+	if((upper(vars.ln1) contains upper(vars.ln2)) 
+		or (upper(vars.ln1) ~= upper(vars.ln2))
+	) vars.lastNameWeightage
+	else calculateSimilarity(upper(vars.ln1), upper(vars.ln2))* 100 * 0.6
+else 0]]></ee:set-variable>
+																	<ee:set-variable variableName="FirstNamePercent"><![CDATA[%dw 2.0
+import levenshteinDistance from dw::core::Strings
+output application/java
+
+fun getLargest(source, target) = 
+	if(sizeOf(source)>sizeOf(target)) sizeOf(source) 
+	else sizeOf(target)
+
+fun calculateSimilarity(source, target) = 
+	if(isEmpty(source) or isEmpty(target)) 0.0
+	else if(source ~= target) 1.0
+	else (1.0-(source levenshteinDistance target)/getLargest(source, target))
+---
+if(sizeOf(vars.fn1) >= 3) 
+	if((upper(vars.fn1) contains upper(vars.fn2)) 
+		or (upper(vars.fn1) ~= upper(vars.fn2))
+	) vars.firstNameWeightage
+	else calculateSimilarity(upper(vars.fn1), upper(vars.fn2))* 100 * 0.4
+else 0]]></ee:set-variable>
+																</ee:variables>
+															</ee:transform>
+															<set-variable value="#[vars.FirstNamePercent + vars.LastNamePercent]" doc:name="Set percentage as sum of FN% and LN%" doc:id="bcb272f9-9a50-445b-9953-9747399b91a4" variableName="percentage" />
+															<choice doc:name="Is percentage &lt;=40 ?" doc:id="68dd459f-3192-433e-ae51-17c9af3a1478">
+																<when expression="#[vars.percentage &lt;= 40]">
+																	<ee:transform doc:name="set FirstNamePercent, LastNamePercent" doc:id="7bba364e-d203-4441-b383-dcdb907bc3d0">
+																		<ee:message />
+																		<ee:variables>
+																			<ee:set-variable variableName="LastNamePercent"><![CDATA[%dw 2.0
+output application/java
+---
+if(sizeOf(vars.ln1)>=3 
+	and (upper(vars.fullName2) contains upper(vars.ln1)))
+		vars.lastNameWeightage 
+else vars.LastNamePercent]]></ee:set-variable>
+																			<ee:set-variable variableName="FirstNamePercent"><![CDATA[%dw 2.0
+output application/java
+---
+if(sizeOf(vars.fn1)>=3 
+	and (upper(vars.fullName2) contains upper(vars.fn1)))
+		vars.firstNameWeightage 
+else vars.FirstNamePercent]]></ee:set-variable>
+																		</ee:variables>
+																	</ee:transform>
+																	<set-variable value="#[vars.FirstNamePercent + vars.LastNamePercent]" doc:name="Set percentage as sum of FN% and LN%" doc:id="8698401e-c8b8-47a3-8a85-e39bd6bc80e4" variableName="percentage" />
+																</when>
+															</choice>
+														</otherwise>
+													</choice>
+		<async doc:name="Async - End of the flow" doc:id="dda4fbbe-28db-42af-a6ed-c36c2c7451f5" >
+			<ee:transform doc:name="set log variables" doc:id="2ab9e407-4acc-4a01-980d-cc731d34fe50" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["End of flow : "  ++ (flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="26d96206-ac49-4ce2-a437-3912b1558824" name="common-logger" />
+		</async>
+	</sub-flow>
+	<sub-flow name="process-single-name" doc:id="ffe03bce-36b4-4490-a2e8-bbf418651375">
+		<async doc:name="Async - Start of the flow" doc:id="d213c1e0-73e1-47de-9c8b-d7bf7ce32b4b">
+			<ee:transform doc:name="set log variables" doc:id="23df24bf-3f57-4a49-ab12-615a5d6039f9">
+				<ee:message />
+				<ee:variables>
+					<ee:set-variable variableName="logmessage"><![CDATA["Start " ++(flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime"><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus"><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="604684c3-1a9f-4000-98ff-8afd2cea7d10" name="common-logger" />
+		</async>
+		<ee:transform doc:name="set percentage" doc:id="d8312f2b-1b29-413a-8e0e-c87a5fa82203">
+								<ee:message />
+								<ee:variables>
+									<ee:set-variable variableName="percentage"><![CDATA[0.0]]></ee:set-variable>
+								</ee:variables>
+							</ee:transform>
+		<choice doc:name="Is singleName1 empty?" doc:id="fe4f5675-49ef-477f-ac2f-ea59d129be8c">
+								<when expression="#[isBlank(vars.singleName1)]">
+									<set-variable value="0" doc:name="Set 0 percentage" doc:id="500ee589-bda8-468d-880e-b67dd35dd82e" variableName="percentage" />
+								</when>
+								<otherwise>
+									<choice doc:name="Is singleName1 and singleName2 length &gt;=3?" doc:id="151067c7-0fb1-4532-86fb-c2eeeec58c8d">
+										<when expression="#[sizeOf(vars.singleName1)&gt;=3 and sizeOf(vars.singleName2)&gt;=3]">
+											<choice doc:name="Does singleName1 contain singleName2?" doc:id="3e752472-d75d-4f8b-a310-5367299b33c6">
+												<when expression="#[(upper(vars.singleName1) contains upper(vars.singleName2)) or (upper(vars.singleName2) contains upper(vars.singleName1))]">
+													<set-variable value="100" doc:name="Set 100 percentage" doc:id="e304e834-ad73-4578-86c9-cf2110e8fd60" variableName="percentage" />
+												</when>
+							<otherwise>
+								<flow-ref doc:name="check-similarity-single-name" doc:id="fdd8083a-01f1-4bca-95b2-8bfee6bd4e52" name="check-similarity-single-name" />
+												</otherwise>
+											</choice>
+										</when>
+										<otherwise>
+											<set-variable value="0" doc:name="Set 0 percentage" doc:id="e8e8753e-e1fe-4438-8b8f-622803b31e21" variableName="percentage" />
+										</otherwise>
+									</choice>
+								</otherwise>
+							</choice>
+		<async doc:name="Async - End of the flow" doc:id="7e53b688-6495-48be-9de5-f0948da7a828">
+				<ee:transform doc:name="set log variables" doc:id="58a53fd8-5d9d-4bce-98d7-fa83ce12e5a6">
+					<ee:message />
+					<ee:variables>
+						<ee:set-variable variableName="logmessage"><![CDATA["End of flow : "  ++ (flow.name as String)]]></ee:set-variable>
+						<ee:set-variable variableName="requestReceivedTime"><![CDATA[now()]]></ee:set-variable>
+						<ee:set-variable variableName="eventStatus"><![CDATA['success']]></ee:set-variable>
+						<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				<flow-ref doc:name="Flow Reference: common-logger" doc:id="a068efd9-9e41-4087-9615-0d85ef9151b0" name="common-logger" />
+			</async>
+	</sub-flow>
+	<sub-flow name="process-input2" doc:id="57e07c0e-556f-480e-9184-1ee442f470b3">
+		<async doc:name="Async - Start of the flow" doc:id="5a046d7f-2744-44fb-bd44-fd94ac4bba04">
+			<ee:transform doc:name="set log variables" doc:id="4fe3c1fb-6ae5-44cf-b5a5-7f69069b0c10">
+				<ee:message />
+				<ee:variables>
+					<ee:set-variable variableName="logmessage"><![CDATA["Start " ++(flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime"><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus"><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="0c3100e7-88fb-4e03-a64a-1f38103608e7" name="common-logger" />
+		</async>
+		<ee:transform doc:name="input2Array" doc:id="d6a0e15c-b4b8-4676-93b9-59cc45a3cce3">
+								<ee:message>
+								</ee:message>
+								<ee:variables>
+									<ee:set-variable variableName="input2Array"><![CDATA[%dw 2.0
+output application/java
+---
+vars.input2 splitBy  ";"]]></ee:set-variable>
+								</ee:variables>
+							</ee:transform>
+		<foreach doc:name="For Each - input2Array" doc:id="cdbbb18a-5d8f-4dac-b2cc-daae90fdee5d" collection="#[vars.input2Array]" counterVariableName="input2ArrayCounter">
+								<set-variable value="#[trim(vars.input2Array[vars.input2ArrayCounter-1])]" doc:name="input2ArrayElem" doc:id="e20d0bda-5644-4645-b62a-42b1d60c1ff8" variableName="input2ArrayElem" />
+								<choice doc:name="Does size of input1ArrayElem and input2ArrayElem &gt;= 3?" doc:id="32194808-906e-4562-b644-f4fada690c04">
+									<when expression="#[sizeOf(vars.input1ArrayElem)&gt;=3 and sizeOf(vars.input2ArrayElem)&gt;=3]">
+					<choice doc:name="Does input2ArrayElem contain input2ArrayElem?" doc:id="3bc0196d-1cf2-4bf4-94e4-1f4d48deea59" >
+						<when expression="#[(upper(vars.input1ArrayElem) contains upper(vars.input2ArrayElem)) or (upper(vars.input2ArrayElem) contains upper(vars.input1ArrayElem))]">
+							<ee:transform doc:name="update percent[input2ArrayCounter] with 100" doc:id="44590252-3268-43af-a62d-3c4f834c3389" >
+								<ee:message />
+								<ee:variables >
+									<ee:set-variable variableName="percent" ><![CDATA[%dw 2.0
+output application/java
+
+var arr = vars.percent
+var newElement = 100
+var counter = vars.input2ArrayCounter-1
+---
+if(isEmpty(arr) or counter==0) [newElement]
+else arr[0 to counter-1] ++ [newElement] //++ arr[counter to -1]]]></ee:set-variable>
+								</ee:variables>
+							</ee:transform>
+						</when>
+						<otherwise >
+							<ee:transform doc:name="var checkSimilarityInput1, checkSimilarityInput2, arrayCounter" doc:id="b46af6aa-d473-4b98-baa5-1f034ce58372">
+								<ee:message>
+								</ee:message>
+								<ee:variables >
+									<ee:set-variable variableName="checkSimilarityInput1" ><![CDATA[%dw 2.0
+output application/java
+---
+vars.input1ArrayElem]]></ee:set-variable>
+									<ee:set-variable variableName="checkSimilarityInput2" ><![CDATA[%dw 2.0
+output application/java
+---
+vars.input2ArrayElem]]></ee:set-variable>
+									<ee:set-variable variableName="arrayCounter" ><![CDATA[%dw 2.0
+output application/java
+---
+vars.input2ArrayCounter]]></ee:set-variable>
+								</ee:variables>
+							</ee:transform>
+							<flow-ref doc:name="check-similarity" doc:id="4228507e-2ede-42a8-aa3f-9ca1c19c69f8" name="check-similarity" />
+						</otherwise>
+					</choice>
+									</when>
+									<otherwise>
+										<ee:transform doc:name="update percent[input2ArrayCounter] with 0" doc:id="f04d312a-5569-42c6-8573-48699996c914">
+											<ee:message />
+											<ee:variables>
+												<ee:set-variable variableName="percent"><![CDATA[%dw 2.0
+output application/java
+
+var arr = vars.percent
+var newElement = 0
+var counter = vars.input2ArrayCounter-1
+---
+if(isEmpty(arr) or counter==0) [newElement]
+else arr[0 to counter-1] ++ [newElement] //++ arr[counter to -1]]]></ee:set-variable>
+											</ee:variables>
+										</ee:transform>
+									</otherwise>
+								</choice>
+								<ee:transform doc:name="set getLargestNum payload" doc:id="a34232fd-8532-49e1-aaf0-4bdaaee730e5">
+									<ee:message>
+										<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"percentArray": vars.percent,
+	"percentArrayLen": sizeOf(vars.percent)
+}]]></ee:set-payload>
+									</ee:message>
+								</ee:transform>
+								<flow-ref doc:name="getLargestNum" doc:id="f2ba9cfd-9909-42ee-a486-e96eaa9755b4" name="getLargestNum" target="largestNum" />
+								<ee:transform doc:name="update percentTemp[input1ArrayCounter] with largestNum" doc:id="0869a527-20f7-4bf4-bb09-2bd62619d503">
+									<ee:message>
+									</ee:message>
+									<ee:variables>
+										<ee:set-variable variableName="percentTemp"><![CDATA[%dw 2.0
+output application/java
+
+var arr = vars.percentTemp
+var newElement = vars.largestNum
+var counter = vars.input1ArrayCounter-1
+---
+if(isEmpty(arr) or counter==0) [newElement]
+else arr[0 to counter-1] ++ [newElement] //++ arr[counter to -1]
+//percentTemp[i] = largest(percent, percent.Length);]]></ee:set-variable>
+									</ee:variables>
+								</ee:transform>
+							</foreach>
+		<ee:transform doc:name="set getLargestNum payload" doc:id="6bcaeda5-c38b-4b13-b639-3a44d0d3464c">
+								<ee:message>
+									<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"percentArray": vars.percentTemp,
+	"percentArrayLen": sizeOf(vars.percent)
+}]]></ee:set-payload>
+								</ee:message>
+							</ee:transform>
+		<flow-ref doc:name="getLargestNum" doc:id="6a2bc4a1-5e86-4d95-8bf5-a40056c159b4" name="getLargestNum" target="largestNum" />
+		<ee:transform doc:name="Update percent[input1ArrayCounter] with largest Num" doc:id="5c3ace8b-78c5-42ae-97e9-22ac696ce0d6">
+								<ee:message>
+								</ee:message>
+								<ee:variables>
+									<ee:set-variable variableName="percent"><![CDATA[%dw 2.0
+output application/java
+
+var arr = vars.percent
+var newElement = vars.largestNum
+var counter = vars.input1ArrayCounter-1
+---
+if(isEmpty(arr) or counter==0) [newElement]
+else arr[0 to counter-1] ++ [newElement] //++ arr[counter to -1]
+//percent[i] = largest(percentTemp, percent.Length);]]></ee:set-variable>
+								</ee:variables>
+							</ee:transform>
+		<async doc:name="Async - End of the flow" doc:id="184d61a4-ab62-412c-ab22-fd59c060737d" >
+			<ee:transform doc:name="set log variables" doc:id="79231397-fa91-46b4-8b8f-b8be673cac8a" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["End of flow : "  ++ (flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="1cae196f-fdc9-4692-a88f-95029bb3c656" name="common-logger" />
+		</async>
+	</sub-flow>
+	<sub-flow name="process-multiple-account-names" doc:id="8e42c43d-997a-4367-97e0-3f03446df6d3" >
+		<async doc:name="Async - Start of the flow" doc:id="8732b87f-8a39-4209-9e7b-5355fc609a4e">
+			<ee:transform doc:name="set log variables" doc:id="fca4c6b2-d5fa-4e16-be79-82aa95cafe97">
+				<ee:message />
+				<ee:variables>
+					<ee:set-variable variableName="logmessage"><![CDATA["Start " ++(flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime"><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus"><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="b0258f00-1006-4cca-8e67-310ec9bb5e86" name="common-logger" />
+		</async>
+		<ee:transform doc:name="input1Array" doc:id="fb7b8e8b-eae7-465e-82d9-355e00213001" >
+			<ee:message />
+			<ee:variables >
+				<ee:set-variable variableName="input1Array" ><![CDATA[%dw 2.0
+output application/java
+---
+vars.acctName splitBy  ";"]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<foreach doc:name="For Each-input1Array" doc:id="5a5f9d0d-793f-4ca4-bab2-68939a76796c" collection="#[vars.input1Array]" counterVariableName="input1ArrayCounter">
+			<set-variable value="#[trim(vars.input1Array[vars.input1ArrayCounter-1])]" doc:name="input1ArrayElem" doc:id="d171944d-29c7-470f-aa4a-0836061d3929" variableName="input1ArrayElem" />
+			<choice doc:name="Is input1ArrayElem in input1Array empty?" doc:id="93a54280-74d8-45a7-942c-01a6a929fdf0" >
+				<when expression="#[isBlank(vars.input1ArrayElem)]">
+					<ee:transform doc:name="update percent[input1ArrayCounter] with 0" doc:id="a0d09f8c-e7ff-461c-a5f4-b79e740748f3" >
+						<ee:message />
+						<ee:variables >
+							<ee:set-variable variableName="percent" ><![CDATA[%dw 2.0
+output application/java
+
+var arr = vars.percent
+var newElement = 0
+var counter = vars.input1ArrayCounter-1
+---
+if(isEmpty(arr) or counter==0) [newElement]
+else arr[0 to counter-1] ++ [newElement] //++ arr[counter to -1]]]></ee:set-variable>
+						</ee:variables>
+					</ee:transform>
+				</when>
+				<otherwise >
+					<choice doc:name="Is input1ArrayElem and input2 length &gt;=3?" doc:id="8bfc9799-bb20-4ec6-8d9a-a0877ceefcfa" >
+						<when expression="#[sizeOf(vars.input1ArrayElem)&gt;=3 and sizeOf(vars.plaidName)&gt;=3]">
+							<choice doc:name="Does input1ArrayElem contains input2?" doc:id="acdb4a7c-5fc1-4378-8678-e3a9b0280648" >
+								<when expression="#[(upper(vars.input1ArrayElem) contains upper(vars.plaidName)) or (upper(vars.plaidName) contains upper(vars.input1ArrayElem))]">
+									<ee:transform doc:name="update percent[input1ArrayCounter] with 100" doc:id="81798d70-051d-4cf2-a515-ce7c0351fa1e" >
+										<ee:message />
+										<ee:variables >
+											<ee:set-variable variableName="percent" ><![CDATA[%dw 2.0
+output application/java
+
+var arr = vars.percent
+var newElement = 100
+var counter = vars.input1ArrayCounter-1
+---
+if(isEmpty(arr) or counter==0) [newElement]
+else arr[0 to counter-1] ++ [newElement] //++ arr[counter to -1]]]></ee:set-variable>
+										</ee:variables>
+									</ee:transform>
+								</when>
+								<otherwise >
+									<ee:transform doc:name="var checkSimilarityInput1, checkSimilarityInput, arrayCounter" doc:id="1d560606-5594-47fd-a2c5-f72fe549f775" >
+										<ee:message />
+										<ee:variables >
+											<ee:set-variable variableName="checkSimilarityInput1" ><![CDATA[%dw 2.0
+output application/java
+---
+vars.input1ArrayElem]]></ee:set-variable>
+											<ee:set-variable variableName="checkSimilarityInput2" ><![CDATA[%dw 2.0
+output application/java
+---
+vars.plaidName]]></ee:set-variable>
+											<ee:set-variable variableName="arrayCounter" ><![CDATA[%dw 2.0
+output application/java
+---
+vars.input1ArrayCounter]]></ee:set-variable>
+										</ee:variables>
+									</ee:transform>
+									<flow-ref doc:name="check-similarity" doc:id="4cf084e9-52ec-4519-92bc-401541f22ad8" name="check-similarity" />
+								</otherwise>
+							</choice>
+						</when>
+						<otherwise >
+							<ee:transform doc:name="update percent[input1ArrayCounter] with 0" doc:id="577ac1fe-b37d-4a41-9145-de1ea594cc95" >
+								<ee:message />
+								<ee:variables >
+									<ee:set-variable variableName="percent" ><![CDATA[%dw 2.0
+output application/java
+
+var arr = vars.percent
+var newElement = 0
+var counter = vars.input1ArrayCounter-1
+---
+if(isEmpty(arr) or counter==0) [newElement]
+else arr[0 to counter-1] ++ [newElement] //++ arr[counter to -1]]]></ee:set-variable>
+								</ee:variables>
+							</ee:transform>
+						</otherwise>
+					</choice>
+				</otherwise>
+			</choice>
+		</foreach>
+		<ee:transform doc:name="set getLargestNum payload" doc:id="2689cf52-ea6f-4dfd-a640-7ba216738ca6" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"percentArray": vars.percent,
+	"percentArrayLen": sizeOf(vars.percent)
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<flow-ref doc:name="getLargestNum" doc:id="fd162db0-7a80-4162-b069-0d6d07ad28d6" name="getLargestNum" target="largestNum" />
+		<ee:transform doc:name="set score" doc:id="6e147dc0-00ef-4d42-89c8-f5e6de040f50" >
+			<ee:message />
+			<ee:variables >
+				<ee:set-variable variableName="score" ><![CDATA[%dw 2.0
+output application/java
+---
+vars.largestNum as String]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<async doc:name="Async - End of the flow" doc:id="68deead7-8e2f-49ad-aee9-c8d701cf2baa" >
+			<ee:transform doc:name="set log variables" doc:id="2c610781-247f-40eb-80c1-2d3d9495973e" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["End of flow : "  ++ (flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="3c558e49-6861-4285-80d1-c23f22448105" name="common-logger" />
+		</async>
+	</sub-flow>
+	<sub-flow name="process-multiple-plaid-names" doc:id="423607fa-be9c-489d-abb2-47edfd3b0758" >
+		<async doc:name="Async - Start of the flow" doc:id="f047a469-70b3-402a-991c-da3397bf1d5e">
+			<ee:transform doc:name="set log variables" doc:id="cad89880-9d24-4749-97c0-5170406a26d2">
+				<ee:message />
+				<ee:variables>
+					<ee:set-variable variableName="logmessage"><![CDATA["Start " ++(flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime"><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus"><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="193ee331-2387-4c8a-8b1c-87d2f630a802" name="common-logger" />
+		</async>
+		<ee:transform doc:name="percentTemp, input1Array" doc:id="74f136c9-3c93-4118-bc83-47012fb96191">
+							<ee:message>
+							</ee:message>
+					<ee:variables>
+				<ee:set-variable variableName="input1Array" ><![CDATA[%dw 2.0
+output application/java
+---
+vars.input1 splitBy  ";"]]></ee:set-variable>
+				<ee:set-variable variableName="percentTemp" ><![CDATA[[]]]></ee:set-variable>
+					</ee:variables>
+						</ee:transform>
+		<foreach doc:name="For Each - input1Array" doc:id="a951d397-da49-4c6d-ba8f-c81ab67abf62" collection="#[vars.input1Array]" counterVariableName="input1ArrayCounter">
+					<set-variable value="#[trim(vars.input1Array[vars.input1ArrayCounter-1])]" doc:name="input1ArrayElem" doc:id="c375c7e7-879b-40d7-8440-fc1d407b9004" variableName="input1ArrayElem"/>
+			<choice doc:name="Is input1ArrayElem in input1Array empty?" doc:id="ebfd6114-2b1d-446f-93f2-3372cce98c0f">
+						<when expression="#[isBlank(vars.input1ArrayElem)]">
+							<ee:transform doc:name="update percent[input1ArrayCounter] with 0" doc:id="98980623-0311-4d1c-b72d-2be046a229f4">
+								<ee:message>
+								</ee:message>
+						<ee:variables >
+							<ee:set-variable variableName="percent" ><![CDATA[%dw 2.0
+output application/java
+
+var arr = vars.percent
+var newElement = 0
+var counter = vars.input1ArrayCounter-1
+---
+if(isEmpty(arr) or counter==0) [newElement]
+else arr[0 to counter-1] ++ [newElement] //++ arr[counter to -1]]]></ee:set-variable>
+						</ee:variables>
+							</ee:transform>
+						</when>
+						<otherwise>
+							<choice doc:name="Are multiple names present in input2 ?" doc:id="62dbca7f-e02d-4cd7-bf97-ff972d79c525">
+						<when expression='#[vars.input2 contains ";"]'>
+							<logger level="INFO" doc:name="Logger-multiple plaidNames and accountNames present" doc:id="425bc9dc-7d06-49d0-9ba2-ac300d2fb520" message='#["Multiple plaidNames and accountNames present"]' />
+							<flow-ref doc:name="process multiple account names in input2" doc:id="22177d3a-7dcd-4309-afbe-1fabdea75c9b" name="process-input2" />
+						</when>
+						<otherwise>
+							<logger level="INFO" doc:name="Logger-multiple plaidNames and single accountName present" doc:id="0920c566-b1b9-49b6-b572-c6abb4715e1c" message='#["Multiple plaidNames and single accountName present"]' />
+							<ee:transform doc:name="var singleName1, singleName2" doc:id="745eb701-dc94-43e6-89d1-a1db7f1b4b4e">
+								<ee:message>
+								</ee:message>
+								<ee:variables >
+									<ee:set-variable variableName="singleName1" ><![CDATA[%dw 2.0
+output application/java
+---
+//vars.input1ArrayElem
+vars.input2]]></ee:set-variable>
+									<ee:set-variable variableName="singleName2" ><![CDATA[%dw 2.0
+output application/java
+---
+//vars.input2
+vars.input1ArrayElem]]></ee:set-variable>
+								</ee:variables>
+							</ee:transform>
+							<flow-ref doc:name="process-single-name" doc:id="6acfc198-7d1e-4822-bf13-49789062d14b" name="process-single-name" />
+							<ee:transform doc:name="update percent[input1ArrayCounter] with percentage" doc:id="17e3e204-ad3f-418c-9604-a62a2c480f20" >
+								<ee:message />
+								<ee:variables >
+									<ee:set-variable variableName="percent" ><![CDATA[%dw 2.0
+output application/java
+
+var arr = vars.percent
+var newElement = vars.percentage
+var counter = vars.input1ArrayCounter-1
+---
+if(isEmpty(arr) or counter==0) [newElement]
+else arr[0 to counter-1] ++ [newElement] //++ arr[counter to -1]]]></ee:set-variable>
+								</ee:variables>
+							</ee:transform>
+								</otherwise>
+							</choice>
+						</otherwise>
+					</choice>
+				</foreach>
+		<ee:transform doc:name="set getLargestNum payload" doc:id="382c8fc8-6b6c-47de-8ea8-80518d85d799">
+						<ee:message>
+							<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"percentArray": vars.percent,
+	"percentArrayLen": sizeOf(vars.percent)
+}]]></ee:set-payload>
+						</ee:message>
+					</ee:transform>
+		<flow-ref doc:name="getLargestNum" doc:id="27890eaf-8d3a-4695-8d67-e0856eedf0ed" name="getLargestNum" target="largestNum" />
+		<ee:transform doc:name="set score" doc:id="5bc3ecb3-3e3b-449a-b823-7c3bad58af76">
+								<ee:message />
+								<ee:variables>
+									<ee:set-variable variableName="score"><![CDATA[%dw 2.0
+output application/java
+---
+vars.largestNum as String]]></ee:set-variable>
+								</ee:variables>
+							</ee:transform>
+		<async doc:name="Async - End of the flow" doc:id="4af92990-ec6f-4ec0-8afa-bd0ab69fc49c" >
+			<ee:transform doc:name="set log variables" doc:id="4ee43188-bf48-46c5-8c25-c147955855ad" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["End of flow : "  ++ (flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="90d3cdc2-08ef-4020-85d9-5b7b35bc5957" name="common-logger" />
+		</async>
+	</sub-flow>
+	<sub-flow name="match-type-plaid" doc:id="e29bff89-70d7-499e-b292-c7c9309d0c54" >
+		<async doc:name="Async - Start of the flow" doc:id="bcca2627-2f8b-4200-ad7c-e3913761443e">
+			<ee:transform doc:name="set log variables" doc:id="21acb231-7043-4519-939f-9038bc8ede4a">
+				<ee:message />
+				<ee:variables>
+					<ee:set-variable variableName="logmessage"><![CDATA["Start " ++(flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime"><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus"><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="3c156131-7714-40d9-8d0d-95c8f3a6476e" name="common-logger" />
+		</async>
+		<logger level="INFO" doc:name="Logger - Comparison made" doc:id="ef97ce1b-5f3a-43d0-ba3f-5038e23d5434" message='#["MatchType=#[payload.matchType],Comparison made"]' />
+		<scatter-gather doc:name="Scatter-Gather (Get clean acctName and plaidName)" doc:id="00c863f8-cf8b-4bd4-b11b-a47c1572293b">
+					<route>
+						<set-payload value="#[vars.acctName]" doc:name="Set Payload - acctName" doc:id="7f9c694a-f523-4783-9dc2-39ac47a888bb" />
+						<flow-ref doc:name="getClean acctName" doc:id="ed96b87e-628c-4486-9520-44e7e4eea2a1" name="getCleanName" target="acctName"/>
+					</route>
+					<route>
+						<set-payload value="#[vars.plaidName]" doc:name="Set Payload - plaidName" doc:id="09771f86-2d0e-4832-a10f-909d4e038c9b" />
+						<flow-ref doc:name="getClean plaidName" doc:id="07e3141f-83ba-4ccc-9027-a0e25bd01f8e" name="getCleanName" target="plaidName"/>
+					</route>
+				</scatter-gather>
+		<choice doc:name="Are mulitple names present?" doc:id="743d9f0a-5dc9-457d-b1ed-fa630748ad70">
+					<when expression='#[vars.plaidName contains(";")]'>
+				<ee:transform doc:name="input1 plaidName, input2 acctName" doc:id="5d2ba9dc-2688-4ff3-8a3b-03e227bf6fdc">
+					<ee:message />
+					<ee:variables>
+						<ee:set-variable variableName="input2" ><![CDATA[%dw 2.0
+output application/java
+---
+vars.acctName]]></ee:set-variable>
+						<ee:set-variable variableName="input1" ><![CDATA[%dw 2.0
+output application/java
+---
+vars.plaidName]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				<flow-ref doc:name="process-multiple-plaid-names" doc:id="4a3b4ba3-2501-43b5-8699-aa6798707db6" name="process-multiple-plaid-names" />
+					</when>
+			<when expression='#[vars.acctName contains(";")]'>
+				<logger level="INFO" doc:name="Logger-Single plaidName and multiple accountNames present" doc:id="eaaca09d-4135-4bfe-a266-71d22fbbca60" message='#["Single plaidName and multiple accountNames present"]'/>
+				<flow-ref doc:name="process-multiple-account-names" doc:id="329cd205-23b0-4be8-bb8b-3300e72ba684" name="process-multiple-account-names" />
+					</when>
+			<otherwise>
+				<logger level="INFO" doc:name="Logger-Single plaidName and accountName present" doc:id="a06f1feb-65d1-47c3-b049-7a344a49aa0c" message='#["Single plaidName and accountName present"]' />
+				<ee:transform doc:name="var singleName1, singleName2" doc:id="59fcdb49-9645-41de-bf1f-f76238e2a78f" >
+					<ee:message />
+					<ee:variables >
+						<ee:set-variable variableName="singleName1" ><![CDATA[%dw 2.0
+output application/java
+---
+//vars.plaidName
+vars.acctName]]></ee:set-variable>
+						<ee:set-variable variableName="singleName2" ><![CDATA[%dw 2.0
+output application/java
+---
+//vars.acctName
+vars.plaidName]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				<flow-ref doc:name="process-single-name" doc:id="dc0f1165-3542-40ca-833b-f4a5b5e260f9" name="process-single-name" />
+				<ee:transform doc:name="set score" doc:id="1b242c6d-e332-40f0-85e0-b35e1894de06" >
+					<ee:message />
+					<ee:variables >
+						<ee:set-variable variableName="score" ><![CDATA[%dw 2.0
+output application/java
+---
+vars.percentage as String]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+					</otherwise>
+				</choice>
+		<async doc:name="Async - End of the flow" doc:id="ffb5f99f-4502-45e1-8965-1ede1eb123ee" >
+			<ee:transform doc:name="set log variables" doc:id="eb0e14ba-194c-40fd-a388-7ee5b5157e94" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["End of flow : "  ++ (flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="cf8400a9-a4c5-41b3-bf70-0b1b9394099b" name="common-logger" />
+		</async>
+	</sub-flow>
+	<flow name="fuzzy-match-main-flow" doc:id="7831a84c-307a-486e-8605-f4d1ca673444" >
+		<async doc:name="Async - Start of the flow" doc:id="e6b9c5ed-9fb7-4c9a-a241-4f0cd4bc357d" >
+			<ee:transform doc:name="set log variables" doc:id="cc4e61ef-cc35-4909-ac28-8728c6b9de8e" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["Start " ++(flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="75ce7dc0-d33d-4264-8567-d6e38dd7762a" name="common-logger" />
+		</async>
+		<ee:transform doc:name="var score, firstNameWeightage, lastNameWeightage, acctName, plainName,percent" doc:id="f76b4a9d-95e0-4416-adf6-a0a6a4fa0ff6" >
+			<ee:message >
+			</ee:message>
+			<ee:variables >
+				<ee:set-variable variableName="score" ><![CDATA[""]]></ee:set-variable>
+				<ee:set-variable variableName="firstNameWeightage" ><![CDATA[40]]></ee:set-variable>
+				<ee:set-variable variableName="lastNameWeightage" ><![CDATA[60]]></ee:set-variable>
+				<ee:set-variable variableName="acctName" ><![CDATA[%dw 2.0
+output application/java
+---
+trim(payload.string1)]]></ee:set-variable>
+				<ee:set-variable variableName="plaidName" ><![CDATA[%dw 2.0
+output application/java
+---
+trim(payload.string2)]]></ee:set-variable>
+				<ee:set-variable variableName="percent" ><![CDATA[[]]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<choice doc:name="Is matchType PLAID?" doc:id="c2005dc7-0681-4b13-a300-abc9c3b991b9" >
+			<when expression='#[payload.matchType~="PLAID"]'>
+				<flow-ref doc:name="MatchType Plaid" doc:id="9d33be3c-82e9-4ac2-a3dd-20130e34a60a" name="match-type-plaid" />
+			</when>
+			<otherwise >
+				<logger level="INFO" doc:name="Logger - No comparison made" doc:id="295a05d7-9027-495a-88ee-7268905c7226" message='#["MatchType=#[payload.matchType], No comparison made"]'/>
+				<set-variable value='#["No comparison made"]' doc:name="score" doc:id="bef9266c-146c-4035-97f2-f959f25710a9" variableName="score"/>
+			</otherwise>
+		</choice>
+		<ee:transform doc:name="Final Output score" doc:id="e6f8d6fe-757e-4323-a6ce-10bd442f489c" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+var inp = vars.score
+fun splitByDecimal(score) = if ( (inp splitBy("."))[1][0] < 5 ) inp as Number as String{
+	format: "0", roundMode:"DOWN"
+}
+else inp as Number as String{
+	format: "0", roundMode:"UP"
+}
+---
+{
+	"score": if ( inp contains "." ) splitByDecimal(inp)
+	else inp
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<async doc:name="Async - End of the flow" doc:id="9d926be8-916c-4e66-9ef9-0472ed38cc6b" >
+			<ee:transform doc:name="set log variables" doc:id="30a7c736-8eb0-4fdf-9086-cc7404e39efd" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["End of flow : "  ++ (flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="967948e6-2148-4a92-acc8-2186bb5ea40c" name="common-logger" />
+		</async>
+	</flow>
+</mule>

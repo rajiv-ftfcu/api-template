@@ -1,0 +1,81 @@
+# Local demo settings. Every host below is this computer.
+# Nothing here is a real host, account, login or email address.
+env: "demo"
+forbiddenAPIs: "none"
+
+api:
+  name: "ft-p2p-papi-app"
+  version: "1.1.393-demo"
+  basepath: "/p2p"
+  path: "/*"
+  disableValidations: "true"
+  https:
+    host: "127.0.0.1"
+    port: "8081"
+
+# Timeouts are 5 seconds (the real files use 2 minutes or more), so the
+# timeout scenario fails quickly. The stub waits 8 seconds in that scenario.
+ftCxcDataService:
+  host: "127.0.0.1"
+  port: "8091"
+  timeout: "5000"
+  EWSRiskEvaluation: "/FTCXCDataService/FTCXCDataApi/EWSRiskEvaluation/Insert"
+  Memo: "/FTCXCDataService/FTCXCDataApi/Memo/Validate"
+  PaymentInsert: "/FTCXCDataService/FTCXCDataApi/Payment/Insert"
+  PaymentRequestUpdate: "/FTCXCDataService/FTCXCDataApi/PaymentRequest/PaymentRequestUpdate"
+  PaymentUpdate: "/FTCXCDataService/FTCXCDataApi/Payment/Update"
+  TransactionMgmt: "/FTCXCDataService/FTCXCDataApi/Payment/TransactionMgmt"
+  UpdatePaymentHold: "/FTCXCDataService/FTCXCDataApi/Payment/UpdatePaymentHold"
+  UpdatePaymentStatus: "/FTCXCDataService/FTCXCDataApi/Payment/UpdatePaymentStatus"
+  UpdateRTXN: "/FTCXCDataService/FTCXCDataApi/Payment/UpdateRTXN"
+  UpdateReceipient: "/FTCXCDataService/FTCXCDataApi/Recipient/Modify"
+  getbyAlkMemberId: "/FTCXCDataService/FTCXCDataApi/Customer/GetByALKMemberId"
+
+clx:
+  host: "127.0.0.1"
+  port: "8091"
+  timeout: "5000"
+  path: "/P2P-ws/p2p.wsdl"
+  org: "FTD"
+
+onlinebanking:
+  host: "127.0.0.1"
+  port: "8091"
+  timeout: "5000"
+  clientId: "demo-client"
+  clientSecret: "demo-value"
+  EFMSPayments: "/v2/EFMS/Payments"
+
+utilityApi:
+  host: "127.0.0.1"
+  port: "8091"
+  timeout: "5000"
+  clientId: "demo-client"
+  clientSecret: "demo-value"
+  dnaPersonDetailInquiry: "/DNAPersonDetailInquiry"
+  DNAAccountHoldMaintenance: "/DNAAccountHoldMaintenance"
+  DNAAccountHoldsInquiry: "/DNAAccountHoldsInquiry"
+  DNAMonetaryTransaction: "/DNAMonetaryTransaction"
+
+dna:
+  postDatePath: "/demo/dna-post-date"
+  P2PSettlementACH: "1000000001"
+
+email:
+  timeout: "5000"
+  endpoint: "/email"
+  from: "demo-sender@example.com"
+  p2p_ToEmailAddress: "demo-member@example.com"
+
+twilio:
+  host: "127.0.0.1"
+  port: "8091"
+  timeout: "5000"
+  path: "/2010-04-01/Accounts/"
+  endpoint: "/Messages"
+  From: "demo-sender"
+  username: "demo-account"
+  password: "demo-value"
+
+sms:
+  p2p_TestToPhone: "5555550100"

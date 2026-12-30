@@ -1,0 +1,54 @@
+api:
+  id: "19107517"
+  https:
+    host: "0.0.0.0"
+    port: "8081"
+
+loggingApi:
+  host: "ft-logging-sapi-app-dev-037rrj.internal-ka897z.usa-w2.cloudhub.io"
+  port: "443"
+  timeout: "120000"
+  dblogs: "/applicationLogs"  
+
+ftCxcDataService:
+  host: "qa1-app-farm.firsttechfed.com"
+  port: "443"
+  getByALKMemberIdPath: "/FTCXCDataService/FTCXCDataApi/Customer/GetByALKMemberId"
+  contentType: "application/json" 
+  username: "FTFCU\\SVC-DEVBT-InProc"
+  timeout: "1200000"
+  password: ""
+  getOrganisation: "/FTCXCDataService/FTCXCDataApi/Organization/InsertAll"
+  GetCustomerInfo: "/FTCXCDataService/FTCXCDataApi/Customer/Admin/GetCustomerInfo"
+  GetAllActive: "/FTCXCDataService/FTCXCDataApi/Recipient/GetAllActive"
+  FirstAdminPaymentAuditLog: "/FTCXCDataService/FTCXCDataApi/FirstAdmin/FirstAdminPaymentAuditLog"
+  GetTokenReport: "/FTCXCDataService/FTCXCDataApi/FirstAdmin/GetTokenReport"
+  GenerateAuthCode: "/FTCXCDataService/FTCXCDataApi/Customer/GenerateAuthCode"
+  GetPaymentsForPaymentID: "/FTCXCDataService/FTCXCDataApi/Payment/GetPaymentsForPaymentID"
+  InsertPmtUpdateAudit: "/FTCXCDataService/FTCXCDataApi/FirstAdmin/InsertPmtUpdateAudit"
+  UpdatePaymentStatus: "/FTCXCDataService/FTCXCDataApi/Payment/UpdatePaymentStatus"
+  paymentProfileGetByToken: "/FTCXCDataService/FTCXCDataApi/PaymentProfile/GetByToken"
+  getOrgName: "/FTCXCDataService/FTCXCDataApi/Organization/GetCXCOrgName"
+  updateTwoFACounter: "/FTCXCDataService/FTCXCDataApi/Customer/UpdateTwoFACounter"
+  GetFraudReport: "/FTCXCDataService/FTCXCDataApi/Token/GetFraudReport"
+  GetByALKMemberId: "/FTCXCDataService/FTCXCDataApi/Customer/GetByALKMemberId"
+  UpdateReceipient: "/FTCXCDataService/FTCXCDataApi/Recipient/Modify"
+  ValidateCustomer: "/FTCXCDataService/FTCXCDataApi/Customer/ValidateCustomer"
+  UpdatePmtReqStatus: "/FTCXCDataService/FTCXCDataApi/PaymentRequest/PaymentRequestUpdate"
+  recipientModify: "/FTCXCDataService/FTCXCDataApi/Recipient/Modify"
+  unRegister: "/FTCXCDataService/FTCXCDataApi/Token/UnRegister"
+
+  
+clx:
+  host: "next.clearxchange.net"
+  path: "/P2P-ws-cert-not-required/"
+  port: "443"
+  timeout: "120000"
+  keystore: "keystore-clx.p12"
+  org: "FTD"
+   
+
+  
+objectStore:
+  Entry-ttl: "500"
+  Expiration-interval: "1"

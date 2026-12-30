@@ -1,0 +1,8 @@
+email.password: "![CEfndU3kKPt0DkYFo2kMxYHTUatU0Nypa/uXDBtwwYQ=]"
+anypoint:
+  oauth:
+    client_id: "![0MBYorejWlnzU29VhUcEvQdd8bQbCAdaeW3hOY56Q7lhvcEwQSgk5fvkZUn2oCB0]"
+    client_secret: "![EAvsppdZKxncz63uuhg85BZKIfwL8EljMao8g3d+DdX/hlXTX7l6WhGnpMUvJ+0I]"
+    
+
+Eloqua.KeyStore.password: "changeit"

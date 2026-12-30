@@ -1,0 +1,148 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns:db="http://www.mulesoft.org/schema/mule/db"
+	xmlns:os="http://www.mulesoft.org/schema/mule/os"
+	xmlns:http="http://www.mulesoft.org/schema/mule/http"
+	xmlns:tls="http://www.mulesoft.org/schema/mule/tls"
+	xmlns:secure-properties="http://www.mulesoft.org/schema/mule/secure-properties"
+	xmlns:email="http://www.mulesoft.org/schema/mule/email"
+	xmlns:api-gateway="http://www.mulesoft.org/schema/mule/api-gateway"
+	xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="
+http://www.mulesoft.org/schema/mule/db http://www.mulesoft.org/schema/mule/db/current/mule-db.xsd 
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/api-gateway http://www.mulesoft.org/schema/mule/api-gateway/current/mule-api-gateway.xsd
+http://www.mulesoft.org/schema/mule/email http://www.mulesoft.org/schema/mule/email/current/mule-email.xsd
+http://www.mulesoft.org/schema/mule/secure-properties http://www.mulesoft.org/schema/mule/secure-properties/current/mule-secure-properties.xsd
+http://www.mulesoft.org/schema/mule/tls http://www.mulesoft.org/schema/mule/tls/current/mule-tls.xsd
+http://www.mulesoft.org/schema/mule/os http://www.mulesoft.org/schema/mule/os/current/mule-os.xsd">
+	<global-property doc:name="Global Property"
+		doc:id="3e3f2967-9487-47c7-bdff-3db358ad8028" name="env" value="dev" />
+	<configuration-properties
+		doc:name="Configuration properties"
+		doc:id="b6e9c4ab-3455-470c-a35c-8bc04693b970"
+		file="config/configuration-${env}.yaml" />
+	<configuration doc:name="Configuration"
+		doc:id="b90327f6-0ab6-435e-b429-15f9cfdc92a2"
+		defaultErrorHandler-ref="global-error-handler-http" />
+	 <api-gateway:autodiscovery apiId="${api.id}"
+		ignoreBasePath="true" doc:name="API Autodiscovery"
+		doc:id="d95af284-b310-4404-afea-68009b39c031"
+		flowRef="ft-utility-api-main" />  
+	<http:request-config
+		name="HTTP_Request_Configuration_Anypoint"
+		doc:name="HTTP Request configuration"
+		doc:id="d751ce4d-e0a8-492b-b083-8b5f9cd682fe"
+		responseTimeout="${anypoint.timeout}">
+		<http:request-connection protocol="HTTPS"
+			host="${anypoint.host}" port="${anypoint.port}">
+		</http:request-connection>
+	</http:request-config>
+	<email:smtp-config name="Email_SMTP1"
+		doc:name="Email SMTP" doc:id="334bb48f-c23f-45d5-9976-319087cc6d6c">
+		<email:smtps-connection host="${email.host}"
+			port="${email.port}" user="${email.username}"
+			password="${secure::email.password}" connectionTimeout="50"
+			readTimeout="50" writeTimeout="50">
+			<tls:context>
+				<tls:trust-store insecure="true" />
+			</tls:context>
+			<email:properties>
+				<email:property key="mail.smtp.auth" value="true" />
+				<email:property key="mail.smtp.starttls.enable"
+					value="true" />
+				<email:property key="mail.smtp.ssl.enable"
+					value="false" />
+				<email:property
+					key="mail.smtp.socketFactory.fallback" value="true" />
+			</email:properties>
+		</email:smtps-connection>
+	</email:smtp-config>
+	<configuration-properties
+		doc:name="Common Configuration properties"
+		doc:id="f2715bc2-ca0a-4b38-a7c7-cfa804c28585"
+		file="config/configuration-common.yaml" />
+	<secure-properties:config
+		name="Secure_Properties_Config" doc:name="Secure_Properties_Config"
+		doc:id="fac56107-852c-4916-b2a7-809f06f94756" key="${secret.key}"
+		file="config/configuration-${env}-secure.yaml" />
+	<os:object-store name="Object_store_users_by_team"
+		doc:name="Object store" doc:id="f1a613bf-14f0-44cc-b94a-a6bcf1993266"
+		persistent="false" maxEntries="${os.maxEntries}"
+		entryTtl="${os.entryTTLS}" expirationInterval="${os.expiryIntervalM}" />
+	<http:request-config
+		name="HTTP_Request_configuration-Loggingapi"
+		doc:name="HTTP Request configuration"
+		doc:id="114a0a57-b594-4083-b15b-633312f911ba"
+		responseTimeout="${loggingApi.timeout}">
+		<http:request-connection
+			host="${loggingApi.host}" port="${loggingApi.port}" protocol="HTTPS" />
+	</http:request-config>
+	<http:request-config
+		name="Fiserv_HTTP_Request_configuration"
+		doc:name="HTTP Request configuration"
+		doc:id="513acee3-d528-454d-8b09-a8b45d7776d1"
+		responseTimeout="${fiserv.timeout}">
+		<http:request-connection protocol="HTTPS"
+			host="${fiserv.host}" port="${fiserv.port}" >
+			<tls:context >
+				<tls:trust-store path="${keystorepathAKC}" type="jks" />
+			</tls:context>
+		</http:request-connection>
+	</http:request-config>
+	<db:config name="DNA_Database_Config"
+		doc:name="Database Config"
+		doc:id="eb324d6a-d449-42eb-8e59-f98d92f8fdbf">
+		<db:oracle-connection
+			host="${dna.connection.host}" port="${dna.connection.port}"
+			user="${dna.connection.username}"
+			password="${dna.connection.password.plain}"
+			serviceName="${dna.connection.service}">
+		</db:oracle-connection>
+	</db:config>
+	<db:config name="DNA_Database_Config_ConnPool"
+		doc:name="Database Config"
+		doc:id="bd1443db-f97c-41cf-81c9-1465bfd6b9d6">
+		<db:oracle-connection
+			host="${dna.connection.host}" port="${dna.connection.port}"
+			user="${dna.connection.username}"
+			password="${dna.connection.password.plain}"
+			serviceName="${dna.connection.service}">
+			<reconnection >
+				<reconnect frequency="${dna.retryTime}" count="${dna.retryCount}"/>
+			</reconnection>
+			<db:pooling-profile maxPoolSize="${dna.pooling.maxPoolSize}" minPoolSize="${dna.pooling.minPoolSize}" acquireIncrement="${dna.pooling.acquireIncrement}" preparedStatementCacheSize="${dna.pooling.preparedStmtCacheSize}" maxWait="${dna.pooling.maxWait}" maxIdleTime="${dna.pooling.maxIdleTime}" maxStatements="${dna.pooling.maxStatements}"/>
+		</db:oracle-connection>
+	</db:config>
+	<db:config name="FCDB_Database_Config"
+		doc:name="Database Config"
+		doc:id="fefbd0b6-0add-434f-a643-2834b7074a2f">
+		<db:mssql-connection
+			host="${fcdb.connection.host}" port="${fcdb.connection.port}"
+			databaseName="${fcdb.connection.database}"
+			password="${fcdb.connection.password.plain}"
+			user="${fcdb.connection.username}">
+			<db:connection-properties>
+				<db:connection-property key="encrypt"
+					value="true" />
+				<db:connection-property
+					key="trustServerCertificate" value="true" />
+			</db:connection-properties>
+		</db:mssql-connection>
+	</db:config>
+	<http:request-config name="DNARest_Config" doc:name="HTTP Request configuration" doc:id="0fa4ce6f-78d9-4c8f-9826-ccb0275cbd11" responseTimeout="${dnarest.timeout}">
+		<http:request-connection protocol="HTTPS" host="${fiserv.host}" port="${fiserv.port}">
+			<tls:context >
+				<tls:trust-store path="${keystorepathAKC}" />
+			</tls:context>
+		</http:request-connection>
+	</http:request-config>
+	<http:request-config name="Eloqua_Token_HTTP_Request_configuration" doc:name="HTTP Request configuration" doc:id="8521b592-0a1b-45e9-a294-6179752cc4ac" >
+		<http:request-connection host="marketingautomation.firsttechfed.com" port="443" protocol="HTTPS">
+			<tls:context >
+				<tls:trust-store path="${keystorepathEloqua}" type="jks" password="changeit"/>
+			</tls:context>
+		</http:request-connection>
+	</http:request-config>
+</mule>

@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns:os="http://www.mulesoft.org/schema/mule/os"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+http://www.mulesoft.org/schema/mule/os http://www.mulesoft.org/schema/mule/os/current/mule-os.xsd">
+	<!-- DEMO ONLY. Stands in for FTCXC, CLX, DNA, EFMS, email and Twilio inside this app.
+	     Delete this file, src/main/resources/simulator and the /v1/trace flow to get the real thing. -->
+	<os:object-store name="demo-journal" doc:name="Calls and logs, 30 minutes" persistent="false" maxEntries="5000" entryTtl="30" entryTtlUnit="MINUTES" expirationInterval="5" expirationIntervalUnit="MINUTES" />
+
+	<sub-flow name="simulate-system">
+		<ee:transform doc:name="Scenario from the correlation ID">
+			<ee:message />
+			<ee:variables>
+				<ee:set-variable variableName="scenario" resource="simulator/scenario.dwl" />
+			</ee:variables>
+		</ee:transform>
+		<ee:transform doc:name="Should this call fail?">
+			<ee:message />
+			<ee:variables>
+				<ee:set-variable variableName="failure" resource="simulator/failure.dwl" />
+			</ee:variables>
+		</ee:transform>
+		<os:store doc:name="Remember" objectStore="demo-journal" key="#[(now() as String {format: &quot;yyyyMMddHHmmssnnnnnnnnn&quot;}) ++ &quot;-&quot; ++ uuid()]">
+			<os:value><![CDATA[#[%dw 2.0
+output application/java
+---
+write({ kind: "call", correlationId: correlationId, operation: vars.operation, reply: if (vars.failure == "") "OK" else vars.failure }, "application/json", {indent: false})]]]></os:value>
+		</os:store>
+		<choice doc:name="Fail?">
+			<when expression="#[vars.failure == &quot;FTCXC_ERROR&quot;]">
+				<raise-error doc:name="FTCXC:SERVER_ERROR" type="FTCXC:SERVER_ERROR" description="#[vars.operation ++ &quot; failed: 500&quot;]" />
+			</when>
+			<when expression="#[vars.failure == &quot;DNA_400&quot;]">
+				<raise-error doc:name="DNA:BAD_REQUEST" type="DNA:BAD_REQUEST" description="#[vars.operation ++ &quot; failed: 400&quot;]" />
+			</when>
+			<when expression="#[vars.failure == &quot;CLX_TIMEOUT&quot;]">
+				<raise-error doc:name="CLX:TIMEOUT" type="CLX:TIMEOUT" description="#[vars.operation ++ &quot; failed: timeout&quot;]" />
+			</when>
+			<when expression="#[vars.failure == &quot;EFMS_DOWN&quot;]">
+				<raise-error doc:name="EFMS:UNAVAILABLE" type="EFMS:UNAVAILABLE" description="#[vars.operation ++ &quot; failed: 503&quot;]" />
+			</when>
+			<when expression="#[vars.failure == &quot;EMAIL_DOWN&quot;]">
+				<raise-error doc:name="NOTIFY:SERVER_ERROR" type="NOTIFY:SERVER_ERROR" description="#[vars.operation ++ &quot; failed: 500&quot;]" />
+			</when>
+		</choice>
+		<choice doc:name="Which system?">
+			<when expression="#[vars.operation startsWith &quot;FTCXC &quot;]">
+				<ee:transform doc:name="FTCXC reply">
+					<ee:message>
+						<ee:set-payload resource="simulator/ftcxc.dwl" />
+						<ee:set-attributes><![CDATA[%dw 2.0
+output application/java
+---
+{ statusCode: 200 }]]></ee:set-attributes>
+					</ee:message>
+				</ee:transform>
+			</when>
+			<when expression="#[vars.operation startsWith &quot;CLX &quot;]">
+				<ee:transform doc:name="CLX reply">
+					<ee:message>
+						<ee:set-payload resource="simulator/clx.dwl" />
+						<ee:set-attributes><![CDATA[%dw 2.0
+output application/java
+---
+{ statusCode: 200 }]]></ee:set-attributes>
+					</ee:message>
+				</ee:transform>
+			</when>
+			<when expression="#[vars.operation startsWith &quot;DNA &quot;]">
+				<ee:transform doc:name="DNA reply">
+					<ee:message>
+						<ee:set-payload resource="simulator/dna.dwl" />
+						<ee:set-attributes><![CDATA[%dw 2.0
+output application/java
+---
+{ statusCode: 200 }]]></ee:set-attributes>
+					</ee:message>
+				</ee:transform>
+			</when>
+			<otherwise>
+				<ee:transform doc:name="EFMS or message reply">
+					<ee:message>
+						<ee:set-payload resource="simulator/other.dwl" />
+						<ee:set-attributes><![CDATA[%dw 2.0
+output application/java
+---
+{ statusCode: 200 }]]></ee:set-attributes>
+					</ee:message>
+				</ee:transform>
+			</otherwise>
+		</choice>
+	</sub-flow>
+
+	<sub-flow name="demo-remember-log">
+		<os:store doc:name="Remember" objectStore="demo-journal" key="#[(now() as String {format: &quot;yyyyMMddHHmmssnnnnnnnnn&quot;}) ++ &quot;-&quot; ++ uuid()]">
+			<os:value><![CDATA[#[%dw 2.0
+output application/java
+---
+write({ kind: "log", correlationId: correlationId, entry: read(vars.logEntry, "application/json") }, "application/json", {indent: false})]]]></os:value>
+		</os:store>
+	</sub-flow>
+</mule>

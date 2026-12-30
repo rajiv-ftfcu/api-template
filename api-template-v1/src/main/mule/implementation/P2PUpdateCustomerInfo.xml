@@ -1,0 +1,318 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:json="http://www.mulesoft.org/schema/mule/json" xmlns:wsc="http://www.mulesoft.org/schema/mule/wsc"
+	xmlns:http="http://www.mulesoft.org/schema/mule/http"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core" xmlns="http://www.mulesoft.org/schema/mule/core" xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+http://www.mulesoft.org/schema/mule/wsc http://www.mulesoft.org/schema/mule/wsc/current/mule-wsc.xsd
+http://www.mulesoft.org/schema/mule/json http://www.mulesoft.org/schema/mule/json/current/mule-json.xsd">
+	<sub-flow name="p2pUpdatecustomerInfo_Subflow" doc:id="5eb2e1f4-8f7d-4665-af3d-deeb0529b2e3" >
+		<async doc:name="Async - Start of the flow" doc:id="8caa8f15-65db-40d8-ac72-dff0d9de30ea">
+			<ee:transform doc:name="set log variables" doc:id="59ef696e-2bc7-4e12-8ce7-b794d1ec1188">
+				<ee:message />
+				<ee:variables>
+					<ee:set-variable variableName="logmessage"><![CDATA["Start " ++(flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime"><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus"><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="40222ca9-9ffe-44c5-9a7a-5eaa4792be55" name="common-logger" />
+		</async>
+		<set-variable value="#[payload]" doc:name="inputPayload" doc:id="ff0275b5-f9ba-4b22-80f3-1d88edb446ea" variableName="inputPayload"/>
+		<choice doc:name="Choice" doc:id="5f23ae71-db95-4d06-a605-145f583298b1" >
+			<when expression="#[vars.inputPayload.UpdateProfileName == true]">
+				<logger level="INFO" doc:name="Before Utility endpoint" doc:id="9491c63b-8c36-442b-b98a-bb6d65d51790" message='#["Before calling utility  endpoint #[flow.name] "]' />
+				<ee:transform doc:name="request to DNA person detail inquiry API" doc:id="d8083cc2-fb71-40e4-b174-8c41b6ca3bba">
+					<ee:message>
+						<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+  requests: {
+    requestBase: 
+      if (!isEmpty(payload.PersonNumber)) 
+        { personNumber: payload.PersonNumber } 
+      else 
+        { taxId: payload.MemberIdentificationNumber }
+  }
+}
+]]></ee:set-payload>
+					</ee:message>
+					<ee:variables >
+						<ee:set-variable variableName="validator" ><![CDATA[%dw 2.0
+output application/json
+---
+if(isEmpty(payload.MemberIdentificationNumber) and isEmpty(payload.PersonNumber))
+"false"
+else if ((payload.MemberIdentificationNumber == "") and (payload.PersonNumber == "") )
+"false"
+else
+"true"]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				<choice doc:name="Choice" doc:id="6ba8b351-f3b0-4fe9-9c4c-19b772ea9318">
+					<when expression="vars.validator == 'false'">
+						<ee:transform doc:name="Transform Message" doc:id="2d3d0f2b-69c9-4188-bf78-ee3217e8ec89">
+							<ee:message>
+							</ee:message>
+							<ee:variables >
+								<ee:set-variable variableName="errorCode" ><![CDATA["422"]]></ee:set-variable>
+							</ee:variables>
+						</ee:transform>
+						<raise-error doc:name="Raise error" doc:id="536ace90-df18-4e24-b410-3f8053f637eb" type="ANY" description='Atleast one valid value either persNbr,memberNbr or taxId must be provide'/>
+					</when>
+				</choice>
+				<http:request method="POST" doc:name="calling DNA person detail inquiry API" doc:id="d6d04099-25fa-4c72-a12d-70c014a0d09a" config-ref="Invoke_UtilityApi" path="${utilityApi.dnaPersonDetailInquiry}" sendCorrelationId="ALWAYS">
+			<http:headers ><![CDATA[#[{
+	client_id: p('utilityApi.clientId'),
+	client_secret: p('utilityApi.clientSecret'),
+	"Content-Type" : "application/json"
+}]]]></http:headers>
+		</http:request>
+				<logger level="INFO" doc:name="After Utility endpoint" doc:id="9b10717d-8fc8-4db8-83aa-b0af5e69bf99" message='#["Before calling utility  endpoint #[flow.name] "]' />
+				<choice doc:name="Choice" doc:id="d0083dc2-b6a4-4535-ba7f-09b0616276fc" >
+					<when expression="#[(payload.responses.responseBase.Name.FirstName[0] == vars.inputPayload.FirstName) and (payload.responses.responseBase.Name.LastName[0] == vars.inputPayload.LastName)]">
+						<logger level="INFO" doc:name="Logger" doc:id="e5c253a8-7888-42f5-b929-aa2be4da2611" message='"Before calling FTCXC Database"'/>
+						<ee:transform doc:name="request to UpdateCustomerInfo" doc:id="de60865a-a0d9-4d0a-8236-6ada20230fce" >
+							<ee:message >
+								<ee:set-payload ><![CDATA[%dw 2.0
+output application/json 
+---
+{
+        "ALKMemberId": vars.inputPayload.ALKMemberId,  
+        "FirstName": vars.inputPayload.FirstName,   
+        "LastName": vars.inputPayload.LastName, 
+        "DefaultAccountNo": vars.inputPayload.DefaultAccountNo, 
+         "ModifiedBy": vars.inputPayload.ModifiedBy 
+    } ]]></ee:set-payload>
+							</ee:message>
+							<ee:variables >
+								<ee:set-variable variableName="endpoint" ><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"path": p('ftCxcDataService.updateCustomerInfo'),
+	"method": "POST"
+}]]></ee:set-variable>
+							</ee:variables>
+						</ee:transform>
+						<flow-ref doc:name="call to FTCXC database " doc:id="6a2be636-18f9-409f-a8ca-a944f34978f3" name="FTCXCdatabasecall"/>
+						<ee:transform doc:name="Request to cxc call" doc:id="6d524631-6907-483c-bb43-a171aacbd31c" >
+							<ee:message >
+								<ee:set-payload ><![CDATA[%dw 2.0
+output application/xml skipNullOn = "everywhere"
+ns soapenv http://schemas.xmlsoap.org/soap/envelope/
+ns rel http://clearxchange.com/release4_0
+ns ns0 http://clearxchange.com/release4_0
+ns ns1 http://www.w3.org/2000/09/xmldsig#
+ns xenc http://www.w3.org/2001/04/xmlenc#
+
+---
+
+soapenv#Envelope @("xmlns:rel": rel):{
+    soapenv#Header :{},
+    soapenv#Body:{
+    'ns0:UpdatePaymentProfileRequest4.6'  @("xmlns:ns0": ns0, "xmlns:xenc": xenc, "xmlns:ns1": ns1): {
+    'ns0:request-context': {
+      'ns0:actor': {
+        'ns0:organization-id': p('clx.org'),
+        'ns0:is-customer-service': "true",
+        'ns0:actor-id': "admin"
+      },
+      'ns0:request-id': uuid()
+    },
+    'ns0:payment-profile':{
+        'ns0:payment-profile-id': payload.PaymentProfileId,
+        'ns0:ignore-name-match': "true",
+        'ns0:acceptance-mode': "auto",
+        'ns0:can-receive-real-time-payments': "true",
+        'ns0:personal-profile': {
+        'ns0:first-name': payload.FirstName,
+        'ns0:last-name': payload.LastName
+    }
+    } 
+    }    
+    }
+    }
+]]></ee:set-payload>
+							</ee:message>
+							<ee:variables >
+								<ee:set-variable variableName="UpdateCustomerInfo" ><![CDATA[payload]]></ee:set-variable>
+							</ee:variables>
+						</ee:transform>
+						<http:request method="POST" doc:name="call clx endpoint" doc:id="3bc1f669-57b0-412f-b4a2-3f43f89f744b" config-ref="CLX_HTTP_Request_configuration" path="${clx.path}" sendCorrelationId="ALWAYS" >
+							<http:headers ><![CDATA[#[{
+	"Content-Type" : "text/xml;charset=UTF-8"
+}]]]></http:headers>
+							<http:response-validator >
+								<http:success-status-code-validator values="200..505" />
+							</http:response-validator>
+						</http:request>
+						<ee:transform doc:name="Transform Message" doc:id="16a55ca2-0db3-4043-b90e-864d52685119" >
+							<ee:message >
+								<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+    "CXCCustomerID": vars.UpdateCustomerInfo.CXCCustomerID,
+    "ALKMemberId": vars.UpdateCustomerInfo.ALKMemberId,
+    "OrgId": vars.UpdateCustomerInfo.OrgId,
+    "ModifiedDate":vars.UpdateCustomerInfo.ModifiedDate,
+    "CreatedDate": vars.UpdateCustomerInfo.CreatedDate,
+    "ModifiedBy": vars.UpdateCustomerInfo.ModifiedBy,
+    "FirstName": vars.UpdateCustomerInfo.FirstName,
+    "LastName": vars.UpdateCustomerInfo.LastName,
+    "SegGroupCode": vars.UpdateCustomerInfo.SegGroupCode,
+    "DefaultAccountNo": vars.UpdateCustomerInfo.DefaultAccountNo,
+    "Error": false
+}]]></ee:set-payload>
+							</ee:message>
+						</ee:transform>
+					</when>
+					<otherwise >
+						<ee:transform doc:name="Transform Message" doc:id="e4ce6073-d22f-46a3-898f-f9ff5d6702ba" >
+							<ee:message >
+								<ee:set-payload ><![CDATA[%dw 2.0
+output application/json 
+---
+{
+        "ALKMemberId": vars.inputPayload.ALKMemberId,  
+        "DefaultAccountNo": vars.inputPayload.DefaultAccountNo, 
+         "ModifiedBy": vars.inputPayload.ModifiedBy 
+    } ]]></ee:set-payload>
+							</ee:message>
+							<ee:variables >
+								<ee:set-variable variableName="endpoint" ><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"path": p('ftCxcDataService.updateCustomerInfo'),
+	"method": "POST"
+}]]></ee:set-variable>
+								<ee:set-variable variableName="DNAdata" ><![CDATA[payload]]></ee:set-variable>
+							</ee:variables>
+						</ee:transform>
+						<flow-ref doc:name="call to FTCXC database " doc:id="122d5327-8b06-4387-acf3-f2a61f0c66d8" name="FTCXCdatabasecall"/>
+						<set-variable value="#[payload]" doc:name="UpdateCustomerInfo" doc:id="7703039d-c0cc-449a-9c1f-fb2beed0ba6c" variableName="UpdateCustomerInfo"/>
+						<ee:transform doc:name="Transform Message" doc:id="3015d78c-f2f3-4488-b40d-eba151a052a0">
+							<ee:message>
+								<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+    "CXCCustomerID": vars.UpdateCustomerInfo.CXCCustomerID,
+    "ALKMemberId": vars.UpdateCustomerInfo.ALKMemberId,
+    "OrgId": vars.UpdateCustomerInfo.OrgId,
+    "ModifiedDate":vars.UpdateCustomerInfo.ModifiedDate,
+    "CreatedDate": vars.UpdateCustomerInfo.CreatedDate,
+    "ModifiedBy": vars.UpdateCustomerInfo.ModifiedBy,
+    "FirstName": vars.UpdateCustomerInfo.FirstName,
+    "LastName": vars.UpdateCustomerInfo.LastName,
+    "DNAFirstName": vars.DNAdata..FirstName[0],
+    "DNALastName": vars.DNAdata..LastName[0],
+    "SegGroupCode": vars.UpdateCustomerInfo.SegGroupCode,
+    "DefaultAccountNo": vars.UpdateCustomerInfo.DefaultAccountNo,
+    "Error": true,
+    "ErrorMsg": "Failure in updating customer name",
+    "ErrorCode": "412"
+    
+}]]></ee:set-payload>
+							</ee:message>
+						</ee:transform>
+					</otherwise>
+				</choice>
+			</when>
+			<otherwise >
+				<logger level="INFO" doc:name="Logger" doc:id="23161bc9-401a-441c-b196-99a741f34e77" message='#["UpdateProfileName is set to false"]'/>
+				<ee:transform doc:name="request to UpdateCustomerInfo" doc:id="76ff4e88-852c-4185-a7f9-16a09faf7a0d" >
+					<ee:message >
+						<ee:set-payload ><![CDATA[%dw 2.0
+output application/json 
+---
+{
+        "ALKMemberId": vars.inputPayload.ALKMemberId,  
+        "DefaultAccountNo": vars.inputPayload.DefaultAccountNo, 
+         "ModifiedBy": vars.inputPayload.ModifiedBy 
+    } ]]></ee:set-payload>
+					</ee:message>
+					<ee:variables >
+						<ee:set-variable variableName="endpoint" ><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"path": p('ftCxcDataService.updateCustomerInfo'),
+	"method": "POST"
+}]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				<flow-ref doc:name="call to FTCXC database " doc:id="ce177e46-328c-482e-9da8-497aed21b9f5" name="FTCXCdatabasecall" />
+				<ee:transform doc:name="final response" doc:id="67bdabec-c710-4279-9be7-79c46b8d9ccb" >
+					<ee:message >
+						<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+    "CXCCustomerID": payload.CXCCustomerID,
+    "ALKMemberId": payload.ALKMemberId,
+    "OrgId": payload.OrgId,
+    "ModifiedDate":payload.ModifiedDate,
+    "CreatedDate": payload.CreatedDate,
+    "ModifiedBy": payload.ModifiedBy,
+    "FirstName": payload.FirstName,
+    "LastName": payload.LastName,
+    "SegGroupCode": payload.SegGroupCode,
+    "DefaultAccountNo": payload.DefaultAccountNo,
+    "Error": false
+}]]></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+			</otherwise>
+		</choice>
+		<ee:transform doc:name="debug logging variables" doc:id="c57c63d0-8f58-4b8f-b8a3-cdb731f2c9b2">
+			<ee:message />
+			<ee:variables>
+				<ee:set-variable variableName="requestPayload"><![CDATA[payload]]></ee:set-variable>
+				<ee:set-variable variableName="logmessage"><![CDATA["Invoking the flow:  " ++ (flow.name as String)]]></ee:set-variable>
+				<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				<ee:set-variable variableName="requestReceivedTime"><![CDATA[now() >> 'PST']]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<async doc:name="Async" doc:id="d41511d8-4f75-4e71-b7ee-9fdd157c3287" >
+			<flow-ref doc:name="app-debug-logging" doc:id="45d6c6ef-65d3-4aa9-a901-953e777cee82" name="app-debug-logging" />
+		</async>
+		<set-variable value="200" doc:name="Set Status Code " doc:id="8ac423d9-99b3-41ad-bcd1-bbdb1821ae11" variableName="statusCode" />
+		<async doc:name="Async - End of the flow" doc:id="e61c6d04-d810-4b95-bdfb-2902180c952b" >
+			<ee:transform doc:name="set log variables" doc:id="32d469af-f0c3-488c-a256-9f24cf59e2ba" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["End of flow : "  ++ (flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="5166d524-4a1a-40bc-8059-7cacf58dd18a" name="common-logger" />
+		</async>
+	</sub-flow>
+<sub-flow name="FTCXCdatabasecall" doc:id="2b8108fa-2254-4a6b-bfce-e351bd46b925" >
+
+		<logger level="INFO" doc:name="Before FTCXC endpoint" doc:id="a1d4ffde-12c7-4b45-8028-0066739582b5" message='#["Before calling FTCXC  endpoint #[flow.name] "]' />
+		<try doc:name="Try" doc:id="51f9b358-8382-4888-806b-8d0f1aed9280" >
+			<http:request method="#[vars.endpoint.method]" doc:name="Request to FTCXCDataService" doc:id="896c9fc8-082f-4df4-b134-b4f918c1eab3" config-ref="FTCXCDataService_Request_configuration" path="#[vars.endpoint.path]" sendCorrelationId="ALWAYS">
+							<http:headers><![CDATA[#[output application/java
+---
+{
+	"Content-Type" : "application/json;charset=UTF-8"
+}]]]></http:headers>
+						</http:request>
+			<error-handler >
+				<on-error-propagate enableNotifications="true" logException="true" doc:name="On Error Propagate" doc:id="5db452e0-9f70-443e-b03e-29ad47173cc1" >
+					<raise-error doc:name="Raise error" doc:id="ad688526-9e09-4451-8b96-592f0d90bdaf" type="APP:BAD_REQUEST" description="#[payload.Message]" />
+				</on-error-propagate>
+			</error-handler>
+		</try>
+		<logger level="INFO" doc:name="After FTCXC endpoint" doc:id="387a7652-45bb-447b-a254-89ad99d611d4" message='#["After calling FTCXC  endpoint #[flow.name] "]' />
+	</sub-flow>	
+</mule>

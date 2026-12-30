@@ -1,0 +1,100 @@
+<?xml version="1.0" ?>
+<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+  <xsl:template match="/">
+    <html>
+      <head>
+        <meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
+        <title>P2P Application - HTML Email to the Business</title>
+        <style>
+table#P2P  td {
+      border: 1px solid black;
+      table-layout:auto;
+ 
+      }
+table#P2P th  {
+      border: 1px solid black;
+      border-collapse: collapse;
+      table-layout:auto;
+      }
+        </style>
+      </head>
+      <body>
+        <p align="left">
+          <a href="https://www.firsttechfed.com">
+            <img src="https://www.firsttechfed.com/-/media/FirstTech-Web/external-images/LOGO-OLMB-1314914-Zelle-360x86-201120.png" />
+            <img>
+              <xsl:attribute name="src">
+                <xsl:value-of select="//headerImage"/>
+              </xsl:attribute>
+            </img>
+          </a>
+          <table>
+            <tr>
+              <td height="100" width="550">
+                <p style="font-size:15px; color:black;font-family:Times New Roman">
+                  <b>
+                    Hello,
+                  </b>
+                  <br/>
+                  <br/>
+                  <b>
+                    Please find attached the P2P unenrollment/restriction changes that occurred today.
+                  </b>                 
+                </p>                                
+              </td>
+            </tr>
+<tr>
+<td>
+    <table id="P2P">
+                      <tr>
+                        <th>Actor Name</th>
+                        <th>Date/Time of Action</th>
+                        <th>Member Number</th>
+                        <th>Member Name</th>
+                        <th>Before Value</th>
+                        <th>After Value</th>
+                      </tr>
+                      <tr>
+                        <td style="padding:0 15px 0 15px;">
+                          #[%dw 2.0 output text/plain --- ""]
+                        </td>
+                        <td style="padding:0 15px 0 15px;">
+                          #[%dw 2.0 output text/plain --- now() as String  {"format":"MMMM dd,yyyy hh:mm a"}]
+                        </td>
+                        <td style="padding:0 15px 0 15px;">
+                          #[%dw 2.0 output text/plain --- vars.updateCustomerInfo.OSICoreId]
+                        </td>
+                        <td style="padding:0 15px 0 15px;">
+                          #[%dw 2.0 output text/plain --- vars.name]
+                        </td>
+                        <td style="padding:0 15px 0 15px;">
+                          #[%dw 2.0 output text/plain --- vars.tokenValue] 
+                        </td>
+                        <td style="padding:0 15px 0 15px;">
+                          #[%dw 2.0 output text/plain --- "Restricted"]
+                        </td>
+                      </tr>
+                    </table>
+</td>
+</tr>
+<br/>
+            <tr>
+              <td style="text-align:left">
+                <p style="font-size:15px;color:black;font-family:Times New Roman">
+                  <b>Thanks,</b>
+                </p>
+              </td>
+            </tr>
+            <tr style="padding-bottom:10px;text-align:left">
+              <td style="text-align:left;color:black;font-family:Times New Roman">
+                <p style="font-size:15px">
+                  <b>First Admin</b>
+                </p>
+              </td>
+            </tr>
+          </table>
+        </p>
+      </body>
+    </html>
+  </xsl:template>
+</xsl:stylesheet>

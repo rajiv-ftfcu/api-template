@@ -1,0 +1,231 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:os="http://www.mulesoft.org/schema/mule/os" xmlns:batch="http://www.mulesoft.org/schema/mule/batch"
+	xmlns:http="http://www.mulesoft.org/schema/mule/http"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core" xmlns="http://www.mulesoft.org/schema/mule/core" xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+http://www.mulesoft.org/schema/mule/batch http://www.mulesoft.org/schema/mule/batch/current/mule-batch.xsd
+http://www.mulesoft.org/schema/mule/os http://www.mulesoft.org/schema/mule/os/current/mule-os.xsd">
+	<flow name="eloquapreapproval-sub-flow" doc:id="7e8e2a72-ba5f-4b02-ab56-6ea490d9867f" >
+		<async doc:name="Async - Start of the flow" doc:id="e29077e8-24d1-437e-a4bd-1443eb06adbf" >
+			<ee:transform doc:name="set log variables" doc:id="be0984db-7c07-4f27-b603-8090b5c5f818" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["Start " ++(flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="a723c494-ee9a-4231-9bb8-cbb2d7872abd" name="common-logger" />
+		</async>
+		<ee:transform doc:name="Initial Payload" doc:id="7b28380b-dfba-4983-9f11-598b761ef861" >
+			<ee:message />
+			<ee:variables >
+				<ee:set-variable variableName="varPayloadReq" ><![CDATA[payload]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<flow-ref doc:name="Flow Reference" doc:id="985f1986-087d-403f-9368-1404b0235046" name="eloqua-get-token-sub-flow"/>
+		<logger level="INFO" doc:name="Logger" doc:id="b4d9fd33-6a8d-405f-8179-1127ee04558c" message="Eloqua token: #[vars.bearerToken]"/>
+		<ee:transform doc:name="EloquaPreApprovalRequest" doc:id="33f6536e-20ca-4dfc-99b0-da46c7e7e0b5" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+
+fun transformSSN(fieldName: String): String = 
+if(sizeOf(fieldName replace (/[^0-9]/) with "")==9) (fieldName replace (/[^0-9]/) with "") [0 to 6]
+
+ else fieldName
+
+---
+
+{
+    
+    "appliedProductId" : vars.varPayloadReq.Application.Product.ProductId,
+    "applicantDetails" : flatten(vars.varPayloadReq.*Application map (application) ->  
+                 if(application.Applicant is Array) application.Applicant map (applicant) -> {
+     
+     "firstName" :   applicant.ApplicantName.FirstName,
+     "lastName"   : applicant.ApplicantName.LastName,
+     "dateOfBirth": if(!(applicant.ApplicantDemographic.DateOfBirth ==null or applicant.ApplicantDemographic.DateOfBirth =="")) (applicant.ApplicantDemographic.DateOfBirth as Date {format: "MM/dd/yyyy"}) as String {format: "MM-dd-yyyy"} else {},            
+     "ssn"  : if(!(applicant.ApplicantDemographic.SocSecNumber ==null or applicant.ApplicantDemographic.SocSecNumber =="")) transformSSN(applicant.ApplicantDemographic.SocSecNumber) else {},
+     "mailingAddress" : if(applicant.Address is Array) 
+     (
+    if((applicant.preciseIdResults.personNumber==null or applicant.preciseIdResults.personNumber=="") and sizeOf(applicant.Address)==2 and (applicant.Address filter (address) -> address.AddrType == "MAILING") != []) (applicant.Address filter (address) -> address.AddrType=="MAILING" ) map (address) -> {
+            "addressLine1": address.Street1,
+            "city": address.City,
+            "state" : address.State_Region,
+             "zipCode" : address.PostalCode
+            
+          }
+
+          else if(!(applicant.preciseIdResults.personNumber==null or applicant.preciseIdResults.personNumber=="") and (applicant.Address filter (address) -> address.AddrType == "RESIDENCE") != []) (applicant.Address filter (address) -> address.AddrType=="RESIDENCE" ) map (address) -> {
+            "addressLine1": address.Street1,
+            "city": address.City,
+            "state" : address.State_Region,
+            "zipCode" : address.PostalCode
+            
+          }
+          
+          else null
+
+)
+    
+
+
+else (
+    if((applicant.preciseIdResults.personNumber==null or applicant.preciseIdResults.personNumber=="") and applicant.Address.AddrType == "RESIDENCE") {
+            "addressLine1": applicant.Address.Street1,
+            "city": applicant.Address.City,
+            "state" : applicant.Address.State_Region,
+             "zipCode" : applicant.Address.PostalCode
+    }
+    else if(!(applicant.preciseIdResults.personNumber==null or applicant.preciseIdResults.personNumber=="") and applicant.Address.AddrType == "RESIDENCE") {
+            "addressLine1": applicant.Address.Street1,
+            "city": applicant.Address.City,
+            "state" : applicant.Address.State_Region,
+            "zipCode" : applicant.Address.PostalCode
+    }
+    
+           
+            
+          
+          else null
+
+)
+                         
+                         }
+                 else(
+
+                     {
+
+     "firstName" :   application.Applicant.ApplicantName.FirstName,
+     "lastName"   : application.Applicant.ApplicantName.LastName,
+     "dateOfBirth": if(!(application.Applicant.ApplicantDemographic.DateOfBirth ==null or application.Applicant.ApplicantDemographic.DateOfBirth =="")) (application.Applicant.ApplicantDemographic.DateOfBirth as Date {format: "MM/dd/yyyy"}) as String {format: "MM-dd-yyyy"} else {},
+     "ssn"  : if(!(application.Applicant.ApplicantDemographic.SocSecNumber==null or application.Applicant.ApplicantDemographic.SocSecNumber=="")) transformSSN(application.Applicant.ApplicantDemographic.SocSecNumber) else {},
+     "mailingAddress" : if(application.Applicant.Address is Array) 
+     (
+    if((application.Applicant.preciseIdResults.personNumber==null or application.Applicant.preciseIdResults.personNumber=="") and sizeOf(application.Applicant.Address)==2 and (application.Applicant.Address filter (address) -> address.AddrType == "MAILING") != []) (application.Applicant.Address filter (address) -> address.AddrType=="MAILING" ) map (address) -> {
+            "addressLine1": address.Street1,
+            "city": address.City,
+            "state" : address.State_Region,
+             "zipCode" : address.PostalCode
+            
+          }
+
+          else if(!(application.Applicant.preciseIdResults.personNumber==null or application.Applicant.preciseIdResults.personNumber=="") and (application.Applicant.Address filter (address) -> address.AddrType == "RESIDENCE") != []) (application.Applicant.Address filter (address) -> address.AddrType=="RESIDENCE" ) map (address) -> {
+            "addressLine1": address.Street1,
+            "city": address.City,
+            "state" : address.State_Region,
+            "zipCode" : address.PostalCode
+            
+          }
+          
+          else null
+
+)
+    
+
+
+else (
+    if((application.Applicant.preciseIdResults.personNumber==null or application.Applicant.preciseIdResults.personNumber=="") and application.Applicant.Address.AddrType == "RESIDENCE") {
+            "addressLine1": application.Applicant.Address.Street1,
+            "city": application.Applicant.Address.City,
+            "state" : application.Applicant.Address.State_Region,
+             "zipCode" : application.Applicant.Address.PostalCode
+    }
+    else if(!(application.Applicant.preciseIdResults.personNumber==null or application.Applicant.preciseIdResults.personNumber=="") and application.Applicant.Address.AddrType == "RESIDENCE") {
+            "addressLine1": application.Applicant.Address.Street1,
+            "city": application.Applicant.Address.City,
+            "state" : application.Applicant.Address.State_Region,
+            "zipCode" : application.Applicant.Address.PostalCode
+    }
+    
+           
+            
+          
+          else null
+
+)
+                         
+                         }
+
+                 )        
+    )
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<logger level="INFO" doc:name="Logger" doc:id="360602f0-1445-4393-9617-26b80f4a8517" message="#[payload]"/>
+		<ee:transform doc:name="Remove Null Values" doc:id="f43c2bb8-cda8-46dc-8b5a-54a893d80826" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json skipNullOn = "everywhere"
+
+var OriginalPayload = payload
+---
+
+OriginalPayload
+]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<logger level="INFO" doc:name="Logger" doc:id="de8e45af-e231-46cd-843d-13a6a9402fd2" message="#[payload]"/>
+		<ee:transform doc:name="debug logging variables" doc:id="a731e4dd-ce45-440c-903d-08b42f326c04" >
+			<ee:message />
+			<ee:variables >
+				<ee:set-variable variableName="requestPayload" ><![CDATA[payload]]></ee:set-variable>
+				<ee:set-variable variableName="logmessage" ><![CDATA["Invoking the flow:  " ++ (flow.name as String)]]></ee:set-variable>
+				<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now() >> 'PST']]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<logger level="INFO" doc:name="Logger" doc:id="df5caebf-0897-4a4b-85a0-4145b2a96f9e" message="Before calling Eloqua api" />
+		<http:request method="POST" doc:name="EloquaPreApproval" doc:id="308ec7fd-7138-4c90-87a5-2060e63ef5e0" path="${EloquaPreApproval.path}" sendCorrelationId="AUTO" config-ref="Eloqua_Token_HTTP_Request_configuration">
+			<http:headers ><![CDATA[#[{
+	"installId" : p('EloquaPreApproval.installId'),
+	"Authorization" : vars.bearerToken,
+	"instanceId" : p('EloquaPreApproval.instanceId')
+}]]]></http:headers>
+		</http:request>
+		<flow-ref doc:name="app-debug-logging" doc:id="3b61ae25-73d6-4700-8ab9-fc959b783c09" name="app-debug-logging" />
+		<ee:transform doc:name="Transform Message" doc:id="f7dd14af-beb2-4f94-918d-5c76f63810f2">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+var  varriskTier = if (payload.riskTier==null or payload.riskTier=="") "false" else "true"
+var varerrorMessage = payload.errorMessage
+
+---
+if(varriskTier=="false" and !(varerrorMessage=="No valid campaign active for this product Id") )
+{
+	"riskTier": "",
+	"errorMessage":"Not match found"
+}
+
+else if(varerrorMessage=="No valid campaign active for this product Id")
+{
+"riskTier": "",
+"errorMessage":"No valid campaign active for this product Id"	
+}
+else
+{
+"riskTier": payload.riskTier,
+"errorMessage":payload.errorMessage	
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<logger level="INFO" doc:name="Logger" doc:id="84dc41c3-f79c-447c-8dac-47304646120f" message="#[payload]"/>
+		<async doc:name="Async - End of the flow" doc:id="5cf77763-5aa1-423f-b41e-20b993435468" >
+			<ee:transform doc:name="set log variables" doc:id="8e58ab13-1ca2-42c2-8845-17b165736d16" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["End of flow : "  ++ (flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="1770eede-2582-4c85-bf5f-e1b365ea6871" name="common-logger" />
+		</async>
+	</flow>
+</mule>

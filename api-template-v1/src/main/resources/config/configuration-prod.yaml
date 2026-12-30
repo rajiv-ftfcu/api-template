@@ -1,0 +1,263 @@
+api:
+  id: ""
+  https:
+    host: "0.0.0.0"
+    port: "8081"
+
+
+loggingApi:
+  host: "ft-logging-sapi-app-prod-jd2cw1.internal-7lfkag.usa-w2.cloudhub.io"
+  port: "443"
+  timeout: "120000"
+  dblogs: "/applicationLogs"  
+
+
+utilityApi:
+  host: "ft-utility-api-app-prod-jd2cw1.internal-7lfkag.usa-w2.cloudhub.io"
+  port: "443"
+  timeout: "120000"
+  dnaPersonDetailInquiry: "/DNAPersonDetailInquiry"
+  getOVDPCheckingAccountFromDNA: "/GetOVDPCheckingAccountFromDNA"
+  updateOverdraftOptInOut: "/UpdateOverdraftOptInOut"
+  updateDrawAccount: "/UpdateDrawAccount"
+  replaceDebitCard: "/replaceDebitCard"
+  getEmailByPersonNbr: "/GetEmailByPersonNbr"
+  dnaAccountList: "/DNAAccountList"
+  DNAAccountLockoutList: "/DNAAccountLockoutList"
+  DNAAccountDetailInquiry: "/DNAAccountDetailInquiry"
+  DNAMonetaryTransaction: "/DNAMonetaryTransaction"
+  dnaAccountInfo: "/GetDNAEntityAccountInfo"
+  DNACardAgreementMaintenance: "/DNACardAgreementMaintenance"
+  DNAPersonSearch: "/DNAPersonSearch"
+  fuzzyMatch: "/fuzzyMatch"
+  ValidateCCAccount: "/ValidateCCAccount"
+  clientId: ""
+  clientSecret: ""
+  getdebitcardendpoint: "/GetDebitCardDetails"
+  GetAlkamiStmtAccounts: "/GetAlkamiStmtAccounts"
+  DNAAccountTransactionHistory: "/DNAAccountTransactionHistory"
+  DNAPersonMaintainance: "/DNAPersonMaintenance"
+  DNAOrgMaintenance: "/DNAOrgMaintenance"
+  DNAAccountHoldMaintenance: "/DNAAccountHoldMaintenance"
+  DNAAccountHoldsInquiry: "/DNAAccountHoldsInquiry"
+  
+  
+fcdb:
+  dbconnectionEnabled: Y
+   
+  connection:
+    host: "P-FirstConn01.ftfcu.corp"
+    instance: "PROD"
+    port: "58318"
+    username: "SVC-PRODMUSFT-InProc"
+    database: "FirstConnect"
+    logsDB: "ApiLogs"
+    logsHost: "PMSFTLogs-LS.ftfcu.corp"
+    password:
+      plain: ""
+         
+sms:
+  p2p_TestToPhone: "4085949404"
+      
+email:
+  from: "support@firsttechfed.com"
+  to: "manasa.bachhu@firsttechfed.com,yeshwanth.aendapally@firsttechfed.com,veena.pillai@firsttechfed.com"
+  host: "ft-utility-api-app-dev-037rrj.internal-ka897z.usa-w2.cloudhub.io"
+  port: "443"
+  timeout: "120000"
+  endpoint: "/email"
+  env: "prod"
+  p2p_PaymentServicesDL: "P2PProduction@firsttechfed.com"
+  twofactor: "biztalksupport@firsttechfed.com,quality.assurance@firsttechfed.com,Veena.Pillai@firsttechfed.com,prakash.reddychinnapapireddigari@firsttechfed.com,rajkumar.sampathkumar@firsttechfed.com"
+  twoFactorFrom: "support@firsttechfed.com"
+  p2pAddToken: "support@firsttechfed.com"
+  p2p_FromAddress: "support@firsttechfed.com"
+  onNewChangeNotification: "quality.assurance@firsttechfed.com,Veena.Pillai@firsttechfed.com,prajwal.kotha@firsttechfed.com"
+  p2p_ToEmailAddress: "quality.assurance@firsttechfed.com,Veena.Pillai@firsttechfed.com"
+  p2p_toEmail: "quality.assurance@firsttechfed.com,sravani.paidimarri@firsttechfed.com,Veena.Pillai@firsttechfed.com,brahmeshwara.reddy@firsttechfed.com" 
+  
+  
+ftCxcDataService:
+  host: "OLBPROD-APP-FARM.firsttechfed.com"
+  port: "443"
+  getByALKMemberIdPath: "/FTCXCDataService/FTCXCDataApi/Customer/GetByALKMemberId"
+  contentType: "application/json" 
+  username: "SVC-PRODBTS-InProc"
+  password: ""
+  timeout: "1200000"
+  getOrganisation: "/FTCXCDataService/FTCXCDataApi/Organization/InsertAll"
+  GetCustomerInfo: "/FTCXCDataService/FTCXCDataApi/Customer/Admin/GetCustomerInfo"
+  getTierDetail: "/FTCXCDataService/FTCXCDataApi/Customer/GetTierLimit/{ALKID}/{TierGroup}"
+  GetAllActive: "/FTCXCDataService/FTCXCDataApi/Recipient/GetAllActive"
+  FirstAdminPaymentAuditLog: "/FTCXCDataService/FTCXCDataApi/FirstAdmin/FirstAdminPaymentAuditLog"
+  GetAmtLimit: "/FTCXCDataService/FTCXCDataApi/Customer/GetAmountInfo"
+  getActivity: "/FTCXCDataService/FTCXCDataApi/Customer/GetActivity"
+  getCustomerInfo: "/FTCXCDataService/FTCXCDataApi/Customer/GetCustomerInfo"
+  getMemberInfoExt: "/FTCXCDataService/FTCXCDataApi/Customer/GetMemberInfoExt"
+  getToken: "/FTCXCDataService/FTCXCDataApi/Token/RestrictFraudToken"
+  InsertFraudReport: "/FTCXCDataService/FTCXCDataApi/Token/InsertFraudReport"
+  getPaymentRequestCount: "/FTCXCDataService/FTCXCDataApi/Payment/GetPaymentRequestCount"
+  restrictFraudToken: "/FTCXCDataService/FTCXCDataApi/Token/RestrictFraudToken"
+  GetTokenReport: "/FTCXCDataService/FTCXCDataApi/FirstAdmin/GetTokenReport"
+  PaymentUpdate: "/FTCXCDataService/FTCXCDataApi/Payment/Update"
+  GenerateAuthCode: "/FTCXCDataService/FTCXCDataApi/Customer/GenerateAuthCode"
+  GetPaymentsForPaymentID: "/FTCXCDataService/FTCXCDataApi/Payment/GetPaymentsForPaymentID"
+  InsertPmtUpdateAudit: "/FTCXCDataService/FTCXCDataApi/FirstAdmin/InsertPmtUpdateAudit"
+  UpdatePaymentStatus: "/FTCXCDataService/FTCXCDataApi/Payment/UpdatePaymentStatus"
+  paymentProfileGetByToken: "/FTCXCDataService/FTCXCDataApi/PaymentProfile/GetByToken"
+  getOrgName: "/FTCXCDataService/FTCXCDataApi/Organization/GetCXCOrgName"
+  updateTwoFACounter: "/FTCXCDataService/FTCXCDataApi/Customer/UpdateTwoFACounter"
+  UpdateTierLimit: "/FTCXCDataService/FTCXCDataApi/Customer/UpdateTierLimit"
+  getbyAlkMemberId: "/FTCXCDataService/FTCXCDataApi/Customer/GetByALKMemberId"
+  tokenRegAttempt: "/FTCXCDataService/FTCXCDataApi/Token/TokenRegistrationAttempt"  
+  ValidateAuthCode: "/FTCXCDataService/FTCXCDataApi/Customer/VaidateAuthCode"
+  GetFraudReport: "/FTCXCDataService/FTCXCDataApi/Token/GetFraudReport"
+  firstAdminInsert: "/FTCXCDataService/FTCXCDataApi/FirstAdmin/Insert"
+  getAllExpiredPmts: "/FTCXCDataService/FTCXCDataApi/Payment/GetAllExpiredPayments"
+  getAllExpiredPmtRequests: "/FTCXCDataService/FTCXCDataApi/PaymentRequest/GetAllExpiredPaymentRequests"
+  UpdatePaymentHold: "/FTCXCDataService/FTCXCDataApi/Payment/UpdatePaymentHold"
+  UpdatePaymentRequestStatus: "/FTCXCDataService/FTCXCDataApi/PaymentRequest/PaymentRequestUpdate"
+  tokenUnEnroll: "/FTCXCDataService/FTCXCDataApi/Token/UnEnroll"
+  tokenDeactivation: "/FTCXCDataService/FTCXCDataApi/TokenDeactivation/Insert"
+  addToken: "/FTCXCDataService/FTCXCDataApi/Token/AddToken"
+  deleteToken: "/FTCXCDataService/FTCXCDataApi/Token/Delete"
+  getAllPendingPayments: "/FTCXCDataService/FTCXCDataApi/Payment/GetAllPendingPayments"
+  GetByALKMemberId: "/FTCXCDataService/FTCXCDataApi/Customer/GetByALKMemberId"
+  UpdateReceipient: "/FTCXCDataService/FTCXCDataApi/Recipient/Modify"
+  ValidateCustomer: "/FTCXCDataService/FTCXCDataApi/Customer/ValidateCustomer"
+  GetTokenInfo: "/FTCXCDataService/FTCXCDataApi/Token/GetTokenInfo"
+  UpdateById: "/FTCXCDataService/FTCXCDataApi/PaymentProfile/UpdateById/{Id}/{AccountNo}"
+  UpdatePmtReqStatus: "/FTCXCDataService/FTCXCDataApi/PaymentRequest/PaymentRequestUpdate"
+  PaymentRequestInsert: "/FTCXCDataService/FTCXCDataApi/PaymentRequest/Insert"
+  TransactionMgmt: "/FTCXCDataService/FTCXCDataApi/Payment/TransactionMgmt"
+  Memo: "/FTCXCDataService/FTCXCDataApi/Memo/Validate"
+  EWSRiskEvaluation: "/FTCXCDataService/FTCXCDataApi/EWSRiskEvaluation/Insert"
+  InsertAll: "/FTCXCDataService/FTCXCDataApi/Organization/InsertAll"
+  PaymentRequestUpdate: "/FTCXCDataService/FTCXCDataApi/PaymentRequest/PaymentRequestUpdate"
+  PaymentInsert: "/FTCXCDataService/FTCXCDataApi/Payment/Insert"
+  TokenDeactivation: "/FTCXCDataService/FTCXCDataApi/TokenDeactivation/Insert"
+  UpdateCustomerInfo: "/FTCXCDataService/FTCXCDataApi/Customer/UpdateCustomerInfo"
+  updateCustomerInfo: "/FTCXCDataService/FTCXCDataApi/Customer/UpdateCustomerInfo"
+  GetPaymentsForRecipient: "/FTCXCDataService/FTCXCDataApi/Payment/GetPaymentsForRecipient"
+  GetTokenTransferAuditAction: "/FTCXCDataService/FTCXCDataApi/TokenTransfer/GetAction"
+  RestrictToken: "/FTCXCDataService/FTCXCDataApi/Token/Restrict"
+  InsertCarrierDisconnect: "/FTCXCDataService/FTCXCDataApi/TokenDeactivation/Insert"
+  recipientUpdate: "/FTCXCDataService/FTCXCDataApi/Recipient/Update"
+  recipientModify: "/FTCXCDataService/FTCXCDataApi/Recipient/Modify"
+  LimitTokenTransfer: "/FTCXCDataService/FTCXCDataApi/TokenTransfer/LimitTokenTransfer"
+  tokenTransferInsert: "/FTCXCDataService/FTCXCDataApi/TokenTransfer/Insert"
+  InsertDetailRecord: "/FTCXCDataService/FTCXCDataApi/Debit/InsertDetailRecord"
+  InsertPayment: "/FTCXCDataService/FTCXCDataApi/Payment/Insert"
+  InsertRegisterToken: "/FTCXCDataService/FTCXCDataApi/Token/Insert"
+  TokenTransferUpdate: "/FTCXCDataService/FTCXCDataApi/TokenTransfer/Update"
+  unRegister: "/FTCXCDataService/FTCXCDataApi/Token/UnRegister"
+  UpdateRTXN: "/FTCXCDataService/FTCXCDataApi/Payment/UpdateRTXN"
+  AuditFirstAdminBlockPath: "/FTCXCDataService/FTCXCDataApi/FirstAdmin/InsertBlockAudit"
+
+clx:
+  host: "prod.clearxchange.net"
+  path: "/P2P-ws/"
+  blockingrelationsPath: "/P2P-rest/blocksender/v1/blockingrelations"
+  blockCustomerPath: "/P2P-rest/blocksender/v1/customers"
+  unblockCustomerPath: "/P2P-rest/blocksender/v1/customers/delete"
+  port: "10119"
+  timeout: "120000"
+  keystore: "keystore-prod-clx.p12"
+  org: "FTF"
+  password: ""
+ 
+
+dna:
+  dbconnectionEnabled: Y
+  connection:
+    host: "dnaprod.ftfcu.corp"
+    instance: "DNA_PROD"
+    port: "7200"
+    username: "BIZTALK_SVC"  
+    database: "world"
+    service: "DNA_PROD.world"
+    password.plain: ""
+  getPost_Date : "{CALL PACK_GET_POST_DATE( :out_cursor)}"
+  P2PSettlementACH: "9329623129"
+  
+twilio:
+  host: "api.twilio.com"
+  path: "/2010-04-01/Accounts/"
+  endpoint: "/Messages"
+  From: "MG712644de9dffc1684f9e745845ee06e4"
+  lookups.host: "lookups.twilio.com"
+  phoneValidate: "/v1/PhoneNumbers/{Phone_Number}?Type=carrier"
+  
+
+ews:
+  host: "platform.earlywarning.com"
+  port: "443"
+  timeout: "120000"
+  aud: "https://platform.earlywarning.com"
+  kid: ""
+  clientId: ""
+  client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
+  grant_type: "client_credentials"
+  token: "/token"
+  platform: "/platform"
+  activeProfiles:
+    host: "api.cat.earlywarning.io"
+    path: "/zpss/v1/active-profiles"
+
+
+
+IBM.MQ:
+  host: "199.47.138.41"
+  DR.host: "199.47.138.41"
+  port: "10119"
+  DR.port: "10119"
+  queueManager: "PROD04"
+  channel: "FIRSTTECHP.SVRCONN"
+  connectionList: "199.47.136.41(10119)"
+  cipher: "SSL_ECDHE_RSA_WITH_AES_256_GCM_SHA384"
+  keyStorePath: "keystore-prod-MQ.p12"
+  keyStorePassword: ""
+  Password: ""
+  OrgChangequeueName: "PROD.FTF.ORG.CHANGE"
+  changePaymentRequestqueueName: "PROD.FTF.CHANGE.PAYMENT.REQUEST"
+  username: "p2pmqprod"
+  paymentRequestqueueName: "PROD.FTF.NEW.PAYMENT.REQUEST"
+  PaymentStatusChange: "PROD.FTF.CHANGE.PAYMENT.STATUS"
+  TokenStatusChange: "PROD.FTF.CHANGE.TOKEN.STATUS"
+  NOCqueueName: "PROD.FTF.NOC"
+  onCustomerChangeNotification: "PROD.FTF.CUSTOMER.CHANGE"
+  onNewPaymentNotification: "PROD.FTF.NEW.PAYMENT"
+  debitNetworkTransactionRecon: "PROD.FTF.DEBIT.NETWORK.TRX.RECON"
+  initialState: "started"
+
+
+tokenRegister:
+  add-to-exclusion: "false"
+  
+onlinebanking:
+  host: "ft-onlinebanking-process-api-app-prod-jd2cw1.internal-7lfkag.usa-w2.cloudhub.io"
+  port: "443"
+  timeout: "120000"
+  EFMSPayments: "/v2/EFMS/Payments"
+  clientId: ""
+  clientSecret: ""
+  
+onlineBankingOauth:
+  host: "ftapi.prod.internal.firsttechfed.com"
+  token.endpoint: "/onlinebanking/v1/oauth/access-token"
+
+p2pTokenTransfer:
+  tTT: "-24"   
+  lTC: "1"
+  
+aws:
+  region: "us-west-2"
+  access:
+    key: "dummyKey"
+  secret:
+    key: "dummyKey"
+  role:
+    arn: "arn:aws:iam::621014405758:role/External-MuleSoftS3AccessRole"
+  s3:
+    bucket: "ftfcu-mulesoft-p2p-prod-5758-usw2"
+    reprocessFolder: "ReprocessLoc"

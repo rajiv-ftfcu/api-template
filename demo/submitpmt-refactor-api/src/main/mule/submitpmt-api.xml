@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:http="http://www.mulesoft.org/schema/mule/http"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns:apikit="http://www.mulesoft.org/schema/mule/mule-apikit"
+	xmlns:os="http://www.mulesoft.org/schema/mule/os"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+http://www.mulesoft.org/schema/mule/mule-apikit http://www.mulesoft.org/schema/mule/mule-apikit/current/mule-apikit.xsd
+http://www.mulesoft.org/schema/mule/os http://www.mulesoft.org/schema/mule/os/current/mule-os.xsd">
+	<!-- The API: one listener, one APIkit router. There is no outbound connection anywhere in this app. -->
+	<configuration-properties doc:name="Settings" file="config/config.yaml" />
+	<http:listener-config name="submitpmt-listener" doc:name="Local listener" basePath="/p2p">
+		<http:listener-connection host="${http.host}" port="${http.port}" />
+	</http:listener-config>
+	<apikit:config name="submitpmt-config" api="api/submitpmt-api.yaml" outboundHeadersMapName="outboundHeaders" httpStatusVarName="httpStatus" disableValidations="true" />
+
+	<flow name="submitpmt-api-main">
+		<http:listener doc:name="/p2p/*" config-ref="submitpmt-listener" path="/*">
+			<http:response statusCode="#[vars.httpStatus default 200]" />
+			<http:error-response statusCode="#[vars.httpStatus default 500]">
+				<http:body><![CDATA[#[payload]]]></http:body>
+			</http:error-response>
+		</http:listener>
+		<set-variable doc:name="Request ID" variableName="requestId" value="#[(if (attributes.method == &quot;POST&quot;) payload.requestId else null) default uuid()]" />
+		<set-variable doc:name="Start time" variableName="startedAt" value="#[now()]" />
+		<apikit:router doc:name="APIkit router" config-ref="submitpmt-config" />
+		<error-handler ref="submitpmt-error-handler" />
+	</flow>
+
+	<flow name="post:\v1\SubmitPmt:application\json:submitpmt-config">
+		<flow-ref doc:name="SubmitPmt" name="p2pSubmitPmt_Subflow" />
+	</flow>
+
+	<flow name="get:\v1\health:submitpmt-config">
+		<set-payload doc:name="Running" value="#[output application/json --- { appName: 'submitpmt-refactor-api', appStatus: 'RUNNING' }]" />
+	</flow>
+
+	<!-- DEMO ONLY: lets Postman show the calls and log entries of one request -->
+	<flow name="get:\v1\trace:submitpmt-config">
+		<set-variable doc:name="Wanted correlation ID" variableName="wanted" value="#[attributes.queryParams.correlationId]" />
+		<os:retrieve-all doc:name="Read journal" objectStore="demo-journal" />
+		<ee:transform doc:name="Calls and logs in order">
+			<ee:message>
+				<ee:set-payload resource="simulator/trace.dwl" />
+			</ee:message>
+		</ee:transform>
+	</flow>
+</mule>

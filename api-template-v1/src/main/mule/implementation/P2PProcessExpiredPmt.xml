@@ -1,0 +1,757 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:http="http://www.mulesoft.org/schema/mule/http" xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd">
+	<sub-flow name="P2PProcessExpiredPmtFlow" doc:id="caa825e2-d2c8-4d17-a8ff-2ab528fc5630" >
+		<async doc:name="Async" doc:id="04d374a0-807a-41eb-b3a2-e15177aa4e84">
+			<ee:transform doc:name="Start P2P ProcessExpiredPmt flow" doc:id="161b3793-418d-4cd4-90ae-cea3336d3031">
+				<ee:message />
+				<ee:variables>
+					<ee:set-variable variableName="logmessage"><![CDATA["Start of flow : "  ++ (flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime"><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus"><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="cd137dc0-f8eb-44f2-b9a3-9151bcecf83f" name="common-logger" />
+		</async>
+		<ee:transform doc:name="Set Payload" doc:id="1d0bb9a9-a00d-4eca-a3c9-e3de4cf39824">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+"StartProcess": true,
+"ProcessType": "Expiration"
+}]]></ee:set-payload>
+			</ee:message>
+			<ee:variables>
+				<ee:set-variable variableName="ReqId"><![CDATA[%dw 2.0
+output application/java
+---
+correlationId]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<logger level="INFO" doc:name="Entered Expiration Flow" doc:id="8ba173d3-f49c-4be1-b2d7-55f24dd83541" message='#["Entered Process Expired Payments/PaymentRequests in #[flow.name] "]' />
+		<async doc:name="Async" doc:id="1de6b3b0-57f0-41e6-845e-63222be91ac7">
+			<flow-ref doc:name="P2PProcess_ExpiredPmtRequests_Sub_Flow" doc:id="f1a12b0f-74b6-4e77-b139-1095c1ac4722" name="P2PProcess_ExpiredPmtRequests_Sub_Flow" />
+		</async>
+		<http:request method="GET" doc:name="Request to FTCXCDataService" doc:id="638fb50f-b18a-4705-868d-51bf382ebd40" config-ref="FTCXCDataService_Request_configuration" path="${ftCxcDataService.getAllExpiredPmts}" sendCorrelationId="ALWAYS">
+			<http:headers><![CDATA[#[output application/java
+---
+{
+	"Content-Type" : "application/json;charset=UTF-8"
+}]]]></http:headers>
+		</http:request>
+		<logger level="INFO" doc:name="After receiving all expired payments" doc:id="2ffad535-0fd6-4433-94bd-ce51db97525d" message='#["After receiving all expired payment list in #[flow.name] "]' />
+		<choice doc:name="Expiring Payment Exists?" doc:id="6377cf61-d32a-4952-9f26-ac3ed8406f58">
+			<when expression="#[sizeOf(payload.ExpiredPayments) &gt; 0]">
+				<foreach doc:name="For Each Expiring Payment" doc:id="927d520a-ae96-4335-9765-720b3bf5d885" collection="#[payload.ExpiredPayments]">
+			<try doc:name="Try" doc:id="b9b82747-2462-4adf-bd3d-0dc84e653ec6">
+				<ee:transform doc:name="Retrieve Single Payment" doc:id="1b89af07-6dd7-4e68-b18f-6c3deafd8ff1">
+				<ee:message>
+				</ee:message>
+				<ee:variables>
+					<ee:set-variable variableName="varSingleExpiredPayment"><![CDATA[payload]]></ee:set-variable>
+					<ee:set-variable variableName="varPersonNumber"><![CDATA[%dw 2.0
+output application/json
+---
+payload.OSICoreID]]></ee:set-variable>
+						<ee:set-variable variableName="varFlow"><![CDATA["Payment"]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+				<flow-ref doc:name="Change_Payment_Status_in_EWS" doc:id="7edacaad-46d7-4684-86f2-903f43ff2d03" name="Change_Payment_Status_in_EWS" />
+				<choice doc:name="Choice" doc:id="2635ce8e-a94b-463f-80ec-ac09c89ca8cf">
+					<when expression='#[vars.clxChangePaymentStatusResponse."ChangePaymentStatusResponse4.6"."response-context".status == "failure"]'>
+						<logger level="INFO" doc:name="Failure while expiring payment status in EWS" doc:id="f34d83e3-e8ed-4ab0-8996-e25047298b89" message="Failure while expiring payment  status in EWS" />
+					</when>
+					<otherwise>
+						<flow-ref doc:name="Change_Payment_Status_in_P2P_Database" doc:id="1e2bd7a9-af88-445a-a507-c3fcc2a8bd71" name="Change_Payment_Status_in_P2P_Database" />
+						<flow-ref doc:name="DNA_AccountHold_Inquiry" doc:id="e53b8f09-d7d8-491f-aeee-940a16563393" name="DNA_AccountHold_Inquiry" />
+						<choice doc:name="DnaAccountHoldInquiry Call Succeeded?" doc:id="942998d0-810e-48a5-844d-847ca98d083b">
+					<when expression="#[vars.dnaAccountHoldInquiryResponse.responses.responseBase[0].accountHolds[0].accountHold != null]">
+						<flow-ref doc:name="DNA_Release_Payment_Hold" doc:id="bb1c3d0e-3bf8-4b75-8d7f-4bc7eb355f9b" name="DNA_Release_Payment_Hold" />
+					</when>
+				</choice>
+						<flow-ref doc:name="Call Notification Flow" doc:id="620b298a-4aa6-4001-acdc-2eb8158d591f" name="Notification" />
+						<flow-ref doc:name="Update_Payment_Hold_Status" doc:id="d615a524-f960-4fb4-864a-3f61b4cb7c1b" name="Update_Payment_Hold_Status" />
+					</otherwise>
+				</choice>
+				<error-handler>
+					<on-error-continue enableNotifications="true" logException="true" doc:name="On Error Continue" doc:id="72dd7072-56a0-498c-bc90-88e1472c09aa">
+								<logger level="INFO" doc:name="Failure while Expiring Payment" doc:id="b6f66a9c-975e-43ce-8dae-06220371e200" message='#["Failure while Expiring Payment - " ++ vars.varSingleExpiredPayment.CXCPaymentID as String ++ "in #[flow.name]"]' />
+								<set-variable value="true" doc:name="Set Error Status" doc:id="b89f98bd-44e9-482d-9ebb-67da9226eefd" variableName="varError" />
+					</on-error-continue>
+				</error-handler>
+			</try>
+		</foreach>
+			</when>
+			<otherwise>
+				<logger level="INFO" doc:name="No Payments  found to expire" doc:id="6b6e5222-78f5-4df9-98fa-b83b6980dd46" message="No Payments  found to expire" />
+			</otherwise>
+		</choice>
+		<ee:transform doc:name="Construct Final Response" doc:id="ad38759e-d265-441e-a557-0d0912bc8c4c">
+				<ee:message>
+					<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+   "ReturnCode" :"Success"
+}]]></ee:set-payload>
+				</ee:message>
+			</ee:transform>
+		<set-variable value="#[200]" doc:name="200 statusCode" doc:id="755093a5-6efa-4af5-b79f-176e80a31ed0" variableName="statusCode" />
+		<logger level="INFO" doc:name="After completion of Expire Payment/Payment Request job" doc:id="9f2d9c51-6ded-49f2-a094-fbf3e7f9e6b2" message="Expire Payment/Payment Request job completed successfully" />
+		<async doc:name="Async - End of the flow" doc:id="9542f055-1792-4e5f-a14b-5cd295f46753" >
+			<ee:transform doc:name="Expire Payments job executed successfully" doc:id="9d4f4a4a-a990-4234-8db3-6d08e3f2921c" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["End of flow : "  ++ (flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="651de438-cc65-4f45-bf04-938ec339214b" name="common-logger" />
+		</async>
+	</sub-flow>
+	<sub-flow name="P2PProcess_ExpiredPmtRequests_Sub_Flow" doc:id="70372754-08e8-4008-aae6-ded27683ea2c">
+		<http:request method="GET" doc:name="Request to FTCXCDataService" doc:id="2ab0e9a4-5c66-4669-8d81-018d850f1eed" config-ref="FTCXCDataService_Request_configuration" path="${ftCxcDataService.getAllExpiredPmtRequests}" sendCorrelationId="ALWAYS">
+				<http:headers><![CDATA[#[output application/java
+---
+{
+	"Content-Type" : "application/json;charset=UTF-8"
+}]]]></http:headers>
+			</http:request>
+		<logger level="INFO" doc:name="After receiving all expired payment requests" doc:id="81600a02-22df-4fc8-96d8-fe5403883ea8" message='#["After receiving all expired payment requests list in #[flow.name] "]' />
+		<choice doc:name="Expiring Payment Request Exists?" doc:id="9b21f94e-ff7d-4c33-b822-5d05a5798ce5">
+			<when expression="#[sizeOf(payload.ExpiredPaymentRequests) &gt; 0]">
+				<foreach doc:name="For Each Expiring Payment Request" doc:id="d87c0ad9-8b28-4e8c-86bb-ca58952073d1" collection="#[payload.ExpiredPaymentRequests]">
+			<try doc:name="Try" doc:id="86b59d0e-226b-4c2d-9998-2301ff5b6da1">
+				<ee:transform doc:name="Retrieve Single Payment Request" doc:id="08710f99-3b69-431d-a721-ac4607a9992c">
+					<ee:message />
+					<ee:variables>
+						<ee:set-variable variableName="varPersonNumber"><![CDATA[%dw 2.0
+output application/json
+---
+payload.OSICoreID]]></ee:set-variable>
+						<ee:set-variable variableName="varSingleExpiredPmtRequest"><![CDATA[payload]]></ee:set-variable>
+						<ee:set-variable variableName="varFlow"><![CDATA["PaymentRequest"]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				<flow-ref doc:name="Change_Payment_Request_Status_in_EWS" doc:id="42cd6272-5bef-4187-ad7b-9fd533b3f61d" name="Change_Payment_Request_Status_in_EWS" />
+				<choice doc:name="EWS Payment status change succeeded?" doc:id="f6fa6bbc-097f-4313-a58a-094fd97c6db0">
+					<when expression='#[vars.clxChangePaymentRequestStatusResponse."ChangePaymentRequestResponse4.0"."response-context".status == "failure"]'>
+						<logger level="INFO" doc:name="Failure while expiring payment request status in EWS" doc:id="46417a7a-0629-4341-8533-59a93b60aa3e" message="Failure while expiring payment request status in EWS" />
+					</when>
+					<otherwise>
+						<flow-ref doc:name="Change_Payment_Request_Status_in_P2P_Database" doc:id="7e62508f-1cbe-4993-afdc-24ee8c8b675c" name="Change_Payment_Request_Status_in_P2P_Database" />
+						<flow-ref doc:name="Call Notification Flow" doc:id="f29d7214-c83a-4e1c-85c3-5bad5e50735e" name="Notification" />
+					</otherwise>
+				</choice>
+				<error-handler>
+					<on-error-continue enableNotifications="true" logException="true" doc:name="On Error Continue" doc:id="31735c49-6b6c-4504-bfc7-cf98337ef80e">
+						<logger level="INFO" doc:name="Failure while Expiring Payment Request" doc:id="1c886b4f-360b-406a-9455-1c402c52e474" message='#["Failure while Expiring Payment Request - " ++ vars.varSingleExpiredPmtRequest.CXCPaymentRequestId as String ++ " in #[flow.name]"]' />
+						<set-variable value="true" doc:name="Set Error Status" doc:id="000fd765-2ce6-45e1-b94b-e078364955f7" variableName="varError" />
+					</on-error-continue>
+				</error-handler>
+			</try>
+		</foreach>
+			</when>
+			<otherwise>
+				<logger level="INFO" doc:name="No Payment requests found to expire" doc:id="590dc759-d71f-4792-ab7a-9b1e252a85e1" message="No Payment requests found to expire" />
+			</otherwise>
+		</choice>
+	</sub-flow>
+	<sub-flow name="P2PPendingPaymentNotification" doc:id="1d6716b0-898f-4bff-b60d-ca7ea83ca8ea" >
+		<async doc:name="Async" doc:id="db85d6ca-967f-4ead-94e8-68d2a0f7a0da">
+			<ee:transform doc:name="Start Pending Payment Notification Flow" doc:id="23796c70-0297-4182-828c-67e5e2894d1a">
+				<ee:message />
+				<ee:variables>
+					<ee:set-variable variableName="logmessage"><![CDATA["Start of flow : "  ++ (flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime"><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus"><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="29603a27-cc82-4080-a761-87ede3798fdb" name="common-logger" />
+		</async>
+		<ee:transform doc:name="Set Payload" doc:id="32da253b-8218-4299-af01-8f4e42207914">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+"StartProcess": true,
+"ProcessType": "Reminder"
+}]]></ee:set-payload>
+			</ee:message>
+			<ee:variables>
+				<ee:set-variable variableName="ReqId"><![CDATA[%dw 2.0
+output application/java
+---
+correlationId]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<logger level="INFO" doc:name="Entered Pending Payment Notification Flow" doc:id="f7d57228-756a-4dd1-bc97-95846310eaae" message='#["Entered Pending Payment Notification in #[flow.name] "]' />
+		<ee:transform doc:name="debug logging variables" doc:id="00c9c3ef-aac8-423e-a28e-001738d0a754">
+			<ee:message />
+			<ee:variables>
+				<ee:set-variable variableName="requestPayload"><![CDATA[payload]]></ee:set-variable>
+				<ee:set-variable variableName="logmessage"><![CDATA["Invoking the flow:  " ++ (flow.name as String)]]></ee:set-variable>
+				<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				<ee:set-variable variableName="requestReceivedTime"><![CDATA[now() >> 'PST']]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<http:request method="GET" doc:name="Request to FTCXCDataService" doc:id="bfdf9b16-8a83-4f4c-bfc3-dd93beaee6d9" config-ref="FTCXCDataService_Request_configuration" path="${ftCxcDataService.getAllPendingPayments}">
+			<http:headers><![CDATA[#[output application/java
+---
+{
+	"Content-Type" : "application/json;charset=UTF-8"
+}]]]></http:headers>
+		</http:request>
+		<logger level="INFO" doc:name="After receiving all pending payments" doc:id="eec5ce88-7272-43a1-bc35-1894e02c4f06" message='#["After receiving all pending payment list in #[flow.name] "]' />
+		<async doc:name="Async" doc:id="8f207c22-542b-437f-8fd1-8e817f8b644b">
+			<flow-ref doc:name="app-debug-logging" doc:id="ca8b2738-48dd-4e64-a1c3-a1923db79e3a" name="app-debug-logging" />
+		</async>
+		<choice doc:name="Expiring Payments exists?" doc:id="268e00b4-6013-482a-a522-900a5311c481">
+			<when expression="#[sizeOf(payload.ExpiredPayments) &gt; 0]">
+				<foreach doc:name="For Each" doc:id="da28cf84-beb3-413a-b2bd-09779a1a369e" collection="#[payload.ExpiredPayments]">
+					<try doc:name="Try" doc:id="56019ab1-4af1-4728-aebb-6558a02c1965">
+						<ee:transform doc:name="Retrieve Single Pending Payment" doc:id="2a4d1453-279d-4ced-b689-3ea42bd565db">
+							<ee:message />
+							<ee:variables>
+								<ee:set-variable variableName="varPersonNumber"><![CDATA[%dw 2.0
+output application/json
+---
+payload.OSICoreID]]></ee:set-variable>
+								<ee:set-variable variableName="varFlow"><![CDATA["Notification"]]></ee:set-variable>
+								<ee:set-variable variableName="varSinglePendingPayment"><![CDATA[payload]]></ee:set-variable>
+							</ee:variables>
+						</ee:transform>
+						<flow-ref doc:name="Call Notification Flow" doc:id="2180248f-fa1e-4fd3-b749-e455aa230607" name="Notification" />
+						<error-handler>
+							<on-error-continue enableNotifications="true" logException="true" doc:name="On Error Continue" doc:id="a53c82f3-b827-4a58-9e2d-8e3deec047cb">
+								<logger level="INFO" doc:name="Failure while Sending Notification " doc:id="b3b41416-5bb4-4591-97d4-8ee424312a02" message='#["Failure while sending notification for pending Payment - " ++ vars.varSinglePendingPayment.CXCPaymentID as String ++ "in #[flow.name]"]' />
+							</on-error-continue>
+						</error-handler>
+					</try>
+				</foreach>
+			</when>
+			<otherwise>
+				<logger level="INFO" doc:name="No Pending payments found" doc:id="df33b4ac-7a3d-47c1-87e3-6b7e10fe69dc" message="No Pending payments found" />
+			</otherwise>
+		</choice>
+		<ee:transform doc:name="Construct Final Response" doc:id="69b8065f-1e02-4cde-8e31-08936c0d1843">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+   "ReturnCode" :"Success"
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<set-variable value="#[200]" doc:name="200 statusCode" doc:id="68e02781-023a-4228-a03c-499e52566a71" variableName="statusCode" />
+		<logger level="INFO" doc:name="Notify Pending payment job completed successfully" doc:id="1a495019-cf9d-412c-9f19-3e07c42af423" message="Notify Pending payment job completed successfully" />
+		<async doc:name="Async - End of the flow" doc:id="dd2b3fb5-c401-4807-a52c-d113b892c9f6" >
+			<ee:transform doc:name="set log variables" doc:id="ff5378b8-9207-4ac0-a37c-e9d8c6856517" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["End of flow : "  ++ (flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="bbf83ed9-218c-4f31-8404-3ee2c9881ef9" name="common-logger" />
+		</async>
+	</sub-flow>
+	<sub-flow name="Change_Payment_Status_in_EWS" doc:id="c488e319-768f-4c41-9b2e-1a0046933ebf" >
+		<ee:transform doc:name="Construct CLX Change Payment Status" doc:id="ec04de27-aef2-457f-b558-538055f3c6b9" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/xml skipNullOn="everywhere"
+ns soapenv http://schemas.xmlsoap.org/soap/envelope/
+ns rel http://clearxchange.com/release4_0
+ns ns0 http://clearxchange.com/release4_0
+ns ns1 http://www.w3.org/2000/09/xmldsig#
+ns xenc http://www.w3.org/2001/04/xmlenc#
+---
+soapenv#Envelope @("xmlns:rel": rel):{
+    soapenv#Header :{},
+    soapenv#Body:{
+    'ns0:ChangePaymentStatusRequest4.6'  @("xmlns:ns1": ns1, "xmlns:xenc": xenc, "xmlns:ns0": ns0): {
+    'ns0:request-context': {
+      'ns0:actor': {
+        'ns0:organization-id': p('clx.org'),
+        'ns0:is-customer-service': true,
+        'ns0:actor-id': vars.varSingleExpiredPayment.SenderId
+      },
+      'ns0:request-id': vars.ReqId
+    },
+    'ns0:payment-id': vars.varSingleExpiredPayment.CXCPaymentID,
+    'ns0:expired': if(vars.varSingleExpiredPayment.Status == "pending") "" else null,
+    'ns0:failed':     if(vars.varSingleExpiredPayment.Status == "pending-acceptance") ({
+    	'ns0:reason-code': "expired-accepting",
+    	'ns0:description': "Payment Expired" 
+    }) else null
+    }    
+    }
+    }]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<logger level="INFO" doc:name="Before CLX Change Payment Status Call" doc:id="f8b529cf-35c2-4425-ab7b-d34cce5f7610" message='#["Before calling CLX Change Payment Status Call endpoint #[flow.name] "]' />
+		<ee:transform doc:name="debug logging variables" doc:id="c699a8f0-ab98-4e4f-a5e2-67e868cd8b80">
+			<ee:message />
+			<ee:variables>
+				<ee:set-variable variableName="requestPayload"><![CDATA[payload]]></ee:set-variable>
+				<ee:set-variable variableName="logmessage"><![CDATA["Invoking the flow:  " ++ (flow.name as String)]]></ee:set-variable>
+				<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				<ee:set-variable variableName="requestReceivedTime"><![CDATA[now() >> 'PST']]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<http:request method="POST" doc:name="clx call" doc:id="47ab899e-4723-4480-9422-d46983e89ebc" config-ref="CLX_HTTP_Request_configuration" path="${clx.path}" sendCorrelationId="ALWAYS">
+			<ee:repeatable-file-store-stream bufferUnit="MB" />
+			<http:headers ><![CDATA[#[{
+	"Content-Type" : "text/xml;charset=UTF-8"
+}]]]></http:headers>
+		</http:request>
+		<set-variable value="#[%dw 2.0&#10;output application/json&#10;---&#10;payload.Envelope.Body]" doc:name="Set clxChangePaymentStatusResponse" doc:id="6422b7f1-ba5d-479e-b0de-e0524396d668" variableName="clxChangePaymentStatusResponse" />
+		<logger level="INFO" doc:name="After CLX Change Payment Status Call" doc:id="9ee32383-c81a-4a10-a16b-309f1328ce33" message='#["After calling CLX Change Payment Status Call endpoint #[flow.name] " ++&#10;"Status - " ++ (vars.clxChangePaymentStatusResponse."ChangePaymentStatusResponse4.6"."response-context".status) as String default null]' />
+		<async doc:name="Async" doc:id="15949ef5-2506-45af-958f-5badb9003258" >
+			<flow-ref doc:name="app-debug-logging" doc:id="6ffa37f4-2965-4423-ab04-a45fc669bf3c" name="app-debug-logging" />
+		</async>
+	</sub-flow>
+	<sub-flow name="Change_Payment_Status_in_P2P_Database" doc:id="c74b6348-ab90-4736-aeb7-58194172b67e">
+		<ee:transform doc:name="Construct CXC Change Payment Status" doc:id="336534a1-109d-42cc-90b0-a602d7c2a26e">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+    "CXCPaymentID": vars.varSingleExpiredPayment.CXCPaymentID,
+    "Status": if(vars.varSingleExpiredPayment.Status == "pending") "expired" else if(vars.varSingleExpiredPayment.Status == "pending-acceptance") "failed" else "",
+    "FailureReasonCode": if(vars.varSingleExpiredPayment.Status == "pending-acceptance") "expired-accepting" else null,
+    "FailureReasonDescription" : if(vars.varSingleExpiredPayment.Status == "pending-acceptance") "Payment Expired" else null,
+    "TransactionType": "DEBIT"
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<logger level="INFO" doc:name="Before CXC Change Payment Status Call" doc:id="0fd8e4bb-eb0e-4121-a3db-36712496ae94" message='#["Before calling CXC Change Payment Status Call endpoint #[flow.name] "]' />
+		<ee:transform doc:name="debug logging variables" doc:id="cd92f485-9bd8-4db9-87a9-694972c30e29">
+			<ee:message />
+			<ee:variables>
+				<ee:set-variable variableName="requestPayload"><![CDATA[payload]]></ee:set-variable>
+				<ee:set-variable variableName="logmessage"><![CDATA["Invoking the flow:  " ++ (flow.name as String)]]></ee:set-variable>
+				<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				<ee:set-variable variableName="requestReceivedTime"><![CDATA[now() >> 'PST']]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<http:request method="POST" doc:name="Request to FTCXCDataService" doc:id="ee497625-6947-4604-90d1-357774c1fb43" config-ref="FTCXCDataService_Request_configuration" path="${ftCxcDataService.UpdatePaymentStatus}" target="paymentProfileGetByTokenResponse" sendCorrelationId="ALWAYS">
+			<http:headers ><![CDATA[#[output application/java
+---
+{
+	"Content-Type" : "application/json;charset=UTF-8"
+}]]]></http:headers>
+		</http:request>
+		<set-variable value="#[payload]" doc:name="Set cxcChangePaymentStatusResponse" doc:id="5db258a6-a5fe-46f0-a8d6-0cea9ce89fad" variableName="cxcChangePaymentStatusResponse" />
+		<logger level="INFO" doc:name="After CXC Change Payment Status Call" doc:id="ae5f174e-cb2d-4dd4-8bde-857f498b6e10" message='#["After calling CXC Change Payment Status Call endpoint #[flow.name] "]' />
+		<async doc:name="Async" doc:id="4277aa4c-8cbd-4fdd-b3cb-1f66b9890686" >
+			<flow-ref doc:name="app-debug-logging" doc:id="887e0e4f-2af4-4e97-b001-8c37aec4773d" name="app-debug-logging" />
+		</async>
+	</sub-flow>
+	<sub-flow name="DNA_AccountHold_Inquiry" doc:id="98d3aa4f-765b-4c6d-9115-d09cd5d0de03" >
+		<ee:transform doc:name="Construct DNA Account Hold Inquiry Request" doc:id="24942dcf-497a-44d1-98ff-8279ebd9cde5" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+    "requests": {
+        "requestBase": {
+            "accountNumber": vars.varSingleExpiredPayment.SenderAccountNo,
+            "holdCode": "P2PH",
+            "isIRB": false
+        }
+    }
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<logger level="INFO" doc:name="Before DNA Account Hold Inquiry Call" doc:id="3428b0dd-e986-40d8-87dd-049c5958675f" message='#["Before calling DNA Account Hold Inquiry Call endpoint #[flow.name] "]' />
+		<ee:transform doc:name="debug logging variables" doc:id="d7cbfdb2-4491-425c-a42c-97029eade2f1">
+			<ee:message />
+			<ee:variables>
+				<ee:set-variable variableName="requestPayload"><![CDATA[payload]]></ee:set-variable>
+				<ee:set-variable variableName="logmessage"><![CDATA["Invoking the flow:  " ++ (flow.name as String)]]></ee:set-variable>
+				<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				<ee:set-variable variableName="requestReceivedTime"><![CDATA[now() >> 'PST']]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<http:request method="POST" doc:name="Request to DNACoreAPI" doc:id="178c00a1-9ad9-45b3-9849-66fe24ac5995" config-ref="DNACoreAPIcall" path="${utilityApi.DNAAccountHoldsInquiry}" sendCorrelationId="ALWAYS">
+			<http:headers><![CDATA[#[{
+	client_id: p('utilityApi.clientId'),
+	client_secret: p('utilityApi.clientSecret'),
+	"Content-Type" : "application/json"
+}]]]></http:headers>
+			<http:response-validator>
+				<http:success-status-code-validator values="0..499" />
+			</http:response-validator>
+		</http:request>
+		<set-variable value="#[payload]" doc:name="Set dnaAccountHoldInquiryResponse" doc:id="64b0bc8d-2053-4064-9550-c0fc145a4912" variableName="dnaAccountHoldInquiryResponse" />
+		<logger level="INFO" doc:name="After DNA Account Hold Inquiry  Call" doc:id="0b23a121-6e30-45f9-b56d-fd4c81d059d2" message='#["After calling DNA Account Hold Inquiry Call endpoint #[flow.name] "]' />
+		<async doc:name="Async" doc:id="b78b6fff-a045-4328-b88f-5a517562576f" >
+			<flow-ref doc:name="app-debug-logging" doc:id="1b51c370-77cf-4866-bef2-6c5f4e29ba64" name="app-debug-logging" />
+		</async>
+	</sub-flow>
+	<sub-flow name="DNA_Release_Payment_Hold" doc:id="85166862-2878-4e34-91be-c34860e306c4" >
+		<ee:transform doc:name="Construct DNA Account Hold Maintenance Request" doc:id="2f557fb2-5682-4794-aeb7-89146105c006" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+    "requests": {
+        "requestBase": {
+            "accountNumber": vars.dnaAccountHoldInquiryResponse.responses.responseBase.accountNumber,
+            "effectiveDate": if(vars.dnaAccountHoldInquiryResponse.responses.responseBase.accountHolds.accountHold.effectiveDate > now())
+            vars.dnaAccountHoldInquiryResponse.responses.responseBase.accountHolds.accountHold.effectiveDate else now(),
+            "inactiveDate": if(vars.dnaAccountHoldInquiryResponse.responses.responseBase.accountHolds.accountHold.effectiveDate > now())
+            vars.dnaAccountHoldInquiryResponse.responses.responseBase.accountHolds.accountHold.effectiveDate else now(),
+            "holdAmount": vars.varSingleExpiredPayment.Amount,
+            "holdTypeCode": vars.dnaAccountHoldInquiryResponse.responses.responseBase.accountHolds.accountHold.holdCode,
+            "sequenceNumber": vars.dnaAccountHoldInquiryResponse.responses.responseBase.accountHolds.accountHold.holdSequenceNumber as String
+        }
+    }
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<logger level="DEBUG" doc:name="Before DNA Account Hold Maintenance Call" doc:id="b7e50a93-aa21-452e-afff-6c680398c118" message='#["Before calling DNA Account Hold Maintenance Call endpoint #[flow.name] "]' />
+		<ee:transform doc:name="debug logging variables" doc:id="5e9bbad7-8ab2-43a3-8673-61961c8ab376">
+			<ee:message />
+			<ee:variables>
+				<ee:set-variable variableName="requestPayload"><![CDATA[payload]]></ee:set-variable>
+				<ee:set-variable variableName="logmessage"><![CDATA["Invoking the flow:  " ++ (flow.name as String)]]></ee:set-variable>
+				<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				<ee:set-variable variableName="requestReceivedTime"><![CDATA[now() >> 'PST']]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<http:request method="POST" doc:name="Request to DNACoreAPI" doc:id="52ec5957-95c8-4704-a279-d734b9d8bfb7" config-ref="DNACoreAPIcall" path="${utilityApi.DNAAccountHoldMaintenance}" sendCorrelationId="ALWAYS">
+			<http:headers ><![CDATA[#[{
+	client_id: p('utilityApi.clientId'),
+	client_secret: p('utilityApi.clientSecret'),
+	"Content-Type" : "application/json"
+}]]]></http:headers>
+			<http:response-validator >
+				<http:success-status-code-validator values="0..499" />
+			</http:response-validator>
+		</http:request>
+		<set-variable value="#[payload]" doc:name="Set dnaAccountHoldMaintenanceResponse" doc:id="ebc48ef6-434d-4ece-9346-a8ea4fc774f4" variableName="dnaAccountHoldMaintenanceResponse" />
+		<logger level="INFO" doc:name="After DNA Account Hold Maintenance Call" doc:id="c3072203-e205-44c3-a687-d896a2ed561a" message='#["After calling DNA Account Hold Maintenance Call endpoint #[flow.name] "]' />
+		<async doc:name="Async" doc:id="a554d85c-a885-493f-840e-cd81e71e4add" >
+			<flow-ref doc:name="app-debug-logging" doc:id="9b340cce-7908-48dc-b5ff-ce413d9146fc" name="app-debug-logging" />
+		</async>
+	</sub-flow>
+	<sub-flow name="Update_Payment_Hold_Status" doc:id="0f2884d3-8bbf-468b-869c-57cf6cf99a45" >
+		<ee:transform doc:name="Construct CXC Update Payment Status Request" doc:id="60a5d665-16ec-4aaf-93c8-f9664656faea" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+    "CXCPaymentID": vars.varSingleExpiredPayment.CXCPaymentID,
+    "HoldSequenceNo": vars.dnaAccountHoldMaintenanceResponse.responses.responseBase.sequenceNumber,
+    "HoldStatus": "Inactive",
+    "HoldType" : "P2PH",
+    "TransactionType": "DEBIT"
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<logger level="INFO" doc:name="Before CXC Update Payment Status Call" doc:id="0d786887-4fa8-4478-a423-99124f13a28a" message='#["Before calling CXC Update Payment Status Call endpoint #[flow.name] "]' />
+		<ee:transform doc:name="debug logging variables" doc:id="9837405b-281f-4a26-9cb9-0f20378feff7">
+			<ee:message />
+			<ee:variables>
+				<ee:set-variable variableName="requestPayload"><![CDATA[payload]]></ee:set-variable>
+				<ee:set-variable variableName="logmessage"><![CDATA["Invoking the flow:  " ++ (flow.name as String)]]></ee:set-variable>
+				<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				<ee:set-variable variableName="requestReceivedTime"><![CDATA[now() >> 'PST']]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<http:request method="POST" doc:name="Request to FTCXCDataService" doc:id="165c48e2-4d64-450b-9f67-729a56a525e7" config-ref="FTCXCDataService_Request_configuration" path="${ftCxcDataService.UpdatePaymentHold}" target="paymentProfileGetByTokenResponse" sendCorrelationId="ALWAYS">
+			<http:headers ><![CDATA[#[output application/java
+---
+{
+	"Content-Type" : "application/json;charset=UTF-8"
+}]]]></http:headers>
+		</http:request>
+		<set-variable value="#[payload]" doc:name="Set cxcUpdatePaymentStatusResponse" doc:id="fe9107a3-39a4-4f4a-865e-a5215fda9a8d" variableName="cxcUpdatePaymentStatusResponse" />
+		<logger level="INFO" doc:name="After CXC Update Payment Status Call" doc:id="ae9b4b08-1573-4097-94f2-7d67cef6f89e" message='#["After calling CXC Change Payment Status Call endpoint #[flow.name] "]' />
+		<async doc:name="Async" doc:id="c22a0480-5f9c-40ea-9373-1c1ddb5aee89" >
+			<flow-ref doc:name="app-debug-logging" doc:id="a3878941-6257-420b-a53b-3d1f19764f06" name="app-debug-logging" />
+		</async>
+	</sub-flow>
+	<sub-flow name="Notification" doc:id="abad0262-6878-4208-a9f6-f24eb6445f86" >
+		<logger level="INFO" doc:name="Entered Notification Flow" doc:id="4a19325f-378c-4f0d-bd4e-25b7c853aa6f" message='#["Entered Notification Flow #[flow.name] "]' />
+		<choice doc:name="Choice" doc:id="c9d9900c-a2c6-4dcc-88e1-471961811424" >
+			<when expression='#[vars.varFlow ~= "Payment"]'>
+				<ee:transform doc:name="Construct Email Body" doc:id="4f1b5037-5687-47e8-b4e5-b8b9074166e8">
+			<ee:message>
+			</ee:message>
+			<ee:variables>
+				<ee:set-variable variableName="varEmailBodyMsg"><![CDATA[%dw 2.0
+import * from dw::core::Strings
+output application/json
+var createdDate = vars.varSingleExpiredPayment.CreatedDate as DateTime as Date {format: "MM/dd/yyyy"}
+---
+"<table>
+            <tr>
+              <td height='150' width='550'>
+                <p style='font-size:15px; color:black;font-family:Times New Roman'>
+                  Dear " ++ substringBefore(vars.varSingleExpiredPayment.SenderName," ") default "" ++ "," ++
+                  "<br/><br/>
+                  You tried to send " ++ "<span style='font-size:18px'>" ++
+                  vars.varSingleExpiredPayment.Amount default 0 ++
+                "</span> on " ++ (createdDate as String {format: "MM/dd/yyyy"}) ++
+                  " to " ++ vars.varSingleExpiredPayment.RecipientFirstName as String ++ " " ++ vars.varSingleExpiredPayment.RecipientLastName as String ++ 
+                  (if(!isEmpty(vars.varSingleExpiredPayment.Memo)) (" for " ++ vars.varSingleExpiredPayment.Memo) else "") ++ ", but this attempt has expired because the recipient did not enroll with <span>
+                    Zelle<sup>®</sup>
+                  </span>. You can try again in the First Tech app.
+                  <br/><br/>
+                  Transaction ID: " ++ vars.varSingleExpiredPayment.CXCPaymentID ++
+                  "<br/>
+                  <br/>
+                  <a href='https://www.firsttechfed.com/bank/digital-banking/send-money-with-zelle'>Learn more</a> about <span style='font-style:italic'>Zelle</span> at First Tech.<br/><br/>
+                </p>
+              </td>
+            </tr>
+          </table>"]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+			</when>
+			<when expression='#[vars.varFlow ~= "Notification"]'>
+				<ee:transform doc:name="Construct Email Body" doc:id="4e6a1667-6d41-40a2-a9b6-3cfdc9c07a02" >
+					<ee:message />
+					<ee:variables >
+						<ee:set-variable variableName="varEmailBodyMsg" ><![CDATA[%dw 2.0
+import * from dw::core::Strings
+output application/json
+var initiatedDate = (vars.varSinglePendingPayment.InitiationTime as DateTime as Date {format: "MM/dd/yyyy"}) + |P14D|
+var createdDate = vars.varSinglePendingPayment.CreatedDate as DateTime as Date {format: "MM/dd/yyyy"}
+---
+"<table>
+            <tr>
+              <td height='150' width='550'>
+                <p style='font-size:15px; color:black;font-family:Times New Roman'>
+                  Dear " ++ substringBefore(vars.varSinglePendingPayment.SenderName," ") default "" ++ "," ++
+                  "<br/><br/>
+                  You tried to send " ++ "<span style='font-size:18px'>" ++
+                  vars.varSinglePendingPayment.Amount default 0 ++
+                "</span> on " ++ (createdDate as String {format: "MM/dd/yyyy"}) ++
+                  " to " ++ vars.varSinglePendingPayment.RecipientFirstName as String ++ " " ++ vars.varSinglePendingPayment.RecipientLastName as String ++ 
+                  (if(!isEmpty(vars.varSinglePendingPayment.Memo)) (" for " ++ vars.varSinglePendingPayment.Memo) else "") ++ ", but this attempt will expire on " ++ (initiatedDate as String {format: "MM/dd/yyyy"}) ++ " if the recipient does not enroll with <span>
+                    Zelle<sup>®</sup>
+                  </span>." ++
+                  "<br/>
+                  <br/>
+                  <a href='https://www.firsttechfed.com/bank/digital-banking/send-money-with-zelle'>Learn more</a> about <span style='font-style:italic'>Zelle</span> at First Tech.<br/><br/>
+                </p>
+              </td>
+            </tr>
+          </table>"]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+			</when>
+			<otherwise >
+				<ee:transform doc:name="Construct Email Body" doc:id="798a159a-3df6-4169-9ff5-7849121ab5a9" >
+					<ee:message >
+					</ee:message>
+					<ee:variables >
+						<ee:set-variable variableName="varEmailBodyMsg" ><![CDATA[%dw 2.0
+output application/json
+var CustomerEventDesc = if(!isEmpty(payload.CustomerEventDesc)) 
+(" for " ++ payload.CustomerEventDesc as String) else ""
+var initiatedDate = vars.varSingleExpiredPmtRequest.CreatedDate as DateTime as Date {format: "MM/dd/yyyy"}
+var RecipientEnrolledAs = if(vars.cxcChangePaymentRequestStatusResponse.RecipientEnrolledAs == null)
+(vars.cxcChangePaymentRequestStatusResponse.ResponderFirstName as String ++ " " ++ vars.cxcChangePaymentRequestStatusResponse.ResponderLastName as String) else
+vars.cxcChangePaymentRequestStatusResponse.RecipientEnrolledAs as String
+---
+"<table>
+            <tr>
+              <td height='150' width='550'>
+                <b></b>
+                <p style='font-size:15px; color:black;font-family:Times New Roman'>
+                  Dear " ++ vars.varSingleExpiredPmtRequest.RequestorFirstName default "" ++ "," ++ "<br /><br />" ++
+                  "Your request of <span style='font-size:18px' >" ++ vars.varSingleExpiredPmtRequest.Amount as String ++ "</span> to " ++ RecipientEnrolledAs ++ " on " ++                   
+                   (initiatedDate as String {format: "MM/dd/yyyy"}) ++
+                   CustomerEventDesc as String ++ " expired. <br /><br />" ++
+                   
+                  "Transaction ID: " ++ vars.varSingleExpiredPmtRequest.CXCPaymentRequestId default "" ++  
+                  "<br/><br/>
+                  <a href='https://www.firsttechfed.com/bank/digital-banking/send-money-with-zelle'>Learn more</a> about <span style='font-style:italic'>Zelle</span> at First Tech.<br/><br/>
+                </p>
+              </td>
+            </tr>
+          </table>"]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+			</otherwise>
+		</choice>
+		<parse-template doc:name="Parse Email Template" doc:id="f541ccc3-fc4b-4af3-87c9-19880fac8e40" location="templates\email-p2pExpiredPayment.template" target="emailBody" targetValue="#[dw::core::Binaries::toBase64(payload as Binary)]" outputMimeType="text/plain" />
+		<flow-ref doc:name="GetPreferredNotificationdetailsFlow" doc:id="cdbce14a-f6ac-4e59-b6b8-84592655abc3" name="GetPreferredNotificationdetailsFlow" />
+		<choice doc:name="Choice" doc:id="85a39171-ba5c-42c6-ab15-5b67059646a3" >
+			<when expression='#[vars.varNotifyTo contains("@")]'>
+				<logger level="INFO" doc:name="Before calling  Email" doc:id="d3b80329-47e6-44e0-af78-7d0c66e7ab24" message='#["Before calling Email endpoint #[flow.name] "]' />
+				<ee:transform doc:name="Construct Email Request" doc:id="57db47a8-9ad3-42f2-948c-6fbf774c7ad7">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+import lines from dw::core::Strings
+import * from dw::core::Binaries
+output application/json
+
+var RecipientEnrolledAs = if(vars.varFlow ~= "PaymentRequest") (if(vars.cxcChangePaymentRequestStatusResponse.RecipientEnrolledAs == null)
+(vars.cxcChangePaymentRequestStatusResponse.ResponderFirstName as String ++ " " ++ vars.cxcChangePaymentRequestStatusResponse.ResponderLastName as String) else
+vars.cxcChangePaymentRequestStatusResponse.RecipientEnrolledAs as String) else ""
+
+var subject = if(vars.varFlow ~= "Payment") ("Your attempt to send money to " ++ vars.varSingleExpiredPayment.RecipientFirstName as String ++ " " ++ vars.varSingleExpiredPayment.RecipientLastName as String ++ " expired") 
+else if(vars.varFlow ~= "PaymentRequest") ("Your request of \$" ++ vars.varSingleExpiredPmtRequest.Amount as String ++ " to " ++ RecipientEnrolledAs ++ " expired") else ("Your attempt to send money to " ++ vars.varSinglePendingPayment.RecipientFirstName as String ++ " " ++ vars.varSinglePendingPayment.RecipientLastName as String ++ " will expire soon")
+  
+---
+{
+  "FromAddress": Mule::p('email.from'),
+  "ToAddresses": if(Mule::p('env') ~= 'prod') vars.varNotifyTo else Mule::p('email.p2p_ToEmailAddress'),
+  "Subject": subject,
+  "receiverName": "None",
+  "emailMessage": vars.emailBody default "",
+  "MessageId": "d6f8b100-a2a5-4c28-b621-e1c97b643586" 
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+				<http:request method="POST" doc:name="send email notification" doc:id="46dce46e-df4e-4e78-b7bf-55d99170eca1" config-ref="Invoke_email" path="${email.endpoint}" sendCorrelationId="ALWAYS">
+			<http:headers><![CDATA[#[{
+	client_id: p('utilityApi.clientId'),
+	client_secret: p('utilityApi.clientSecret'),
+	"Content-Type" : "application/json"
+}]]]></http:headers>
+		</http:request>
+				<logger level="INFO" doc:name="After calling  Email" doc:id="936cc981-ae91-4e43-a65f-f1876f049008" message='#["After calling Email endpoint #[flow.name] "]' />
+			</when>
+			<otherwise >
+				<logger level="INFO" doc:name="Before calling Twilio" doc:id="e8714a07-8a15-4f35-833a-2c81cb28125a" message='#["Before calling Twilio endpoint #[flow.name] "]' />
+				<ee:transform doc:name="Construct SMS Body" doc:id="159b7df4-c626-4a3b-a651-4794f8d2a12f">
+					<ee:message>
+					</ee:message>
+					<ee:variables >
+						<ee:set-variable variableName="SMSTo" ><![CDATA[if(Mule::p('env') ~= 'prod') vars.varNotifyTo else Mule::p('sms.p2p_TestToPhone')]]></ee:set-variable>
+						<ee:set-variable variableName="SMSBody" ><![CDATA[%dw 2.0
+output application/json
+---
+if(vars.varFlow ~= "Payment") ("The money you sent with ZelleSM to " ++ vars.varSingleExpiredPayment.RecipientFirstName as String ++ " " ++ vars.varSingleExpiredPayment.RecipientLastName as String ++ " in the amount of $" ++ vars.varSingleExpiredPayment.Amount as String ++ " has not been received. Your request has been canceled. Reply STOP to stop msgs. Reply HELP for help or call 855.855.8805.") 
+else if(vars.varFlow ~= "PaymentRequest") ("The amount $" ++ vars.varSingleExpiredPmtRequest.Amount ++ "you requested with ZelleSM on" ++ (vars.varSingleExpiredPmtRequest.CreatedDate as DateTime as Date {format: "MM/dd/yyyy"}) ++ " has expired. Please log into First Tech's Mobile Banking App if you'd like to submit another request.")
+else ("Your attempt to send money to " ++ vars.varSinglePendingPayment.RecipientFirstName as String ++ " " ++ vars.varSinglePendingPayment.RecipientLastName as String ++ " will expire soon.")
+]]></ee:set-variable>
+						<ee:set-variable variableName="twilioUsername" ><![CDATA[p('twilio.username')]]></ee:set-variable>
+						<ee:set-variable variableName="twilioPassword" ><![CDATA[p('twilio.password')]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				<http:request method="POST" doc:name="Twilio OTP Request" doc:id="bd8e681c-5bc4-432f-90d0-8ff8eb96fe35" config-ref="Twilio_verify_Request_configuration" path="#[Mule::p('twilio.path') ++ vars.twilioUsername ++ Mule::p('twilio.endpoint')]" sendCorrelationId="ALWAYS" >
+					<http:response-validator >
+						<http:success-status-code-validator values="0..500" />
+					</http:response-validator>
+				</http:request>
+				<logger level="INFO" doc:name="After calling  Twilio" doc:id="17b561d7-ef98-4cfb-b156-cf12562c241d" message='#["After calling Twilio endpoint #[flow.name] "]' />
+			</otherwise>
+		</choice>
+	</sub-flow>
+	<sub-flow name="Change_Payment_Request_Status_in_EWS" doc:id="df23a5d1-78ae-4996-8982-60ad41eec87c" >
+		<ee:transform doc:name="Construct CLX Change Payment Request" doc:id="fa875f79-3d8b-4825-805f-8c6b9f0a721e" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/xml skipNullOn="everywhere"
+ns soapenv http://schemas.xmlsoap.org/soap/envelope/
+ns rel http://clearxchange.com/release4_0
+ns ns0 http://clearxchange.com/release4_0
+ns ns1 http://www.w3.org/2000/09/xmldsig#
+ns xenc http://www.w3.org/2001/04/xmlenc#
+---
+soapenv#Envelope @("xmlns:rel": rel):{
+    soapenv#Header :{},
+    soapenv#Body:{
+    'ns0:ChangePaymentRequestRequest4.0'  @("xmlns:ns1": ns1, "xmlns:xenc": xenc, "xmlns:ns0": ns0): {
+    'ns0:request-context': {
+      'ns0:actor': {
+        'ns0:organization-id': p('clx.org'),
+        'ns0:is-customer-service': true,
+        'ns0:actor-id': if(vars.varSingleExpiredPmtRequest.ResponderId != null and trim(vars.varSingleExpiredPmtRequest.ResponderId) != "") vars.varSingleExpiredPmtRequest.ResponderId else uuid()
+      },
+      'ns0:request-id': vars.ReqId
+    },
+    'ns0:payment-request-id': vars.varSingleExpiredPmtRequest.CXCPaymentRequestId,
+    'ns0:deactivated':{
+    	'ns0:deactivation-reason': "expired"
+    }
+    }    
+    }
+    }]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<logger level="INFO" doc:name="Before CLX Change Payment Request Status Call" doc:id="5ff2510f-1e94-4ede-a677-7870f5486e64" message='#["Before calling CLX Change Payment Request Status Call endpoint #[flow.name] "]' />
+		<ee:transform doc:name="debug logging variables" doc:id="10f72584-ba31-4719-b3b3-b4ce4cdd015a">
+			<ee:message />
+			<ee:variables>
+				<ee:set-variable variableName="requestPayload"><![CDATA[payload]]></ee:set-variable>
+				<ee:set-variable variableName="logmessage"><![CDATA["Invoking the flow:  " ++ (flow.name as String)]]></ee:set-variable>
+				<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				<ee:set-variable variableName="requestReceivedTime"><![CDATA[now() >> 'PST']]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<http:request method="POST" doc:name="clx call" doc:id="ab01f693-bfac-4174-8278-bd38c74fd9bd" config-ref="CLX_HTTP_Request_configuration" path="${clx.path}" sendCorrelationId="ALWAYS" >
+			<http:headers ><![CDATA[#[{
+	"Content-Type" : "text/xml;charset=UTF-8"
+}]]]></http:headers>
+		</http:request>
+		<set-variable value="#[%dw 2.0&#10;output application/json&#10;---&#10;payload.Envelope.Body]" doc:name="Set clxChangePaymentRequestStatusResponse" doc:id="7d7db1ea-3103-4cb6-a338-1211cf648726" variableName="clxChangePaymentRequestStatusResponse" />
+		<logger level="INFO" doc:name="After CLX Change Payment Request  Status Call" doc:id="e4bbb55e-6804-4d5e-a186-1c48169b40b1" message='#["After calling CLX Change Payment Request Status Call endpoint #[flow.name] " ++ &#10;"Status - " ++ (vars.clxChangePaymentRequestStatusResponse."ChangePaymentRequestResponse4.0"."response-context".status) as String default null]' />
+		<async doc:name="Async" doc:id="e58659e9-1595-4b06-97b9-483b2989864a" >
+			<flow-ref doc:name="app-debug-logging" doc:id="0b2b4dba-146c-42b2-925d-0a083045c9c3" name="app-debug-logging" />
+		</async>
+	</sub-flow>
+	<sub-flow name="Change_Payment_Request_Status_in_P2P_Database" doc:id="02188dde-d5ce-418e-b42b-1cf301445f1f" >
+		<ee:transform doc:name="Construct CXC Change Payment Request Status" doc:id="b9e73784-f26b-4c38-aff9-e1787566337b" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+    "CXCPaymentRequestId": vars.varSingleExpiredPmtRequest.CXCPaymentRequestId,
+    "Status": if(vars.varSingleExpiredPmtRequest.Status ~= "pending" or vars.varSingleExpiredPmtRequest.Status ~= "active") "Inactive" else null,
+    "DeactivationReasonCode": if(vars.varSingleExpiredPmtRequest.Status ~= "pending" or vars.varSingleExpiredPmtRequest.Status ~= "active") "expired" else null
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<logger level="INFO" doc:name="Before CXC Change Payment Request Status Call" doc:id="437a1a95-6d09-40e5-ad70-d78aa4764ca1" message='#["Before calling CXC Change Payment Request Status Call endpoint #[flow.name] "]' />
+		<ee:transform doc:name="debug logging variables" doc:id="1931535d-d3d5-4a19-8fef-93e6ad8ef59e">
+			<ee:message />
+			<ee:variables>
+				<ee:set-variable variableName="requestPayload"><![CDATA[payload]]></ee:set-variable>
+				<ee:set-variable variableName="logmessage"><![CDATA["Invoking the flow:  " ++ (flow.name as String)]]></ee:set-variable>
+				<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				<ee:set-variable variableName="requestReceivedTime"><![CDATA[now() >> 'PST']]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<http:request method="POST" doc:name="Request to FTCXCDataService" doc:id="44ef2786-a916-4a80-95ed-0c0ba9e963cb" config-ref="FTCXCDataService_Request_configuration" path="${ftCxcDataService.UpdatePaymentRequestStatus}" sendCorrelationId="ALWAYS">
+			<http:headers ><![CDATA[#[output application/java
+---
+{
+	"Content-Type" : "application/json;charset=UTF-8"
+}]]]></http:headers>
+		</http:request>
+		<set-variable value="#[payload]" doc:name="Set cxcChangePaymentRequestStatusResponse" doc:id="5f4dcae3-4364-41ea-9004-f4be58c6933a" variableName="cxcChangePaymentRequestStatusResponse" />
+		<logger level="INFO" doc:name="After CXC Change Payment Request Status Call" doc:id="f6682146-3c4b-48f6-8a40-0d84a6b7eeb5" message='#["After calling CXC Change Payment Request Status Call endpoint #[flow.name] "]' />
+		<async doc:name="Async" doc:id="a552a7ff-4936-4eaf-99dc-5a51190dc95b" >
+			<flow-ref doc:name="app-debug-logging" doc:id="d0b40358-050f-427d-b76e-073300df9aed" name="app-debug-logging" />
+		</async>
+	</sub-flow>
+</mule>

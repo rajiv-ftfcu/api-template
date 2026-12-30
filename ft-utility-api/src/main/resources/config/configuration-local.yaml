@@ -1,0 +1,53 @@
+api:
+  id: "18902281"
+https:
+  host: "0.0.0.0"
+  port: "8081"
+  
+splunk:
+  token: ""
+  url: ""
+        
+email:
+  #host: "ponyexpress.ftfcu.corp"
+  #port: "8080"    
+  host: "us-smtp-outbound-1.mimecast.com"
+  port: "587"
+  username: "donotreply.mulesoft@firsttechfed.com"
+   
+  deafultEmailAddresses:
+      FromAddress: "donotreply.mulesoft@firsttechfed.com"
+      ToAddresses: "receiver1@ft.com,receiver2@ft.com"
+     # CCAddresses: "sender@ft.com"
+     # BCCAddresses: "receiver1@ft.com,receiver2@ft.com"
+      Subject: "Utility api Notification"
+      emailMessage: "Notification from Utility API"
+      receiverName: "Dear Support"
+
+loggingApi:
+  host: "ft-logging-sapi-app-dev-037rrj.internal-ka897z.usa-w2.cloudhub.io"
+  port: "443"
+  timeout: "120000"
+  dblogs: "/applicationLogs"  
+  
+dna:
+  dbconnectionEnabled: Y
+  connection:
+    host: "dnatst3.ftfcu.corp"
+    instance: "DNATST3"
+    port: "5003"
+    username: "BIZTALK_SVC"  
+    database: "world"
+    service: "DNATST3.world"
+  storedProcedure:
+    accountReactivation: "{call PACK_SETACCTSTAT.SETACCTSTAT_ACT(:AccountNumber, :ResponsiblePersNum, :Success, :ErrorMessage)}"
+    delinkDrawAccounts: "{call PACK_PEGA_DECEASED.delink_draw_account(:AccountNumbers, :OutputXml)}"
+    accountRefreshPersonNo: "{call PACKAGE_GETPERSDETAILS.PROC_PERSDETAIL(:PersonNumber, :OutputCursor)}"
+    accountRefreshOrgNo: "{call PACKAGE_GETORGDETAILS.PROC_ORGDETAIL(:OrgNumber, :OutputCursor)}"
+    getAvailableBalance: "{call PACK_GFX_ACCOUNT.get_available_balance(:AccountNumber, :out_avail_bal, :out_is_new_fund, :out_miaccttypcd, :out_miaccttypdesc, :out_mjaccttypcd, :out_mjaccttypdesc )}" 
+    getLateChargeMtgAccount: "{ call PACK_PEGA_MTG.GET_LATECHARGES(:AccountNumber, :fromDate, :throughDate, :sortOrder, :rcvbState, :OUT_XML)}"       
+    getEntityAccount: "{ call pack_riskassessment_entity.get_entity_account(:TaxId, :AccountNumber, :outxml)}"
+    getCCAccount: "{ call pack_pega_member.get_cc_accounts(:PersonNumber, :ContractStartDate, :ContractEndDate, :outxml)}"
+    getDepositProductAccountsListByPersonNbr: "call pack_overdraftprotection.proc_available_accts (:in_persnbr, :recordset)"
+    getPersonNumberFromSSN: "call Pack_Common_Utils.Getpers_Withssn(:IN_ssn)"  
+    getAlkamiStmtAccounts: "{  CALL GET_ALKAMI_STMT_ACCTS(:IN_MBRNBR, :IN_PINNBR, :OUT_CURSOR)}"  

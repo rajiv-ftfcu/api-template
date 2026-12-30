@@ -1,0 +1,910 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:db="http://www.mulesoft.org/schema/mule/db"
+	xmlns:http="http://www.mulesoft.org/schema/mule/http"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+http://www.mulesoft.org/schema/mule/db http://www.mulesoft.org/schema/mule/db/current/mule-db.xsd">
+	<sub-flow name="P2PTokenTransferFlow"
+		doc:id="e0262b28-9b41-4461-9efd-fd0db27b966f">
+		<async doc:name="Async - Start of the flow" doc:id="42556f48-2871-401d-8016-b39b911f982c">
+			<ee:transform doc:name="set log variables" doc:id="85fff4f7-471c-4338-b672-8070c1334c50">
+				<ee:message />
+				<ee:variables>
+					<ee:set-variable variableName="logmessage"><![CDATA["start of the Flow"]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime"><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus"><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="84171101-5a2b-4c46-b261-d9dd3c527128" name="common-logger" />
+		</async>
+		<logger level="INFO" doc:name="Start logger"
+			doc:id="e48a0722-08f8-434c-8a8d-b471a61dd268" message='"Start flow-Token Transfer Request Received"'/>
+		<set-variable value="#[payload]" doc:name="initialPayload" doc:id="e8e04613-eac6-463c-8ba1-3b4ca59f03dc" variableName="initialPayload"/>
+		<ee:transform doc:name="token transfer limitRequest" doc:id="acce7b54-7e5b-45d8-837c-21dc518984d6" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+        "AlkUserId": vars.initialPayload.AlkUserId,
+        "TokenThresholdTime": p('p2pTokenTransfer.tTT'),  
+        "LimitTokenCount": p('p2pTokenTransfer.lTC') 
+
+    }]]></ee:set-payload>
+			</ee:message>
+			<ee:variables >
+				<ee:set-variable variableName="endpoint" ><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"path": p('ftCxcDataService.LimitTokenTransfer'),
+	"method": "POST"
+}]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<logger level="INFO" doc:name="start of LimitTransfer call" doc:id="17b7ce79-c952-4566-8435-a2db64ac97da" message='"Before calling FTCXC- LimitTokenTransfer endpoint"'/>
+		<flow-ref doc:name="FTCXCdatabasecall" doc:id="1d6f932d-06f0-4ac7-a7e4-0244dcc07858" name="call-FTCXCdatabasecall" target="limitResponse"/>
+		<logger level="INFO" doc:name="End of LimitTransfer call" doc:id="e9636a05-8f8f-46e8-bd7f-b1576f7c56f2" message='"After calling FTCXC- LimitTokenTransfer endpoint"'/>
+		<choice doc:name="Choice" doc:id="44618867-f2f8-422b-a7b0-1f050264da51" >
+			<when expression='#[(vars.limitResponse.AllowTransaction == true) and (vars.initialPayload.UsageType == "TokenTransfer")]'>
+				<ee:transform doc:name="GetCXCOrgName Request" doc:id="8e6184be-c61c-4fbb-a188-7f9418522184">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+ 
+---
+    {
+        OrgID: p('clx.org')
+    }
+
+]]></ee:set-payload>
+			</ee:message>
+			<ee:variables>
+				<ee:set-variable variableName="endpoint"><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"path": p('ftCxcDataService.getOrgName'),
+	"method": "POST"
+}]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+				<flow-ref doc:name="FTCXCdatabasecall" doc:id="abdcb7d7-c7c4-48cb-bb95-34ef94772a44" name="call-FTCXCdatabasecall" target="getOrgNameRes"/>
+				<set-variable value='#[vars.getOrgNameRes.OrgName default ""]' doc:name="Extract OrgName" doc:id="bda0d118-6132-403b-a5ce-a073a0a244c1" variableName="varOrgName" />
+				<logger level="INFO" doc:name="After calling getOrgName" doc:id="f1594a99-a8aa-47aa-8d15-ffe2d6d0f4a1" message='"After Calling FTCXC - getOrgName endpoint"' />
+				<choice doc:name="checking orgName matching with  currentOrg" doc:id="fac39751-ede6-48d1-b415-fd1fb3ee59a9">
+			<when expression="#[vars.getOrgNameRes.OrgName == vars.initialPayload.TokenDetails[0].CurrentOrg]">
+				<ee:transform doc:name="Construct CXC-insert Token Transfer request" doc:id="fad86529-d933-4127-93c4-76ac2f940f78">
+					<ee:message>
+						<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+
+---
+{
+    "Token": vars.initialPayload.TokenDetails[0].TokenValue,  
+    "Action": "Internal-Transfer",  
+    "AlkUserId": vars.initialPayload.AlkUserId,  
+    "ActorId": vars.initialPayload.ActorId, 
+    "AccountNo": vars.initialPayload.AccountNo,  
+    "CurrentOrg": "", 
+    "PreviousOrg": vars.initialPayload.TokenDetails[0].CurrentOrg,
+    "Reason": "",  
+    "FNMatchScore": vars.initialPayload.TokenDetails[0].FNMatchScore,
+    "LNMatchScore": vars.initialPayload.TokenDetails[0].LNMatchScore,  
+    "CombinedMatchScore": vars.initialPayload.TokenDetails[0].CombinedMatchScore,  
+    "NameMatchScoreStatus": vars.initialPayload.TokenDetails[0].NameMatchScoreStatus,  
+    "TwoFAStatus": vars.initialPayload.TokenDetails[0].TwoFAStatus,  
+    "EnrolledAs": vars.initialPayload.TokenDetails[0].EnrolledAs  
+}
+
+]]></ee:set-payload>
+					</ee:message>
+					<ee:variables>
+						<ee:set-variable variableName="endpoint"><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"path": p('ftCxcDataService.tokenTransferInsert'),
+	"method": "POST"
+}]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				<flow-ref doc:name="call tokenInsert-Sub_Flow" doc:id="d1cf6dc7-b2c8-4c10-81f5-83afeb0e4465" name="call-FTCXCdatabasecall" target="TokenInsertRes"/>
+				<logger level="INFO" doc:name="After calling tokenTransferInsert endpoint" doc:id="bb4ebecf-a10f-46f0-b944-6424400ba024" message='"After calling tokenTransferInsert endpoint"' />
+						<flow-ref doc:name="call-to-clx-unregiste-token" doc:id="a7da7587-37eb-4b73-b219-01082e9aec2e" name="call-to-clx-unregiste-token" />
+						<choice doc:name="check UnRegisterToken is Sucess or Failure" doc:id="c4576a75-aa96-4efe-924e-563c69b76a5c" >
+							<when expression="#[vars.clxResponse.Envelope.Body.'UnregisterTokenResponse4.3'.'response-context'.status == &quot;success&quot;]">
+								<logger level="INFO" doc:name="start of GetCustomer Flow" doc:id="0eb42c08-cef1-488b-a297-91e68ed5e6f9" message='"calling Before getCustomerInfo "'/>
+								<ee:transform doc:name="customerInfoRequest" doc:id="253a02fc-2d9f-4a65-87fe-336dddd93df6" >
+									<ee:message >
+										<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"GetByCXCPaymentProfileId": "false",
+	"GetByToken": "true",
+	"GetByCXCCustomerId": "false",
+	"Token": if ( (vars.initialPayload.TokenDetails[0].TokenValue matches /^[\d]{11}$/) and (vars.initialPayload.TokenDetails[0].TokenValue[0 to 0] == "1") ) vars.initialPayload.TokenDetails[0].TokenValue[1 to -1]  else vars.initialPayload.TokenDetails[0].TokenValue
+}]]></ee:set-payload>
+									</ee:message>
+									<ee:variables >
+										<ee:set-variable variableName="endpoint" ><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"path": p('ftCxcDataService.getCustomerInfo'),
+	"method": "POST"
+}]]></ee:set-variable>
+									</ee:variables>
+								</ee:transform>
+								<flow-ref doc:name="call- customerInfo-Sub_Flow" doc:id="049486ff-7994-4535-a2e5-f01b4f9b8962" name="call-FTCXCdatabasecall" />
+								<logger level="INFO" doc:name="Before calling FTCXC-UnEnroll subflow" doc:id="89d21f2d-2c2a-4658-b6d5-defe7ab62303" message='"Before UnEnrollToken-FTCXC call"'/>
+								<ee:transform doc:name="unEnrollToken" doc:id="b575590e-e1ca-42a6-a630-c36becc46d95" >
+									<ee:message >
+										<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"MemberToken": if ( (vars.initialPayload.TokenDetails[0].TokenValue matches /^[\d]{11}$/) and (vars.initialPayload.TokenDetails[0].TokenValue[0 to 0] == "1") ) vars.initialPayload.TokenDetails[0].TokenValue[1 to -1]  else vars.initialPayload.TokenDetails[0].TokenValue
+}]]></ee:set-payload>
+									</ee:message>
+									<ee:variables >
+										<ee:set-variable variableName="endpoint" ><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"path": p('ftCxcDataService.tokenUnEnroll'),
+	"method": "DELETE"
+}]]></ee:set-variable>
+									</ee:variables>
+								</ee:transform>
+								<flow-ref doc:name="call-UnEnrollToken-Flow" doc:id="10da87b3-cd29-4f2a-8ee8-80cbb06f1950" name="call-FTCXCdatabasecall" />
+								<choice doc:name="check for TokenCount" doc:id="342eecc9-2f06-41b0-afc4-68d1b65ffd99" >
+									<when expression="#[vars.TokenInsertRes.TokenCount &lt;= 1]" >
+										<ee:transform doc:name="debug logging variables" doc:id="a465d968-c231-477f-a810-bc2e0b4d77ba" >
+											<ee:message />
+											<ee:variables >
+												<ee:set-variable variableName="requestPayload" ><![CDATA[payload]]></ee:set-variable>
+												<ee:set-variable variableName="logmessage" ><![CDATA["delete token from SP"]]></ee:set-variable>
+												<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+												<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now() >> 'PST']]></ee:set-variable>
+											</ee:variables>
+										</ee:transform>
+										<db:stored-procedure doc:name="Call SP to remove P2PE flag" doc:id="22d32ca7-1c15-40c9-a510-9e2fb90533be" config-ref="DNA_Database_Config" >
+											<db:sql ><![CDATA[{call PACK_DELETE_USERFIELD.PROC_DELETE_P2PE(:in_persnbr,:error_msg,:out_success)}]]></db:sql>
+											<db:input-parameters ><![CDATA[#[{
+	in_persnbr: vars.initialPayload.PersonNumber,
+}]]]></db:input-parameters>
+											<db:output-parameters >
+												<db:output-parameter key="error_msg" type="VARCHAR" />
+												<db:output-parameter key="out_success" type="NUMERIC" />
+											</db:output-parameters>
+										</db:stored-procedure>
+										<async doc:name="Async" doc:id="5826e2f2-49f2-44d7-af46-26a9fc688a27" >
+											<flow-ref doc:name="app-debug-logging" doc:id="7e048f9b-cbed-4715-8ffa-ef75d0459d54" name="app-debug-logging" />
+										</async>
+									</when>
+									<otherwise >
+										<logger level="INFO" doc:name="TokenCount greaterthan 1" doc:id="c9da4c31-fb8e-47b5-ae77-170302adc7fd" message="TokenCount greater than 1 so no action performed" />
+									</otherwise>
+								</choice>
+								<logger level="INFO" doc:name="Logger" doc:id="d753ab39-fa06-4ac2-ab38-4835438c714f" message='"Before'/>
+								<flow-ref doc:name="Tokensub_Flow" doc:id="267b51a9-75e1-4bc8-b1da-439d72c81ccb" name="Tokensub_Flow" />
+								<!-- [STUDIO:"Choice"]<choice doc:name="Choice" doc:id="6ee50a06-0926-45e0-ae68-6de9c8fe278c">
+			<when expression="#[vars.clxResponse.Envelope.Body.'UnregisterTokenResponse4.3'.'response-context'.status == &quot;success&quot;&#93;">
+						<ee:transform doc:name="finalResponseMapping" doc:id="f187aa44-62e5-498f-a240-5ca951e7f03d">
+							<ee:message>
+								<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+&#45;&#45;-
+{
+    "IsCustomerService": vars.initialPayload.IsCustomerService,
+    "ActorId": vars.initialPayload.ActorId,
+    "SessionId": vars.initialPayload.SessionId,
+    "AlkUserId": vars.initialPayload.AlkUserId,
+    "PersonNumber": vars.initialPayload.PersonNumber,
+    "AccountNo": vars.initialPayload.AccountNo,
+    "FirstName": vars.initialPayload.FirstName,
+    "LastName": vars.initialPayload.LastName,
+    "RegistrationType": vars.initialPayload.RegistrationType,
+    "RegistrationSuccess": if((vars.clxResponse.Envelope.Body.'UnregisterTokenResponse4.3'.'response-context'.status == "success") and (vars.varRegistrationSuccess == true)) true else false,
+    "Unenrolled": if(vars.clxResponse.Envelope.Body.'UnregisterTokenResponse4.3'.'response-context'.status == "success") true else  false,
+    "TokenDetails": [
+        {
+            "TokenValue": vars.initialPayload.TokenDetails[0&#93;.TokenValue,
+            "TokenType": vars.initialPayload.TokenDetails[0&#93;.TokenType,
+            "CurrentOrg": vars.varOrgName default "",
+            "PreviousOrg": vars.initialPayload.TokenDetails[0&#93;.CurrentOrg,
+            "FNMatchScore": vars.initialPayload.TokenDetails[0&#93;.FNMatchScore,
+            "LNMatchScore": vars.initialPayload.TokenDetails[0&#93;.LNMatchScore,
+            "CombinedMatchScore": vars.initialPayload.TokenDetails[0&#93;.CombinedMatchScore,
+            "NameMatchScoreStatus": vars.initialPayload.TokenDetails[0&#93;.NameMatchScoreStatus,
+            "TwoFAStatus": vars.initialPayload.TokenDetails[0&#93;.TwoFAStatus,
+            "EnrolledAs": vars.initialPayload.TokenDetails[0&#93;.EnrolledAs
+        }
+    &#93;,
+    "Error": if((vars.clxResponse.Envelope.Body.'UnregisterTokenResponse4.3'.'response-context'.status == "success") and (vars.varRegistrationSuccess == true)) false else true,
+    "ErrorMsg":  if((vars.clxResponse.Envelope.Body.'UnregisterTokenResponse4.3'.'response-context'.status == "success") and (vars.varRegistrationSuccess == true)) " " else "Unenrollment Failed" 
+}&#93;&#93;></ee:set-payload>
+							</ee:message>
+						</ee:transform>
+			</when>
+			<otherwise>
+				<ee:transform doc:name="tokenInsertRequest" doc:id="7a69ea43-1f1b-4c77-bf9d-2435331324a4">
+					<ee:message>
+						<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+
+&#45;&#45;-
+{
+    "Token": vars.initialPayload.TokenDetails[0&#93;.TokenValue,  
+    "Action": "Transfer-To-FTF",  
+    "AlkUserId": vars.initialPayload.AlkUserId,  
+    "ActorId": vars.initialPayload.ActorId, 
+    "AccountNo": vars.initialPayload.AccountNo,  
+    "CurrentOrg": "", 
+    "PreviousOrg": vars.initialPayload.TokenDetails[0&#93;.CurrentOrg,  
+    "Status": vars.initialPayload.TokenDetails[0&#93;.Status,  
+    "Reason": "UnEnrollment failed",  
+    "FNMatchScore": vars.initialPayload.TokenDetails[0&#93;.FNMatchScore,
+    "LNMatchScore": vars.initialPayload.TokenDetails[0&#93;.LNMatchScore,  
+    "CombinedMatchScore": vars.initialPayload.TokenDetails[0&#93;.CombinedMatchScore,  
+    "NameMatchScoreStatus": vars.initialPayload.TokenDetails[0&#93;.NameMatchScoreStatus,  
+    "TwoFAStatus": vars.initialPayload.TokenDetails[0&#93;.TwoFAStatus,  
+    "EnrolledAs": vars.initialPayload.TokenDetails[0&#93;.EnrolledAs  
+}
+&#93;&#93;></ee:set-payload>
+					</ee:message>
+					<ee:variables>
+						<ee:set-variable variableName="endpoint"><![CDATA[%dw 2.0
+output application/json
+&#45;&#45;-
+{
+	"path": p('ftCxcDataService.tokenTransferInsert'),
+	"method": "POST"
+}&#93;&#93;></ee:set-variable>
+						<ee:set-variable variableName="clxAddTokenResponse"><![CDATA["Failure"&#93;&#93;></ee:set-variable>
+						<ee:set-variable variableName="clxUnregisterTokenResponse"><![CDATA["Failure"&#93;&#93;></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				<flow-ref doc:name="call tokenInsert-Sub_Flow" doc:id="1d1654da-8993-4d4d-a791-001d54bf4c0f" name="call-FTCXCdatabasecall" />
+				<logger level="INFO" doc:name="After calling tokenTransferInsert endpoint" doc:id="3a806f86-31ad-42fc-905d-e9b232dc2798" message="After calling tokenTransferInsert endpoint" />
+				<ee:transform doc:name="finalResponseMapping" doc:id="017605e3-b8ec-4ee7-963d-df93cd6a984c">
+					<ee:message>
+						<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+&#45;&#45;-
+{
+    "IsCustomerService": vars.initialPayload.IsCustomerService,
+    "ActorId": vars.initialPayload.ActorId,
+    "SessionId": vars.initialPayload.SessionId,
+    "AlkUserId": vars.initialPayload.AlkUserId,
+    "PersonNumber": vars.initialPayload.PersonNumber,
+    "AccountNo": vars.initialPayload.AccountNo,
+    "FirstName": vars.initialPayload.FirstName,
+    "LastName": vars.initialPayload.LastName,
+    "RegistrationType": vars.initialPayload.RegistrationType,
+    "RegistrationSuccess": false,
+    "Unenrolled":  false,
+    "TokenDetails": [
+        {
+            "TokenValue": vars.initialPayload.TokenDetails[0&#93;.TokenValue,
+            "TokenType": vars.initialPayload.TokenDetails[0&#93;.TokenType,
+            "CurrentOrg": vars.initialPayload.TokenDetails[0&#93;.CurrentOrg,
+            "PreviousOrg": vars.initialPayload.TokenDetails[0&#93;.CurrentOrg,
+            "FNMatchScore": vars.initialPayload.TokenDetails[0&#93;.FNMatchScore,
+            "LNMatchScore": vars.initialPayload.TokenDetails[0&#93;.LNMatchScore,
+            "CombinedMatchScore": vars.initialPayload.TokenDetails[0&#93;.CombinedMatchScore,
+            "NameMatchScoreStatus": vars.initialPayload.TokenDetails[0&#93;.NameMatchScoreStatus,
+            "TwoFAStatus": vars.initialPayload.TokenDetails[0&#93;.TwoFAStatus,
+            "EnrolledAs": vars.initialPayload.TokenDetails[0&#93;.EnrolledAs
+        }
+    &#93;,
+    "Error": true,
+    "ErrorMsg":  "Unenrollment Failed" 
+}&#93;&#93;></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+			</otherwise>
+		</choice> [STUDIO] -->
+								<ee:transform doc:name="finalResponseMapping" doc:id="68b741c1-cadf-4009-904d-4df88a72616e" >
+									<ee:message >
+										<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+    "IsCustomerService": vars.initialPayload.IsCustomerService,
+    "ActorId": vars.initialPayload.ActorId,
+    "SessionId": vars.initialPayload.SessionId,
+    "AlkUserId": vars.initialPayload.AlkUserId,
+    "PersonNumber": vars.initialPayload.PersonNumber,
+    "AccountNo": vars.initialPayload.AccountNo,
+    "FirstName": vars.initialPayload.FirstName,
+    "LastName": vars.initialPayload.LastName,
+    "RegistrationType": vars.initialPayload.RegistrationType,
+    "RegistrationSuccess": if((vars.clxResponse.Envelope.Body.'UnregisterTokenResponse4.3'.'response-context'.status == "success") and (vars.varRegistrationSuccess == true)) true else false,
+    "Unenrolled": if(vars.clxResponse.Envelope.Body.'UnregisterTokenResponse4.3'.'response-context'.status == "success") true else  false,
+    "TokenDetails": [
+        {
+            "TokenValue": vars.initialPayload.TokenDetails[0].TokenValue,
+            "TokenType": vars.initialPayload.TokenDetails[0].TokenType,
+            "CurrentOrg": vars.varOrgName default "",
+            "PreviousOrg": vars.initialPayload.TokenDetails[0].CurrentOrg,
+            "FNMatchScore": vars.initialPayload.TokenDetails[0].FNMatchScore,
+            "LNMatchScore": vars.initialPayload.TokenDetails[0].LNMatchScore,
+            "CombinedMatchScore": vars.initialPayload.TokenDetails[0].CombinedMatchScore,
+            "NameMatchScoreStatus": vars.initialPayload.TokenDetails[0].NameMatchScoreStatus,
+            "TwoFAStatus": vars.initialPayload.TokenDetails[0].TwoFAStatus,
+            "EnrolledAs": vars.initialPayload.TokenDetails[0].EnrolledAs
+        }
+    ],
+    "Error": if((vars.clxResponse.Envelope.Body.'UnregisterTokenResponse4.3'.'response-context'.status == "success") and (vars.varRegistrationSuccess == true)) false else true,
+    "ErrorMsg":  if((vars.clxResponse.Envelope.Body.'UnregisterTokenResponse4.3'.'response-context'.status == "success") and (vars.varRegistrationSuccess == true)) " " else "Unenrollment Failed" 
+}]]></ee:set-payload>
+									</ee:message>
+								</ee:transform>
+							</when>
+							<otherwise >
+								<logger level="INFO" doc:name="Before Logger" doc:id="911dfd48-f83e-47dc-aac3-0849a083efee" message='"OrgName Matches with CurrentOrg :: Unregisteration Token Is Failed"' />
+								<ee:transform doc:name="tokenInsertRequest" doc:id="9a9b6008-aad9-40cb-8cd4-3f6aa217cc21" >
+									<ee:message >
+										<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+
+---
+{
+    "Token": vars.initialPayload.TokenDetails[0].TokenValue,  
+    "Action": "Transfer-To-FTF",  
+    "AlkUserId": vars.initialPayload.AlkUserId,  
+    "ActorId": vars.initialPayload.ActorId, 
+    "AccountNo": vars.initialPayload.AccountNo,  
+    "CurrentOrg": "", 
+    "PreviousOrg": vars.initialPayload.TokenDetails[0].CurrentOrg,  
+    "Status": vars.initialPayload.TokenDetails[0].Status,  
+    "Reason": "UnEnrollment failed",  
+    "FNMatchScore": vars.initialPayload.TokenDetails[0].FNMatchScore,
+    "LNMatchScore": vars.initialPayload.TokenDetails[0].LNMatchScore,  
+    "CombinedMatchScore": vars.initialPayload.TokenDetails[0].CombinedMatchScore,  
+    "NameMatchScoreStatus": vars.initialPayload.TokenDetails[0].NameMatchScoreStatus,  
+    "TwoFAStatus": vars.initialPayload.TokenDetails[0].TwoFAStatus,  
+    "EnrolledAs": vars.initialPayload.TokenDetails[0].EnrolledAs  
+}
+
+]]></ee:set-payload>
+									</ee:message>
+									<ee:variables >
+										<ee:set-variable variableName="endpoint" ><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"path": p('ftCxcDataService.tokenTransferInsert'),
+	"method": "POST"
+}]]></ee:set-variable>
+										<ee:set-variable variableName="clxAddTokenResponse" ><![CDATA["Failure"]]></ee:set-variable>
+										<ee:set-variable variableName="clxUnregisterTokenResponse" ><![CDATA["Failure"]]></ee:set-variable>
+									</ee:variables>
+								</ee:transform>
+								<flow-ref doc:name="call tokenInsert-Sub_Flow" doc:id="94cdd402-9780-4033-aad8-53334751b55a" name="call-FTCXCdatabasecall" />
+								<ee:transform doc:name="finalResponseMapping" doc:id="59d28226-8070-41b1-9b2d-30a9e1e31c2c" >
+									<ee:message >
+										<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+    "IsCustomerService": vars.initialPayload.IsCustomerService,
+    "ActorId": vars.initialPayload.ActorId,
+    "SessionId": vars.initialPayload.SessionId,
+    "AlkUserId": vars.initialPayload.AlkUserId,
+    "PersonNumber": vars.initialPayload.PersonNumber,
+    "AccountNo": vars.initialPayload.AccountNo,
+    "FirstName": vars.initialPayload.FirstName,
+    "LastName": vars.initialPayload.LastName,
+    "RegistrationType": vars.initialPayload.RegistrationType,
+    "RegistrationSuccess": false,
+    "Unenrolled":  false,
+    "CurrentOrg": "",
+    "TokenDetails": [
+        {
+            "TokenValue": vars.initialPayload.TokenDetails[0].TokenValue,
+            "TokenType": vars.initialPayload.TokenDetails[0].TokenType,
+            "CurrentOrg": vars.initialPayload.TokenDetails[0].CurrentOrg,
+            "PreviousOrg": vars.initialPayload.TokenDetails[0].CurrentOrg,
+            "FNMatchScore": vars.initialPayload.TokenDetails[0].FNMatchScore,
+            "LNMatchScore": vars.initialPayload.TokenDetails[0].LNMatchScore,
+            "CombinedMatchScore": vars.initialPayload.TokenDetails[0].CombinedMatchScore,
+            "NameMatchScoreStatus": vars.initialPayload.TokenDetails[0].NameMatchScoreStatus,
+            "TwoFAStatus": vars.initialPayload.TokenDetails[0].TwoFAStatus,
+            "EnrolledAs": vars.initialPayload.TokenDetails[0].EnrolledAs
+        }
+    ],
+    "Error": true,
+    "ErrorMsg":  "Unenrollment Failed" 
+}
+
+]]></ee:set-payload>
+									</ee:message>
+								</ee:transform>
+							</otherwise>
+						</choice>
+			</when>
+			<otherwise>
+				<logger level="INFO" doc:name="CurrentOrg Doesnot Match" doc:id="cee3195c-e0ea-4c74-801c-4fb7c377b859" message='"OrgName Dose not Match with CurrentOrg -Proceed to Unregister Token"' />
+						<flow-ref doc:name="call-to-clx-unregiste-token" doc:id="5c13aa1e-3fb3-44a8-a6e2-c7d87eefea6f" name="call-to-clx-unregiste-token" />
+						<choice doc:name="Choice" doc:id="b1b18c4f-a68f-43f8-9df0-6e1526fb313e" >
+							<when expression="#[vars.clxResponse.Envelope.Body.'UnregisterTokenResponse4.3'.'response-context'.status == &quot;success&quot;]" >
+								<flow-ref doc:name="Tokensub_Flow" doc:id="b4c48bb8-5308-444c-a130-cc89287ac68f" name="Tokensub_Flow" />
+								<ee:transform doc:name="finalResponseMapping" doc:id="3b8a97ac-d3b0-4956-89ba-872d6f500e0b" >
+									<ee:message >
+										<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+    "IsCustomerService": vars.initialPayload.IsCustomerService,
+    "ActorId": vars.initialPayload.ActorId,
+    "SessionId": vars.initialPayload.SessionId,
+    "AlkUserId": vars.initialPayload.AlkUserId,
+    "PersonNumber": vars.initialPayload.PersonNumber,
+    "AccountNo": vars.initialPayload.AccountNo,
+    "FirstName": vars.initialPayload.FirstName,
+    "LastName": vars.initialPayload.LastName,
+    "RegistrationType": vars.initialPayload.RegistrationType,
+    "RegistrationSuccess": if((vars.clxResponse.Envelope.Body.'UnregisterTokenResponse4.3'.'response-context'.status == "success") and (vars.varRegistrationSuccess == true)) true else false,
+    "Unenrolled": if(vars.clxResponse.Envelope.Body.'UnregisterTokenResponse4.3'.'response-context'.status == "success") true else  false,
+    "TokenDetails": [
+        {
+            "TokenValue": vars.initialPayload.TokenDetails[0].TokenValue,
+            "TokenType": vars.initialPayload.TokenDetails[0].TokenType,
+            "CurrentOrg": vars.varOrgName default "",
+            "PreviousOrg": vars.initialPayload.TokenDetails[0].CurrentOrg,
+            "FNMatchScore": vars.initialPayload.TokenDetails[0].FNMatchScore,
+            "LNMatchScore": vars.initialPayload.TokenDetails[0].LNMatchScore,
+            "CombinedMatchScore": vars.initialPayload.TokenDetails[0].CombinedMatchScore,
+            "NameMatchScoreStatus": vars.initialPayload.TokenDetails[0].NameMatchScoreStatus,
+            "TwoFAStatus": vars.initialPayload.TokenDetails[0].TwoFAStatus,
+            "EnrolledAs": vars.initialPayload.TokenDetails[0].EnrolledAs
+        }
+    ],
+    "Error": if((vars.clxResponse.Envelope.Body.'UnregisterTokenResponse4.3'.'response-context'.status == "success") and (vars.varRegistrationSuccess == true)) false else true,
+    "ErrorMsg":  if((vars.clxResponse.Envelope.Body.'UnregisterTokenResponse4.3'.'response-context'.status == "success") and (vars.varRegistrationSuccess == true)) " " else "Unenrollment Failed" 
+}]]></ee:set-payload>
+									</ee:message>
+								</ee:transform>
+							</when>
+							<otherwise >
+								<ee:transform doc:name="tokenInsertRequest" doc:id="3c05cdfa-6a90-4575-b94f-ff86daba2cc3" >
+									<ee:message >
+										<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+
+---
+{
+    "Token": vars.initialPayload.TokenDetails[0].TokenValue,  
+    "Action": "Transfer-To-FTF",  
+    "AlkUserId": vars.initialPayload.AlkUserId,  
+    "ActorId": vars.initialPayload.ActorId, 
+    "AccountNo": vars.initialPayload.AccountNo,  
+    "CurrentOrg": "", 
+    "PreviousOrg": vars.initialPayload.TokenDetails[0].CurrentOrg,  
+    "Status": vars.initialPayload.TokenDetails[0].Status,  
+    "Reason": "UnEnrollment failed",  
+    "FNMatchScore": vars.initialPayload.TokenDetails[0].FNMatchScore,
+    "LNMatchScore": vars.initialPayload.TokenDetails[0].LNMatchScore,  
+    "CombinedMatchScore": vars.initialPayload.TokenDetails[0].CombinedMatchScore,  
+    "NameMatchScoreStatus": vars.initialPayload.TokenDetails[0].NameMatchScoreStatus,  
+    "TwoFAStatus": vars.initialPayload.TokenDetails[0].TwoFAStatus,  
+    "EnrolledAs": vars.initialPayload.TokenDetails[0].EnrolledAs  
+}
+
+]]></ee:set-payload>
+									</ee:message>
+									<ee:variables >
+										<ee:set-variable variableName="endpoint" ><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"path": p('ftCxcDataService.tokenTransferInsert'),
+	"method": "POST"
+}]]></ee:set-variable>
+										<ee:set-variable variableName="clxAddTokenResponse" ><![CDATA["Failure"]]></ee:set-variable>
+										<ee:set-variable variableName="clxUnregisterTokenResponse" ><![CDATA["Failure"]]></ee:set-variable>
+									</ee:variables>
+								</ee:transform>
+								<flow-ref doc:name="call tokenInsert-Sub_Flow" doc:id="2269d7d3-5374-4107-be76-a644f9a5542e" name="call-FTCXCdatabasecall" target="TokenInsertRes"/>
+								<logger level="INFO" doc:name="After calling tokenTransferInsert endpoint" doc:id="c107029f-e105-45e7-9d0f-5eda53d9ea28" message="After calling tokenTransferInsert endpoint" />
+								<ee:transform doc:name="finalResponseMapping" doc:id="e0d87f95-5fae-4568-8b9e-1b682026d20f" >
+									<ee:message >
+										<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+    "IsCustomerService": vars.initialPayload.IsCustomerService,
+    "ActorId": vars.initialPayload.ActorId,
+    "SessionId": vars.initialPayload.SessionId,
+    "AlkUserId": vars.initialPayload.AlkUserId,
+    "PersonNumber": vars.initialPayload.PersonNumber,
+    "AccountNo": vars.initialPayload.AccountNo,
+    "FirstName": vars.initialPayload.FirstName,
+    "LastName": vars.initialPayload.LastName,
+    "RegistrationType": vars.initialPayload.RegistrationType,
+    "RegistrationSuccess": false,
+    "Unenrolled":  false,
+    "CurrentOrg": "",
+    "TokenDetails": [
+        {
+            "TokenValue": vars.initialPayload.TokenDetails[0].TokenValue,
+            "TokenType": vars.initialPayload.TokenDetails[0].TokenType,
+            "CurrentOrg": vars.initialPayload.TokenDetails[0].CurrentOrg,
+            "PreviousOrg": vars.initialPayload.TokenDetails[0].CurrentOrg,
+            "FNMatchScore": vars.initialPayload.TokenDetails[0].FNMatchScore,
+            "LNMatchScore": vars.initialPayload.TokenDetails[0].LNMatchScore,
+            "CombinedMatchScore": vars.initialPayload.TokenDetails[0].CombinedMatchScore,
+            "NameMatchScoreStatus": vars.initialPayload.TokenDetails[0].NameMatchScoreStatus,
+            "TwoFAStatus": vars.initialPayload.TokenDetails[0].TwoFAStatus,
+            "EnrolledAs": vars.initialPayload.TokenDetails[0].EnrolledAs
+        }
+    ],
+    "Error": true,
+    "ErrorMsg":  "Unenrollment Failed" 
+}
+
+]]></ee:set-payload>
+									</ee:message>
+								</ee:transform>
+							</otherwise>
+						</choice>
+			</otherwise>
+		</choice>
+			</when>
+			<otherwise >
+				<ee:transform doc:name="GetCXCOrgName Request" doc:id="a6a32cd6-f5d0-46d3-bc48-0dcd47aa01f2" >
+					<ee:message >
+						<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+ 
+---
+    {
+        OrgID: p('clx.org')
+    }
+
+]]></ee:set-payload>
+					</ee:message>
+					<ee:variables >
+						<ee:set-variable variableName="endpoint" ><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"path": p('ftCxcDataService.getOrgName'),
+	"method": "POST"
+}]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				<flow-ref doc:name="FTCXCdatabasecall" doc:id="af9608e0-7c77-4da7-aa9c-9414cd7539d4" name="call-FTCXCdatabasecall" />
+				<ee:transform doc:name="Construct CXC-insert Token Transfer request" doc:id="bad88a60-0b89-4071-8f1c-98f87d783995">
+					<ee:message>
+						<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+
+---
+{
+    "Token": vars.initialPayload.TokenDetails[0].TokenValue,  
+    "Action": "",  
+    "AlkUserId": vars.initialPayload.AlkUserId,  
+    "ActorId": vars.initialPayload.ActorId default "", 
+    "AccountNo": vars.initialPayload.AccountNo default "",  
+    "CurrentOrg": vars.initialPayload.CurrentOrg, 
+    "PreviousOrg": vars.initialPayload.TokenDetails[0].CurrentOrg, 
+    "Reason": if(vars.limitResponse.AllowTransaction == false) "Token transfer limit exceeded" else null,  
+    "FNMatchScore": vars.initialPayload.TokenDetails[0].FNMatchScore,
+    "LNMatchScore": vars.initialPayload.TokenDetails[0].LNMatchScore,  
+    "CombinedMatchScore": vars.initialPayload.TokenDetails[0].CombinedMatchScore,  
+    "NameMatchScoreStatus": vars.initialPayload.TokenDetails[0].NameMatchScoreStatus,  
+    "TwoFAStatus": vars.initialPayload.TokenDetails[0].TwoFAStatus,  
+    "EnrolledAs": vars.initialPayload.TokenDetails[0].EnrolledAs  
+}]]></ee:set-payload>
+					</ee:message>
+					<ee:variables>
+						<ee:set-variable variableName="endpoint"><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"path": p('ftCxcDataService.tokenTransferInsert'),
+	"method": "POST"
+}]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				<logger level="INFO" doc:name='Before TokenInsetion' doc:id="b38458f5-ebb2-439b-9339-014a138775c2" message='"Before calling TokenInsert subFlow"'/>
+				<flow-ref doc:name="call tokenInsert-Sub_Flow" doc:id="1d73fd48-f7e4-4930-b641-068ea36f0fb0" name="call-FTCXCdatabasecall" target="TokenInsertRes" />
+				<logger level="INFO" doc:name="AfterTokenInsertion" doc:id="fdd0e093-af52-4112-8025-950f4357b65c" message='"After calling TokenInsert subFlow"'/>
+				<ee:transform doc:name="finalResponseMapping" doc:id="433b9815-64a0-4f36-b2cb-211d0bd0375e">
+					<ee:message>
+						<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+    "IsCustomerService": vars.initialPayload.IsCustomerService,
+    "ActorId": vars.initialPayload.ActorId,
+    "SessionId": vars.initialPayload.SessionId,
+    "AlkUserId": vars.initialPayload.AlkUserId,
+    "PersonNumber": vars.initialPayload.PersonNumber,
+    "AccountNo": vars.initialPayload.AccountNo,
+    "FirstName": vars.initialPayload.FirstName,
+    "LastName": vars.initialPayload.LastName,
+    "RegistrationType": vars.initialPayload.RegistrationType,
+    "RegistrationSuccess": false,
+    "Unenrolled":  false,
+    "TokenDetails": [
+        {
+            "TokenValue": vars.initialPayload.TokenDetails[0].TokenValue,
+            "TokenType": vars.initialPayload.TokenDetails[0].TokenType,
+            "CurrentOrg": vars.initialPayload.TokenDetails[0].CurrentOrg,
+            "PreviousOrg": vars.initialPayload.TokenDetails[0].CurrentOrg,
+            "FNMatchScore": vars.initialPayload.TokenDetails[0].FNMatchScore,
+            "LNMatchScore": vars.initialPayload.TokenDetails[0].LNMatchScore,
+            "CombinedMatchScore": vars.initialPayload.TokenDetails[0].CombinedMatchScore,
+            "NameMatchScoreStatus": vars.initialPayload.TokenDetails[0].NameMatchScoreStatus,
+            "TwoFAStatus": vars.initialPayload.TokenDetails[0].TwoFAStatus,
+            "EnrolledAs": vars.initialPayload.TokenDetails[0].EnrolledAs
+        }
+    ],
+    "Error": if (vars.initialPayload.UsageType == "FailureAudit")false else if (vars.limitResponse.AllowTransaction == false) true else false,
+    "ErrorMsg": if (vars.initialPayload.UsageType == "FailureAudit") "FailureAudit"  else "Token transfer limit exceeded"
+}
+
+
+
+]]></ee:set-payload>
+					</ee:message>
+					<ee:variables >
+						<ee:set-variable variableName="statusCode" ><![CDATA[403]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				<logger level="INFO" doc:name="End logger" doc:id="b337917d-9acc-4735-8278-e4bc66754219" message='"Usage Type is not TokenTransfer -  End of the flow"' />
+			</otherwise>
+		</choice>
+		<flow-ref doc:name="app-debug-logging" doc:id="96308f33-0aa8-4e11-8bb4-ef1993b5c058" name="app-debug-logging" />
+		<async doc:name="Async - End of the flow" doc:id="3fdfa9be-ec74-4d32-9f53-3dd52423f84e" >
+			<ee:transform doc:name="set log variables" doc:id="091c64bb-c49b-4c80-b519-1a641bc1fead" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["End of flow : "  ++ (flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="0cbef6ed-ea41-467e-8925-e4f2726530d5" name="common-logger" />
+		</async>
+		
+</sub-flow>
+	<sub-flow name="call-FTCXCdatabasecall" doc:id="31414cea-6245-4fcf-baf7-f9308e3b967b" >
+		<logger level="DEBUG" doc:name="Before FTCXC endpoint" doc:id="407bae93-40c9-4d81-bdad-3bb93f44b32c" message='#["Before FTCXC call"]' />
+		<http:request method="#[vars.endpoint.method]" doc:name="Request to FTCXCDataService" doc:id="2c195f25-ef20-4bec-bca2-77af1c4b4e3b" config-ref="FTCXCDataService_Request_configuration" path="#[vars.endpoint.path]" sendCorrelationId="ALWAYS">
+			<http:headers ><![CDATA[#[output application/java
+---
+{
+	"Content-Type" : "application/json;charset=UTF-8"
+}]]]></http:headers>
+		</http:request>
+		<logger level="DEBUG" doc:name="After FTCXC endpoint" doc:id="abaff1e5-3f36-443e-b913-4af408471f88" message='#[%dw 2.0&#10;output application/json&#10;---&#10;payload]' />
+	</sub-flow>
+	<sub-flow name="Tokensub_Flow" doc:id="8926dabf-84b0-40e2-8f38-00705abb6cd5" >
+		<logger level="INFO" doc:name="Logger" doc:id="05b7682f-baca-4ee4-9311-febf4823730e" message='#[payload]'/>
+		<ee:transform doc:name="requesttoAddToken" doc:id="8dd5270e-ca49-458d-8e2d-1bb779ca756c">
+					<ee:message>
+						<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+var personNumber = vars.initialPayload.PersonNumber default ""
+var memberIdentificationNumber = vars.initialPayload.MemberIdentificationNumber default ""
+---
+if ( vars.initialPayload.RegistrationType == "Add" ) {
+	"IsCustomerService": vars.initialPayload.IsCustomerService,
+	"ActorId": vars.initialPayload.ActorId,
+	"SessionId": vars.initialPayload.SessionId,
+	"AlkUserId": vars.initialPayload.AlkUserId,
+	"FirstName": vars.initialPayload.FirstName,
+	"LastName": vars.initialPayload.LastName,
+	"TokenValue": vars.initialPayload.TokenDetails[0].TokenValue,
+	"TokenType": vars.initialPayload.TokenDetails[0].TokenType,
+	"Error": false,
+	"AccountNumber": vars.initialPayload.AccountNo,
+	"PersonNumber": if ( personNumber != null and personNumber != "" ) personNumber else null,
+}
+else 
+
+
+{
+	"IsCustomerService": vars.initialPayload.IsCustomerService,
+	"ActorId": vars.initialPayload.ActorId,
+	"SessionId": vars.initialPayload.SessionId,
+	"AlkUserId": vars.initialPayload.AlkUserId,
+	"PersonNumber": if ( personNumber != null and personNumber != "" ) personNumber else null,
+	"AccountNo": vars.initialPayload.AccountNo,
+	"FirstName": vars.initialPayload.FirstName,
+	"LastName": vars.initialPayload.LastName,
+	"RegistrationTokenList": [{
+		"TokenValue": vars.initialPayload.TokenDetails[0].TokenValue,
+		"TokenType": vars.initialPayload.TokenDetails[0].TokenType
+	}]
+}
+
+]]></ee:set-payload>
+					</ee:message>
+					<ee:variables>
+					</ee:variables>
+				</ee:transform>
+		<choice doc:name="route to Add or Register Token" doc:id="9872d6ac-e75f-470d-b50c-207acf8edb58">
+					<when expression='#[vars.initialPayload.RegistrationType == "Add"]'>
+						<logger level="INFO" doc:name="Logger" doc:id="2ce1064f-395f-4bdc-9ab3-4ec36dce042a" message='"Before calling Add token Sub flow"' />
+						<logger level="INFO" doc:name="Before calling addToken flow" doc:id="0bcb5247-2612-4b3f-a5f5-a4ff05894a6c" message="#[payload]" />
+						<flow-ref doc:name="call-p2pAddToken" doc:id="db89d506-505e-4bd0-afb8-544a944cd497" name="p2pAddToken" target="AddTokenRes"/>
+						<logger level="INFO" doc:name="After  Calling AddToken flow" doc:id="0a71ef16-592d-4baf-b109-05438aec7f27" message="#[payload]" />
+						<logger level="INFO" doc:name="After  Calling AddToken flow" doc:id="4c1007a0-0228-466c-aa90-32ef1379abf8" message='"After  Calling AddToken flow"' />
+				<ee:transform doc:name="varRegistrationSuccess" doc:id="f8b0b6b7-e393-4353-802e-3a7e8d664a9c" >
+					<ee:message />
+					<ee:variables >
+						<ee:set-variable variableName="varRegistrationSuccess" ><![CDATA[%dw 2.0
+output application/json
+---
+ if(vars.AddTokenRes.Error == false )true else false]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+					</when>
+					<otherwise>
+						<logger level="INFO" doc:name="Logger" doc:id="0fc35281-e780-4ab7-ac91-b08c2d221daa" message='"Before calling RegisterToken flow"' />
+						<logger level="INFO" doc:name="Before calling RegisterToken flow" doc:id="163e5ee4-90fd-4662-96b2-95eb79382132" message="#[payload]" />
+						<flow-ref doc:name="call-P2PRegisterTokenFlow" doc:id="7685f153-476c-470c-b2f8-a6a1b6846921" name="P2PRegisterTokenFlow" target="RegisterTokenRes"/>
+						<logger level="INFO" doc:name="After  Calling RegisterToken flow" doc:id="bfcf0d90-16eb-49b6-818c-99d404d40f77" message="#[payload]" />
+						<logger level="INFO" doc:name="After  Calling RegisterToken flow" doc:id="e0a795d4-5a22-4435-92e1-4245952171cf" message='"After  Calling RegisterToken flow"' />
+				<ee:transform doc:name="varRegistrationSuccess" doc:id="1e8a42e9-b0dd-474f-8ee8-1f6652d35191" >
+					<ee:message >
+					</ee:message>
+					<ee:variables >
+						<ee:set-variable variableName="varRegistrationSuccess" ><![CDATA[%dw 2.0
+output application/json
+---
+  if( sizeOf(vars.RegisterTokenRes.RegistrationTokenList filter ((token) -> token.RegistrationSuccess == true)) > 0) true else false
+ ]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+					</otherwise>
+				</choice>
+		<logger level="INFO" doc:name="Logger" doc:id="d0a95647-2be4-4475-9cf2-1650385280a1" message='#["Add/Register Token call successfully completed and Insterting Token "]' />
+		<choice doc:name="Choice" doc:id="f297cb94-5b2d-4fa6-ab9a-5cb151a76627" >
+			<when expression="#[vars.getOrgNameRes.OrgName == vars.initialPayload.TokenDetails[0].CurrentOrg]">
+				<ee:transform doc:name="Construct TokenTransfer Update request" doc:id="da2d65fd-9693-4943-b1a6-7dbb4b0c386e">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+
+---
+{
+    "Id": vars.TokenInsertRes.Id,    
+    "CurrentOrg": if(vars.varRegistrationSuccess == true) vars.varOrgName else "",
+    "Reason": if(vars.varRegistrationSuccess == true) "" else "Registration Failed"
+    }]]></ee:set-payload>
+			</ee:message>
+			<ee:variables>
+				<ee:set-variable variableName="endpoint"><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"path": p('ftCxcDataService.TokenTransferUpdate'),
+	"method": "PUT"
+}]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+				<flow-ref doc:name="call-TokenTransferUpdate" doc:id="6c1b5e62-87d8-4d07-8e96-d66ec3a11c3a" name="call-FTCXCdatabasecall" />
+			</when>
+			<otherwise >
+				<ee:transform doc:name="token transfer insert Request" doc:id="e623904c-e710-4089-b110-6c422945e809">
+					<ee:message>
+						<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+
+---
+{
+    "Token": vars.initialPayload.TokenDetails[0].TokenValue,  
+    "Action": "Transfer-To-FTF",
+    "AlkUserId": vars.initialPayload.AlkUserId,  
+    "ActorId": vars.initialPayload.ActorId, 
+    "AccountNo": vars.initialPayload.AccountNo,  
+    "CurrentOrg": vars.varOrgName,
+    "PreviousOrg": vars.initialPayload.TokenDetails[0].CurrentOrg,
+    "Status":vars.initialPayload.TokenDetails[0].Status,
+    "Reason": "",  
+    "FNMatchScore": vars.initialPayload.TokenDetails[0].FNMatchScore,
+    "LNMatchScore": vars.initialPayload.TokenDetails[0].LNMatchScore,  
+    "CombinedMatchScore": vars.initialPayload.TokenDetails[0].CombinedMatchScore,  
+    "NameMatchScoreStatus": vars.initialPayload.TokenDetails[0].NameMatchScoreStatus,  
+    "TwoFAStatus": vars.initialPayload.TokenDetails[0].TwoFAStatus,  
+    "EnrolledAs": vars.initialPayload.TokenDetails[0].EnrolledAs  
+}]]></ee:set-payload>
+					</ee:message>
+					<ee:variables>
+						<ee:set-variable variableName="endpoint"><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"path": p('ftCxcDataService.tokenTransferInsert'),
+	"method": "POST"
+}]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				<flow-ref doc:name="call- tokenInsert-Sub_Flow" doc:id="77135354-0089-45d0-9ab6-fc5c0e298e73" name="call-FTCXCdatabasecall" />
+			</otherwise>
+		</choice>
+		<logger level="INFO" doc:name="Logger" doc:id="a403f00a-4217-4f83-9a1a-92cf9b526027" message='"After calling Inserting token flow"'/>
+	</sub-flow>
+	<sub-flow name="call-to-clx-unregiste-token" doc:id="ebd775d8-8f01-4770-95da-38e373fc24ed" >
+		<ee:transform doc:name="clxRequest" doc:id="2bb39b54-d244-4a49-9ac4-5a300bba5d5f" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/xml writeDeclaration=false
+ns soapenv http://schemas.xmlsoap.org/soap/envelope/
+ns rel http://clearxchange.com/release4_0
+ns xenc http://www.w3.org/2001/04/xmlenc#
+ns ns1 http://www.w3.org/2000/09/xmldsig#
+ns ns0 http://clearxchange.com/release4_0
+
+var requestContext = {
+  actor: {
+    organizationId: p('clx.org'),
+    isCustomerService: true,
+    actorId: vars.initialPayload.ActorId
+  },
+  requestId: uuid()
+}
+var rawToken = vars.initialPayload.TokenDetails[0].TokenValue
+
+---
+
+  soapenv#Envelope @("xmlns:rel": rel): {
+    soapenv#Header: {},
+    soapenv#Body: {
+      ns0#'UnregisterTokenRequest4.3' @("xmlns:xenc":xenc,"xmlns:ns1":ns1): {
+      	 ns0#'request-context': {
+          ns0#actor: {
+            ns0#'organization-id': requestContext.actor.organizationId,
+            ns0#'is-customer-service': requestContext.actor.isCustomerService,
+            ns0#'actor-id': requestContext.actor.actorId
+          },
+          ns0#'request-id': requestContext.requestId
+        },
+        ns0#'raw-token': rawToken
+      }
+    }
+  }
+
+]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<logger level="INFO" doc:name="Logger" doc:id="810b4cc6-85ad-4049-a7f9-51380af91e12" message='"Before calling CLX- UnregisterToken Subflow"'/>
+		<logger level="INFO" doc:name="calling CLX endpoint" doc:id="de4a9474-bf36-413e-aa31-f071d9e6dd8f" message="#[%dw 2.0&#10;output application/xml&#10;---&#10;payload]" />
+		<http:request method="POST" doc:name="call clx endpoint" doc:id="d0c5bc1f-2409-4b49-85e9-5811d7e5e193" config-ref="CLX_HTTP_Request_configuration" path="${clx.path}" sendCorrelationId="ALWAYS" >
+			<http:headers ><![CDATA[#[{
+	"Content-Type" : "text/xml;charset=UTF-8"
+}]]]></http:headers>
+			<http:response-validator >
+				<http:success-status-code-validator values="200..505" />
+			</http:response-validator>
+		</http:request>
+		<logger level="INFO" doc:name="after calling CLX endpoint" doc:id="20f3bae9-df4f-416c-82d4-6665be8a79a0" message="#[%dw 2.0&#10;output application/json&#10;---&#10;payload]" />
+		<logger level="INFO" doc:name="Logger" doc:id="385ceae7-2f30-4bb7-be2c-0335d9265592" message='"After calling CLX- UnregisterToken Subflow"'/>
+		<ee:transform doc:name="clxResponse" doc:id="0b87024f-65af-478c-9193-d7f131929651" >
+			<ee:message />
+			<ee:variables >
+				<ee:set-variable variableName="clxResponse" ><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+	</sub-flow>
+</mule>

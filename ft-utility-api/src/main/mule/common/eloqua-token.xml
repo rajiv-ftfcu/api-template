@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core" xmlns:http="http://www.mulesoft.org/schema/mule/http"
+	xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd">
+	<sub-flow name="eloqua-get-token-sub-flow" doc:id="11c1573f-1561-4058-8136-a339dec3ffe2" >
+		<http:request method="POST" doc:name="Request" doc:id="f6857e9f-9a8b-4e6e-aafd-83a6ccd8be0d" path="${EloquaPreApproval.token.endpoint}" config-ref="Eloqua_Token_HTTP_Request_configuration">
+			<http:body ><![CDATA[#[%dw 2.0
+output application/x-www-form-urlencoded
+---
+{
+	grant_type:'client_credentials',
+    client_id: p('Eloqua.token.client.id'),
+    scope:'FTFCUAPI',
+    client_secret: p('Eloqua.token.client.secret')
+}]]]></http:body>
+		</http:request>
+		<logger level="INFO" doc:name="Logger" doc:id="13e5d473-9524-4417-8459-ac7c41a1fe2d" message="Eloqua Token Response: #[payload]" />
+		<ee:transform doc:name="Transform Message" doc:id="d3c11402-45ea-433c-a6c1-69ec0a8184ed" >
+			<ee:message />
+			<ee:variables >
+				<ee:set-variable variableName="bearerToken" ><![CDATA[if(isEmpty(payload.access_token)) '' else 'Bearer ' ++ payload.access_token]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<logger level="INFO" doc:name="Logger" doc:id="f6e10d41-66bc-4c70-9942-74425802a7f5" message="Eloqua token: #[vars.bearerToken]" />
+	</sub-flow>
+</mule>

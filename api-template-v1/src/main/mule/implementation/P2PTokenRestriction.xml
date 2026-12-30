@@ -1,0 +1,1112 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:db="http://www.mulesoft.org/schema/mule/db"
+	xmlns:http="http://www.mulesoft.org/schema/mule/http"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+http://www.mulesoft.org/schema/mule/db http://www.mulesoft.org/schema/mule/db/current/mule-db.xsd">
+	<sub-flow name="P2PTokenRestrictionFlow"
+		doc:id="e0262b28-9b41-4461-9efd-fd0db27b966f">
+		<async doc:name="Async - Start of the flow" doc:id="42556f48-2871-401d-8016-b39b911f982c">
+			<ee:transform doc:name="set log variables" doc:id="85fff4f7-471c-4338-b672-8070c1334c50">
+				<ee:message />
+				<ee:variables>
+					<ee:set-variable variableName="logmessage"><![CDATA["start of the Flow"]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime"><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus"><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="84171101-5a2b-4c46-b261-d9dd3c527128" name="common-logger" />
+		</async>
+		<ee:transform doc:name="debug logging variables" doc:id="8d00349a-de0a-4ae0-ab48-dd193cf704fb">
+				<ee:message />
+				<ee:variables>
+					<ee:set-variable variableName="requestPayload"><![CDATA[payload]]></ee:set-variable>
+					<ee:set-variable variableName="logmessage"><![CDATA["Invoking the flow:  " ++ (flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime"><![CDATA[now() >> 'PST']]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+		<logger level="INFO" doc:name="Logger"
+			doc:id="e48a0722-08f8-434c-8a8d-b471a61dd268" message="Request Recieved"/>
+		<set-variable value="#[payload]" doc:name="initialPayload" doc:id="e8e04613-eac6-463c-8ba1-3b4ca59f03dc" variableName="initialPayload"/>
+		<ee:transform doc:name="statusMessage" doc:id="61cd42de-b8dd-4089-9665-c9d84edce0b1">
+					<ee:message>
+					</ee:message>
+					<ee:variables>
+				<ee:set-variable variableName="inputValidation" ><![CDATA[
+//if ((vars.inputValidation joinBy  "") == "true")"Invalid TokenType and TokenValue Combination"  else if  ((vars.phoneValidation joinBy  "") == "true")"Token value doestnot match the pattern" else "Invalid TokenType and TokenValue Combination and Token value doestnot match the pattern"
+
+%dw 2.0
+import * from dw::core::Strings
+output application/json
+
+
+fun isPhone(token) = token.TokenValue matches /^\(?[+]?([0-9]{3})\)?[-. ]?([0-9]{3})[-. ]?([0-9]{4})$/
+fun isEmail(token) = token.TokenValue matches /^[\w\-\.\+]+\@[a-zA-Z0-9\.\-]+\.[a-zA-z0-9]{2,4}$/
+
+---
+vars.initialPayload.TokenList map (token) -> 
+    if (isPhone(token) == false and isEmail(token) == false) 
+        {
+            Error: true,           
+            ErrorDesc: "/TokenList/0/TokenValue does not match pattern"
+        }
+    else if (isPhone(token) and token.TokenType != "P") 
+        {
+            Error: true,          
+            ErrorDesc: "Invalid TokenType and TokenValue Combination"
+        }
+    else if (isEmail(token) and token.TokenType != "E") 
+        {
+            Error: true,           
+            ErrorDesc: "Invalid TokenType and TokenValue Combination"
+        }
+    else 
+        {
+            Error: false,           
+            ErrorDesc: null
+        }
+ ]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+		<choice doc:name="Choice" doc:id="506987bd-645d-4a72-8f07-ad01e332b529" >
+			<when expression='#[((vars.inputValidation.Error joinBy  "") == "true")]'>
+				<set-variable value="422" doc:name="setStatusCode" doc:id="2777da4c-9940-4ef0-873d-0e43cae3fe4e" variableName="statusCode" />
+				<raise-error doc:name="Raise error" doc:id="88183725-3122-464a-91e5-f1374e6d3657" type="APP:BAD_REQUEST" description='#[(vars.inputValidation.ErrorDesc joinBy " ")]' />
+			</when>
+		</choice>
+		<ee:transform doc:name="FTCXCDataserviceRequest" doc:id="acce7b54-7e5b-45d8-837c-21dc518984d6">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+        "ALKMemberId": vars.initialPayload.AlkUserId,
+       
+
+    }]]></ee:set-payload>
+			</ee:message>
+			<ee:variables>
+				<ee:set-variable variableName="endpoint"><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"path": p('ftCxcDataService.getByALKMemberIdPath'),
+	"method": "POST"
+}]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<flow-ref doc:name="call-FTCXCdbcall" doc:id="1d6f932d-06f0-4ac7-a7e4-0244dcc07858" name="call-FTCXCdbcall" target="getCustomerInfoRes"/>
+		<ee:transform doc:name="varCustomerId" doc:id="765b63e2-e9a0-4a55-83b2-99fda4bbb2ab">
+			<ee:message />
+			<ee:variables>
+				<ee:set-variable variableName="customerId"><![CDATA[%dw 2.0
+output application/json
+---
+vars.getCustomerInfoRes.CXCCustomerID
+]]></ee:set-variable>
+				<ee:set-variable variableName="varMemberName" ><![CDATA[%dw 2.0
+output application/json
+---
+vars.getCustomerInfoRes.FirstName as String ++ " " ++ vars.getCustomerInfoRes.LastName as String
+]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<choice doc:name="checking for Restrict or unRestrict Action" doc:id="fac39751-ede6-48d1-b415-fd1fb3ee59a9" >
+			<when expression='#[(vars.initialPayload.ActionLevel == "Token") and (vars.initialPayload.Action == "Restrict")]'>
+				<logger level="INFO" doc:name="Logger" doc:id="da73e4db-6219-44d2-a4b3-c4c35b4fb9f5" message='#["Before calling DeletePaymentProfileRequest"]' />
+				<flow-ref doc:name="call-clx-to Unenroll token" doc:id="abdcb7d7-c7c4-48cb-bb95-34ef94772a44" name="P2P-deletePayment-clxRequest" target="clxResponse"/>
+				<choice doc:name="Choice" doc:id="4873b400-e545-4d23-88f1-a68fe6cfe728">
+					<when expression='#[vars.clxResponse.Envelope.Body."DeletePaymentProfileResponse4.2"."response-context".status == "success"]'>
+						<flow-ref doc:name="FTCXCTokenUnenrollSub_Flow" doc:id="964f68d7-83c0-4459-98e9-30e57c8655b6" name="FTCXCTokenUnenrollSub_Flow" />
+						<logger level="INFO" doc:name="Logger" doc:id="113f23cb-cfb7-4242-9c75-c5533afa29f9" message='#["ActionType-Restrict and ActionLevel Token :: Before calling restrict token in P2P database."]'/>
+						<flow-ref doc:name="P2P-restrictTokenRequest-clxRequest" doc:id="db6d2e52-c466-4d2d-941a-ac7561e1251a" name="P2P-restrictTokenRequest-clxRequest"/>
+						<ee:transform doc:name="restrictTokenReponse" doc:id="faebe0d9-c528-41f3-9e73-2986845b8268">
+							<ee:message>
+							</ee:message>
+							<ee:variables >
+								<ee:set-variable variableName="clxResponse" ><![CDATA[%dw 2.0
+output application/json
+---
+payload..payload [0]]]></ee:set-variable>
+							</ee:variables>
+						</ee:transform>
+						<!-- [STUDIO:"Logger"]<logger level="INFO" doc:name="Logger" doc:id="3baceaf4-7d83-45b7-8973-3a5414986b7a" message="#[vars.clxResponse&#93;"/> [STUDIO] -->
+						<ee:transform doc:name="varPersonNumber" doc:id="5dc86141-9ce6-4981-b730-6fac9e25b66e">
+					<ee:message>
+					</ee:message>
+					<ee:variables>
+						<ee:set-variable variableName="varPersonNumber"><![CDATA[vars.initialPayload.PersonNumber]]></ee:set-variable>
+						<ee:set-variable variableName="varToken"><![CDATA[vars.initialPayload.TokenList[0].TokenValue]]></ee:set-variable>
+								<ee:set-variable variableName="error" ><![CDATA[%dw 2.0
+output application/java
+---
+ if ((vars.clxResponse.Envelope.Body."RestrictTokenResponse4.2"."response-context".status != "success") ) true else false
+]]></ee:set-variable>
+								<ee:set-variable variableName="errorCode" ><![CDATA[%dw 2.0
+output application/json
+---
+ if ((vars.clxResponse.Envelope.Body."RestrictTokenResponse4.2" != null) and (vars.clxResponse.Envelope.Body."RestrictTokenResponse4.2"."response-context".status != "success")) vars.clxResponse.Envelope.Body."RestrictTokenResponse4.2"."response-context"."failure-reason-code"
+
+        else null]]></ee:set-variable>
+								<ee:set-variable variableName="errorDes" ><![CDATA[%dw 2.0
+output application/json
+---
+ if ((vars.clxResponse.Envelope.Body."RestrictTokenResponse4.2" != null) and (vars.clxResponse.Envelope.Body."RestrictTokenResponse4.2"."response-context".status != "success") )
+            vars.clxResponse.Envelope.Body."RestrictTokenResponse4.2"."response-context"."failure-reason-description"
+        else null]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+						<async doc:name="Async" doc:id="276616c6-bb83-4f44-ab35-77dffe7cbf2a" >
+							<flow-ref doc:name="call-Email/member/payment-Subflow" doc:id="0fcc53ce-dc49-4c14-b6b2-b937e1d86dd7" name="P2P-Email-member-payment-Subflow" />
+						</async>
+					</when>
+					<otherwise >
+						<ee:transform doc:name="Error" doc:id="f06c9484-3904-4e1a-9718-d18342695e6f" >
+							<ee:message />
+							<ee:variables >
+								<ee:set-variable variableName="error" ><![CDATA[%dw 2.0
+output application/json
+---
+if(vars.clxResponse.Envelope.Body."DeletePaymentProfileResponse4.2"."response-context".status != "success") true else false
+]]></ee:set-variable>
+								<ee:set-variable variableName="errorCode" ><![CDATA[%dw 2.0
+output application/json
+---
+  if ((vars.clxResponse.Envelope.Body."DeletePaymentProfileResponse4.2" != null) and (vars.clxResponse.Envelope.Body."DeletePaymentProfileResponse4.2"."response-context".status != "success"))vars.clxResponse.Envelope.Body."DeletePaymentProfileResponse4.2"."response-context"."failure-reason-code"
+        
+        else null]]></ee:set-variable>
+								<ee:set-variable variableName="errorDes" ><![CDATA[%dw 2.0
+output application/java
+---
+  if ((vars.clxResponse.Envelope.Body."DeletePaymentProfileResponse4.2" != null) and (vars.clxResponse.Envelope.Body."DeletePaymentProfileResponse4.2"."response-context".status != "success") )
+            vars.clxResponse.Envelope.Body."DeletePaymentProfileResponse4.2"."response-context"."failure-reason-description"
+         
+         
+else null ]]></ee:set-variable>
+							</ee:variables>
+						</ee:transform>
+						<logger level="INFO" doc:name="End Logger" doc:id="b46fdd45-2231-4e6b-8b59-d0ba3e34bb4f" message='"Failed to Restrict Token and no Action Need -End of the Flow "' />
+					</otherwise>
+				</choice>
+				<!-- [STUDIO:"Logger"]<logger level="INFO" doc:name="Logger" doc:id="b83cfb32-54ed-45c9-9524-476ab61cdc3b" message="#[vars.clxResponse&#93;"/> [STUDIO] -->
+				<logger level="INFO" doc:name="End of the Flow-loggers" doc:id="d5390199-3780-425c-a3ce-a780414c5845" message='"End of the Flow"'/>
+			</when>
+			<when expression='#[(vars.initialPayload.ActionLevel == "Customer") and (vars.initialPayload.Action == "Restrict")]'>
+				<ee:transform doc:name="Restricttoken-clxRequest" doc:id="8ebc7db0-48d0-4a9f-8e8d-9c571ef2cda9">
+					<ee:message>
+						<ee:set-payload><![CDATA[%dw 2.0
+output application/xml writeDeclaration=false
+ns soapenv http://schemas.xmlsoap.org/soap/envelope/
+ns rel http://clearxchange.com/release4_0
+ns ns0 http://clearxchange.com/release4_0
+ns xenc http://www.w3.org/2001/04/xmlenc#
+ns ns1 http://www.w3.org/2000/09/xmldsig#
+
+---
+soapenv#Envelope @("xmlns:rel": rel): {
+  soapenv#Header: {},
+  soapenv#Body: {
+    ns0#'RestrictTokenRequest4.2' @("xmlns:xenc": xenc, "xmlns:ns1": ns1): {
+      ns0#'request-context': {
+        ns0#actor: {
+          ns0#'organization-id': p('clx.org'), 
+          ns0#'is-customer-service': vars.initialPayload.IsCustomerService,
+          ns0#'actor-id': vars.initialPayload.ActorId
+        },
+        ns0#'request-id': uuid() 
+      },
+      ns0#customer: {
+        ns0#id: vars.customerId, 
+        ns0#'belongs-to': p('clx.org') 
+      },
+      ns0#'reason': vars.initialPayload.ActionReason 
+    }
+  }
+}
+]]></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+				<logger level="INFO" doc:name="Before Logger" doc:id="961b6710-009f-4994-aba5-1989df885a05" message='#["Before calling CLX-TokenRestriction :: Action_Customer and ActionLevel-Restrict"]'/>
+				<flow-ref doc:name="P2P-clx-Sub_Flow" doc:id="94209fe2-27ab-4327-bc98-a9066d09632a" name="P2P-clx-Sub_Flow" target="clxResponse"/>
+				<logger level="INFO" doc:name="After Logger" doc:id="fa4f82c5-134a-43fb-a5ee-b24e395ac2d4" message="#[vars.clxResponse]"/>
+				<choice doc:name="Checking tokenRestriction Success or Failure" doc:id="6e22d42a-54ec-4edd-ae11-b530c1b55e4d" >
+					<when expression='#[vars.clxResponse.Envelope.Body."RestrictTokenResponse4.2"."response-context".status == "success"]'>
+						<ee:transform doc:name="updateCustomerInfoRequest" doc:id="101c4d8e-4b51-4f5e-94d8-fb9ba6094735">
+					<ee:message>
+						<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+        "ALKMemberId": vars.initialPayload.AlkUserId,
+        "Status": "R",
+        "ModifiedBy": vars.initialPayload.ActorId
+      
+    }]]></ee:set-payload>
+					</ee:message>
+					<ee:variables>
+						<ee:set-variable variableName="endpoint"><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"path": p('ftCxcDataService.updateCustomerInfo'),
+	"method": "POST"
+}]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+						<flow-ref doc:name="call-FTCXCdbcall" doc:id="620caf12-4cc0-4b56-9686-b039ab280a65" name="call-FTCXCdbcall" />
+						<flow-ref doc:name="FTCXCTokenUnenrollSub_Flow" doc:id="6db24856-6519-44dd-86d4-b77482a6ec0c" name="FTCXC-UnenrollSub_Flow" />
+						<logger level="INFO" doc:name="After Logger" doc:id="af085c5a-5f95-4c86-83a6-85989d8a3af8" message='"After Unroll Token"' />
+						<ee:transform doc:name="get PersonNumber" doc:id="cf2b40fe-3ddf-490a-b3b1-59cfbd18f9c0">
+					<ee:message />
+					<ee:variables>
+						<ee:set-variable variableName="varPersonNumber"><![CDATA[vars.initialPayload.PersonNumber]]></ee:set-variable>
+						<ee:set-variable variableName="error"><![CDATA[%dw 2.0
+output application/json
+---
+  if (vars.clxResponse.Envelope.Body."RestrictTokenResponse4.2"."response-context".status != "success") true else false
+]]></ee:set-variable>
+								<ee:set-variable variableName="errorCode" ><![CDATA[%dw 2.0
+output application/java
+---
+ if ((vars.clxResponse.Envelope.Body."RestrictTokenResponse4.2" != null) and (vars.clxResponse.Envelope.Body."RestrictTokenResponse4.2"."response-context".status != "success")) vars.clxResponse.Envelope.Body."RestrictTokenResponse4.2"."response-context"."failure-reason-code"
+       else null]]></ee:set-variable>
+								<ee:set-variable variableName="errorDes" ><![CDATA[%dw 2.0
+output application/json
+---
+ if ((vars.clxResponse.Envelope.Body."RestrictTokenResponse4.2" != null) and (vars.clxResponse.Envelope.Body."RestrictTokenResponse4.2"."response-context".status != "success") )
+            vars.clxResponse.Envelope.Body."RestrictTokenResponse4.2"."response-context"."failure-reason-description"
+
+else null]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+						<async doc:name="Async" doc:id="0ce20392-51ac-4243-b9d9-fabb772ea14c" >
+							<parallel-foreach doc:name="Parallel For Each" doc:id="6a04be2f-cf40-4851-a3c0-6e38f5d757f4" collection="#[vars.initialPayload.TokenList]">
+							<ee:transform doc:name="get Token Value" doc:id="3ba08b3c-f4d4-42f2-b51d-0eaa60a8977b">
+								<ee:message>
+								</ee:message>
+								<ee:variables>
+									<ee:set-variable variableName="varToken"><![CDATA[payload.TokenValue]]></ee:set-variable>
+								</ee:variables>
+							</ee:transform>
+							<flow-ref doc:name="call-Email/member/payment-Subflow" doc:id="63657097-b2f9-41cf-bf97-31d415a4c1ee" name="P2P-Email-member-payment-Subflow" />
+						</parallel-foreach>
+						</async>
+					</when>
+					<otherwise >
+						<ee:transform doc:name="Error" doc:id="13bd5c36-21bb-4881-acfc-87a577e309b0">
+							<ee:message>
+							</ee:message>
+							<ee:variables >
+								<ee:set-variable variableName="error" ><![CDATA[%dw 2.0
+output application/java
+---
+ if ((vars.clxResponse.Envelope.Body."RestrictTokenResponse4.2"."response-context".status != "success") ) true else false
+]]></ee:set-variable>
+								<ee:set-variable variableName="errorCode" ><![CDATA[%dw 2.0
+output application/java
+---
+ if ((vars.clxResponse.Envelope.Body."RestrictTokenResponse4.2" != null) and (vars.clxResponse.Envelope.Body."RestrictTokenResponse4.2"."response-context".status != "success")) vars.clxResponse.Envelope.Body."RestrictTokenResponse4.2"."response-context"."failure-reason-code"
+       else null]]></ee:set-variable>
+								<ee:set-variable variableName="errorDes" ><![CDATA[%dw 2.0
+output application/json
+---
+ if ((vars.clxResponse.Envelope.Body."RestrictTokenResponse4.2" != null) and (vars.clxResponse.Envelope.Body."RestrictTokenResponse4.2"."response-context".status != "success") )
+            vars.clxResponse.Envelope.Body."RestrictTokenResponse4.2"."response-context"."failure-reason-description"
+else null 
+]]></ee:set-variable>
+							</ee:variables>
+						</ee:transform>
+						<logger level="INFO" doc:name="End Logger" doc:id="a293f633-8e5c-425e-9c9c-a8bc9fef4a94" message='"Failed to Restrict Token and no Action Need -End of the Flow "'/>
+					</otherwise>
+				</choice>
+			</when>
+			<otherwise >
+				<choice doc:name="Choice" doc:id="0751e7e3-ab88-4bc5-8006-9123bb232771">
+					<when expression='#[(vars.initialPayload.ActionLevel == "Token") and (vars.initialPayload.Action == "UnRestrict")]'>
+						<logger level="INFO" doc:name="Logger" doc:id="8745dc0d-1b29-4c10-b18d-27afdee71f81" message='#["Before Entering Token Unrestrict Flow"]'/>
+						<parallel-foreach doc:name="Parallel For Each" doc:id="b5b7645c-caa5-4a02-90fc-6c65e06dd89e" collection="#[vars.initialPayload.TokenList]" maxConcurrency="1">
+							<ee:transform doc:name="clx-unRestrictRequest" doc:id="2e6a85ee-8631-414e-857f-fd15ace18c38">
+					<ee:message>
+						<ee:set-payload><![CDATA[%dw 2.0
+output application/xml writeDeclaration=false
+ns soapenv http://schemas.xmlsoap.org/soap/envelope/
+ns rel http://clearxchange.com/release4_0
+ns ns0 http://clearxchange.com/release4_0
+ns xenc http://www.w3.org/2001/04/xmlenc#
+ns ns1 http://www.w3.org/2000/09/xmldsig#
+
+---
+
+soapenv#Envelope @("xmlns:rel": rel):{
+	soapenv#Header:{
+		
+	},
+	soapenv#Body:{
+		ns0#'RemoveTokenRestrictionRequest4.2' @("xmlns:xenc":xenc,"xmlns:ns1":ns1):{
+			ns0#'request-context':{
+				ns0#actor:{
+					ns0#'organization-id': p('clx.org'),
+					ns0#'is-customer-service': vars.initialPayload.IsCustomerService,
+					ns0#'actor-id': vars.initialPayload.ActorId
+				},
+				ns0#'request-id': uuid()
+				
+			},
+			ns0#'token': payload.TokenValue ,
+			   ns0#'remove-customer-restrictions': false,
+             ns0#'reason': vars.initialPayload.ActionReason
+		}
+	}
+}
+]]></ee:set-payload>
+					</ee:message>
+					<ee:variables />
+				</ee:transform>
+							<logger level="INFO" doc:name="Before Logger" doc:id="3d46515b-4586-4a50-aa06-ed0f562cfd8d" message='#["Token unrestrict and before calling clx-restrictToken flow"]' />
+							<flow-ref doc:name="P2P-clx-Sub_Flow" doc:id="ca2ada82-003c-4a2a-9d35-4143fceab1c1" name="P2P-clx-Sub_Flow" target="unrestrictResponse" />
+							<ee:transform doc:name="Response" doc:id="8b792b72-e27b-406d-a300-8b2a1d0144f1" >
+								<ee:message >
+									<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+vars.unrestrictResponse]]></ee:set-payload>
+								</ee:message>
+							</ee:transform>
+							<logger level="INFO" doc:name="After logger" doc:id="cee3195c-e0ea-4c74-801c-4fb7c377b859" message="#[vars.clxResponse]" />
+						</parallel-foreach>
+						<ee:transform doc:name="CLX Response" doc:id="71cf8763-53ef-4349-b0dc-c7b3c33fd41a" >
+							<ee:message >
+							</ee:message>
+							<ee:variables >
+								<ee:set-variable variableName="clxResponse" ><![CDATA[%dw 2.0
+output application/json
+---
+payload..payload [0]]]></ee:set-variable>
+							</ee:variables>
+						</ee:transform>
+						<logger level="INFO" doc:name="Logger" doc:id="fdf72f88-c76e-4ccd-b05a-828e15de6399" message="#[vars.clxResponse]" />
+						<choice doc:name="Check CLX Response" doc:id="a23ccd3d-cbb6-48c9-aa28-ac9d37474a96">
+							<when expression='#[(vars.clxResponse.Envelope.Body."RemoveTokenRestrictionResponse4.2"."response-context".status == "success")]'>
+								<logger level="INFO" doc:name="Before ModifyRececpient" doc:id="08b7160c-033b-4716-920c-0e0f42de6d41" message='"Start of the Flow When Action is UnRestrict and Action Level with Token"' />
+								<flow-ref doc:name="modifyRecipientSubflow" doc:id="ca0ac09c-5a99-4ad8-b5b7-4f7f6ffb6546" name="modifyRecipientSubflow" />
+								<flow-ref doc:name="FTCXCTokenUnenrollSub_Flow" doc:id="b12650d3-df29-423f-945c-e99c01e95ada" name="FTCXCTokenUnenrollSub_Flow" />
+								<ee:transform doc:name="response" doc:id="fc6d9840-0eed-460d-9344-980ef442aab6">
+							<ee:message>
+							</ee:message>
+							<ee:variables>
+								<ee:set-variable variableName="unEnrollRes"><![CDATA[%dw 2.0
+output application/json
+---
+payload..payload[0]]]></ee:set-variable>
+								<ee:set-variable variableName="varPersonNumber"><![CDATA[vars.initialPayload.PersonNumber]]></ee:set-variable>
+							</ee:variables>
+						</ee:transform>
+								<logger level="INFO" doc:name="Logger" doc:id="bb95304c-2609-42f1-b00f-153fafdaa8e8" message="#[vars.unEnrollRes]" />
+								<choice doc:name="TokenCount?" doc:id="58c2219d-0d51-4166-b639-fc87bc2804db">
+							<when expression="#[(vars.getCustomerInfoRes.TokenCount &lt;= 1)]">
+								<logger level="INFO" doc:name="TokenCountLogger" doc:id="4098cc3c-7f3b-423e-88cf-1d78868d61b0" message='#[" Token Count is lessthan or equal to 1 :: Proceeding to  remove P2PE fladg in DNA"]' />
+								<flow-ref doc:name="remove P2PE flag from DNA" doc:id="cb5da6f0-f44b-4963-b286-cdfc6f9cfe71" name="call-DNA" />
+								<!-- [STUDIO:"logger"]<logger level="INFO" doc:name="logger" doc:id="56b9ce2e-3b44-41c0-b3e0-d5f2dc2b1e15" message="#[payload&#93;" /> [STUDIO] -->
+							</when>
+							<otherwise>
+								<logger level="INFO" doc:name="Logger" doc:id="42df1559-05ec-4c12-8930-b9be579dcada" message='"TokenCount Greater than 1 so no action Needed"' />
+							</otherwise>
+						</choice>
+								<async doc:name="Async" doc:id="7cc2ee4a-a89c-4d69-b4fb-a4633a5a036f">
+									<flow-ref doc:name="Email-Member" doc:id="b76b6ac4-eb39-49d7-8bba-2db6aa835cd3" name="member-tokenRestriction-Email-SubFlow" />
+								</async>
+							</when>
+							<otherwise >
+								<logger level="INFO" doc:name="Failed logger" doc:id="b97bfbd2-16f2-4b0e-8732-f7e9e8162c74" message='#["RemoveTokenRestrictionResponse4.2 status is failed"]' />
+							</otherwise>
+						</choice>
+						<ee:transform doc:name="errorcode" doc:id="10cee0dd-4773-456f-9ad7-377bef75b6c7">
+							<ee:message />
+							<ee:variables>
+								<ee:set-variable variableName="error"><![CDATA[%dw 2.0
+output application/java
+---
+ if ((vars.clxResponse.Envelope.Body."RemoveTokenRestrictionResponse4.2"."response-context".status != "success") ) true else false
+]]></ee:set-variable>
+								<ee:set-variable variableName="errorCode"><![CDATA[%dw 2.0
+output application/json
+---
+  if ((vars.clxResponse.Envelope.Body."RemoveTokenRestrictionResponse4.2" != null) and (vars.clxResponse.Envelope.Body."RemoveTokenRestrictionResponse4.2"."response-context".status != "success"))vars.clxResponse.Envelope.Body."RemoveTokenRestrictionResponse4.2"."response-context"."failure-reason-code"
+        else null]]></ee:set-variable>
+										<ee:set-variable variableName="errorDes"><![CDATA[%dw 2.0
+output application/json
+---
+  if ((vars.clxResponse.Envelope.Body."RemoveTokenRestrictionResponse4.2" != null) and (vars.clxResponse.Envelope.Body."RemoveTokenRestrictionResponse4.2"."response-context".status != "success"))
+  vars.clxResponse.Envelope.Body."RemoveTokenRestrictionResponse4.2"."response-context"."failure-reason-description"
+        else null
+        
+ 
+
+
+]]></ee:set-variable>
+							</ee:variables>
+						</ee:transform>
+					</when>
+					<otherwise >
+						<ee:transform doc:name="clx-unRestrictRequest" doc:id="ab3ed74b-69b9-4a13-b615-0345d91fd890" >
+							<ee:message >
+								<ee:set-payload ><![CDATA[%dw 2.0
+output application/xml writeDeclaration=false
+ns soapenv http://schemas.xmlsoap.org/soap/envelope/
+ns rel http://clearxchange.com/release4_0
+ns ns0 http://clearxchange.com/release4_0
+ns xenc http://www.w3.org/2001/04/xmlenc#
+ns ns1 http://www.w3.org/2000/09/xmldsig#
+
+---
+
+
+soapenv#Envelope @("xmlns:rel": rel):{
+	soapenv#Header:{
+		
+	},
+	soapenv#Body:{
+		ns0#'RemoveTokenRestrictionRequest4.2' @("xmlns:xenc":xenc,"xmlns:ns1":ns1):{
+			ns0#'request-context':{
+				ns0#actor:{
+					ns0#'organization-id': p('clx.org'),
+					ns0#'is-customer-service': vars.initialPayload.IsCustomerService,
+					ns0#'actor-id': vars.initialPayload.ActorId
+				},
+				ns0#'request-id': uuid(),
+				
+			},
+			 ns0#customer: {
+        ns0#id: vars.customerId ,
+        ns0#'belongs-to': p('clx.org')  
+      },
+             ns0#'reason': vars.initialPayload.ActionReason
+		}
+	}
+}
+
+]]></ee:set-payload>
+							</ee:message>
+							<ee:variables />
+						</ee:transform>
+						<logger level="INFO" doc:name="Before Logger" doc:id="0fe69417-ac0b-43bc-8a75-032dbebfc64d" message='#["Token unrestrict and before calling clx-restrictToken flow"]' />
+						<flow-ref doc:name="P2P-clx-Sub_Flow" doc:id="c7b7124f-b722-4d92-b88a-6fd0afdbc3c1" name="P2P-clx-Sub_Flow" target="clxResponse" />
+						<logger level="INFO" doc:name="After logger" doc:id="c0f501f9-3c5e-4fe9-afc5-f49d0c0cd410" message="#[vars.clxResponse]" />
+						<choice doc:name="Check CLX Response" doc:id="5490ec17-2695-4adc-a697-18aa5f580fdc">
+							<when expression='#[(vars.clxResponse.Envelope.Body."RemoveTokenRestrictionResponse4.2"."response-context".status == "success")]'>
+								<ee:transform doc:name="updateCustomerInfoRequest" doc:id="ef475191-7843-4b8c-adc9-fecf94b190d7">
+					<ee:message>
+						<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	    "ALKMemberId": vars.initialPayload.AlkUserId,
+        "Status": "A",
+        "ModifiedBy": vars.initialPayload.ActorId
+      
+    }
+   ]]></ee:set-payload>
+					</ee:message>
+					<ee:variables>
+						<ee:set-variable variableName="endpoint"><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"path": p('ftCxcDataService.updateCustomerInfo'),
+	"method": "POST"
+}]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+								<flow-ref doc:name="call-FTCXCdbcall" doc:id="fee5b9dc-5128-471e-a978-27a1f8510b20" name="call-FTCXCdbcall" />
+								<flow-ref doc:name="FTCXCTokenUnenrollSub_Flow" doc:id="4a303b67-b403-4b7d-ac03-a092a8189da4" name="FTCXCTokenUnenrollSub_Flow" />
+								<flow-ref doc:name="modifyRecipientSubflow" doc:id="3c3de8be-25f2-44f6-8e32-66b74927b105" name="modifyRecipientSubflow" />
+								<logger level="INFO" doc:name="Logger" doc:id="26b78bf6-0441-42ee-b241-1f6c9b8ef84e" message="#[payload]" />
+								<logger level="INFO" doc:name="Before calling Notify Member" doc:id="5f0986a4-e513-4872-bc1e-d7ef036073e7" message='#["Before Calling Notify Member"]' />
+								<ee:transform doc:name="Transform Message" doc:id="f54566dd-83a1-42d1-91a2-fc5d50e48d6a">
+									<ee:message>
+									</ee:message>
+									<ee:variables >
+										<ee:set-variable variableName="varPersonNumber" ><![CDATA[vars.initialPayload.PersonNumber]]></ee:set-variable>
+									</ee:variables>
+								</ee:transform>
+								<flow-ref doc:name="remove P2PE flag from DNA" doc:id="01ef51b0-e6f3-4ab2-8550-fce9c214cd4f" name="call-DNA" />
+								<async doc:name="Async" doc:id="c4817e1c-96be-4bb0-8226-de479033c953" >
+									<parallel-foreach doc:name="Parallel For Each" doc:id="c3f4aa43-9abe-4279-a823-8f0bc899e65b" collection="#[vars.initialPayload.TokenList]">
+									<flow-ref doc:name="Notify to Member" doc:id="263562e4-9d4b-4b6b-9ea6-e88a7d993d7b" name="member-tokenRestriction-Email-SubFlow" />
+								</parallel-foreach>
+								</async>
+							</when>
+							<otherwise>
+								<logger level="INFO" doc:name="Failed logger" doc:id="f62e52ce-88b2-407b-8259-ea4aea0ddff1" message='#["RemoveTokenRestrictionResponse4.2 status is failed"]' />
+							</otherwise>
+						</choice>
+						<ee:transform doc:name="Errorcode" doc:id="25842b60-f6fd-4a2c-92b7-38aa2290cef8" >
+							<ee:message />
+							<ee:variables >
+								<ee:set-variable variableName="error" ><![CDATA[%dw 2.0
+output application/json
+---
+ if ((vars.clxResponse.Envelope.Body."RemoveTokenRestrictionResponse4.2"."response-context".status != "success") ) true else false
+]]></ee:set-variable>
+								<ee:set-variable variableName="errorCode" ><![CDATA[%dw 2.0
+output application/java
+---
+if ((vars.clxResponse.Envelope.Body."RemoveTokenRestrictionResponse4.2" != null) and (vars.clxResponse.Envelope.Body."RemoveTokenRestrictionResponse4.2"."response-context".status != "success"))vars.clxResponse.Envelope.Body."RemoveTokenRestrictionResponse4.2"."response-context"."failure-reason-code"
+        else null]]></ee:set-variable>
+								<ee:set-variable variableName="errorDes" ><![CDATA[%dw 2.0
+output application/json
+---
+  if ((vars.clxResponse.Envelope.Body."RemoveTokenRestrictionResponse4.2" != null) and (vars.clxResponse.Envelope.Body."RemoveTokenRestrictionResponse4.2"."response-context".status != "success"))vars.clxResponse.Envelope.Body."RemoveTokenRestrictionResponse4.2"."response-context"."failure-reason-description"
+        else null
+]]></ee:set-variable>
+							</ee:variables>
+						</ee:transform>
+					</otherwise>
+				</choice>
+			</otherwise>
+		</choice>
+		<ee:transform doc:name="finalResponse" doc:id="8c51da92-3469-415e-8f8f-1624782316d8">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+    IsCustomerService: vars.initialPayload.IsCustomerService,
+    ActorId: vars.initialPayload.ActorId,
+    AlkUserId: vars.initialPayload.AlkUserId,
+    Action: vars.initialPayload.Action,
+    ActionReason: vars.initialPayload.ActionReason,
+    ActionLevel: vars.initialPayload.ActionLevel,
+    
+    TokenList: vars.initialPayload.TokenList map (token) -> {
+        TokenValue: token.TokenValue,
+        TokenType: token.TokenType,
+        CXCPaymentProfile: token.CXCPaymentProfile
+    },
+    Error: vars.error default "",
+    
+    ErrorCode:  vars.errorCode default "",
+       
+    ErrorDesc: vars.errorDes default ""
+}
+]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<set-variable value="200" doc:name="Set Status Code " doc:id="d665f4da-57f2-43e1-ad51-3274dbda59a3" variableName="statusCode" />
+		<async doc:name="Async" doc:id="b700c0c3-53e9-4f52-80b3-53a3b4e8be57" >
+			<flow-ref doc:name="app-debug-logging" doc:id="96308f33-0aa8-4e11-8bb4-ef1993b5c058" name="app-debug-logging" />
+		</async>
+		<async doc:name="Async - End of the flow" doc:id="3fdfa9be-ec74-4d32-9f53-3dd52423f84e" >
+			<ee:transform doc:name="set log variables" doc:id="091c64bb-c49b-4c80-b519-1a641bc1fead" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["End of flow : "  ++ (flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="0cbef6ed-ea41-467e-8925-e4f2726530d5" name="common-logger" />
+		</async>
+		
+</sub-flow>
+	<sub-flow name="call-FTCXCdbcall" doc:id="549b373a-0942-40a3-8b5e-72cc40778fe8" >
+		<logger level="DEBUG" doc:name="Before FTCXC endpoint" doc:id="6e9f6fb4-a4c3-4399-a76f-15221758fe91" message='"Before calling FTCXC  endpoint #[flow.name] " - #[payload]' />
+		<http:request method="#[vars.endpoint.method]" doc:name="Request to FTCXCDataService" doc:id="fe18abf2-9c50-4df5-b5db-584967664898" config-ref="FTCXCDataService_Request_configuration" path="#[vars.endpoint.path]" sendCorrelationId="ALWAYS" >
+			<http:headers ><![CDATA[#[output application/java
+---
+{
+	"Content-Type" : "application/json;charset=UTF-8"
+}]]]></http:headers>
+		</http:request>
+		<logger level="DEBUG" doc:name="After FTCXC endpoint" doc:id="ec0bd0cd-3a19-4f3b-8b23-12e444ab6d52" message="#[%dw 2.0&#10;output application/json&#10;---&#10;payload]" />
+	</sub-flow>
+	<sub-flow name="P2P-clx-Sub_Flow" doc:id="6031195e-0fef-4429-86c2-5cc8a3f879ee" >
+		<logger level="INFO" doc:name="before CLX endpoint" doc:id="ca742cb6-efd5-4906-bf28-20bd56d710d9" message='"Before calling CLX Endpoint"'/>
+		<http:request method="POST" doc:name="call clx endpoint" doc:id="a489c374-60f7-499d-8816-e4b066a3e2fd" config-ref="CLX_HTTP_Request_configuration" path="${clx.path}" sendCorrelationId="ALWAYS" >
+			<http:headers ><![CDATA[#[{
+	"Content-Type" : "text/xml;charset=UTF-8"
+}]]]></http:headers>
+		</http:request>
+		<logger level="INFO" doc:name="After CLX endpoint" doc:id="417d3914-9167-46ef-a9bc-bcb41ad82996" message='#[%dw 2.0&#10;output application/json&#10;---&#10;payload]' />
+	</sub-flow>
+	<sub-flow name="P2P-deletePayment-clxRequest" doc:id="8315aa1c-50cb-464d-b996-0a140c06e544" >
+		<logger level="INFO" doc:name="Before Logger" doc:id="75334ed4-9306-41ce-b318-9b5194d9eaa8" message='"Action is  Restrict &amp; ActionLevel is Token &amp;&amp; before unenroll Token"' />
+		<ee:transform doc:name="clx-DeleteRequest" doc:id="06d0821f-b34b-4a8c-a9ae-b14b5bdeff31" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/xml writeDeclaration=false
+ns soapenv http://schemas.xmlsoap.org/soap/envelope/
+ns rel http://clearxchange.com/release4_0
+ns ns0 http://clearxchange.com/release4_0
+ns xenc http://www.w3.org/2001/04/xmlenc#
+ns ns1 http://www.w3.org/2000/09/xmldsig#
+
+---
+soapenv#Envelope @("xmlns:rel": rel):{
+	soapenv#Header:{
+		
+	},
+	soapenv#Body:{
+		ns0#'DeletePaymentProfileRequest4.2' @("xmlns:xenc":xenc,"xmlns:ns1":ns1):{
+			ns0#'request-context':{
+				ns0#actor:{
+					ns0#'organization-id': p('clx.org'),
+					ns0#'is-customer-service': vars.initialPayload.IsCustomerService,
+					ns0#'actor-id': vars.customerId
+				},
+				ns0#'request-id': uuid()
+			},
+			ns0#'payment-profile-id': lower(vars.initialPayload.TokenList[0].CXCPaymentProfile)
+		}
+		
+	}
+}]]></ee:set-payload>
+			</ee:message>
+			<ee:variables >
+			</ee:variables>
+		</ee:transform>
+		<flow-ref doc:name="P2P-clx-Sub_Flow" doc:id="fa0cbbe6-42ee-41b2-b5e8-226be075662c" name="P2P-clx-Sub_Flow"/>
+	</sub-flow>
+	<sub-flow name="P2P-restrictTokenRequest-clxRequest" doc:id="9095e1c7-dad1-45b7-b4de-cdb96f0e4239" >
+		<parallel-foreach doc:name="Parallel For Each" doc:id="c603b809-adf1-468e-803c-3b8f70202104" collection="#[vars.initialPayload.TokenList]">
+			<ee:transform doc:name="clx-restrictRequest" doc:id="48059697-5703-4999-a16c-ae8093ca0f7e">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/xml writeDeclaration=false
+ns soapenv http://schemas.xmlsoap.org/soap/envelope/
+ns rel http://clearxchange.com/release4_0
+ns ns0 http://clearxchange.com/release4_0
+ns xenc http://www.w3.org/2001/04/xmlenc#
+ns ns1 http://www.w3.org/2000/09/xmldsig#
+
+---
+soapenv#Envelope @("xmlns:rel": rel):{
+	soapenv#Header:{
+		
+	},
+	soapenv#Body:{
+		ns0#'RestrictTokenRequest4.2' @("xmlns:xenc":xenc,"xmlns:ns1":ns1):{
+			ns0#'request-context':{
+				ns0#actor:{
+					ns0#'organization-id': p('clx.org'),
+					ns0#'is-customer-service': vars.initialPayload.IsCustomerService,
+					ns0#'actor-id': vars.customerId
+				},
+				ns0#'request-id': uuid()
+			},
+			 ns0#'token': payload.TokenValue,
+             ns0#'reason': vars.initialPayload.ActionReason
+		}
+	}
+}
+
+]]></ee:set-payload>
+			</ee:message>
+			<ee:variables>
+			</ee:variables>
+		</ee:transform>
+			<logger level="INFO" doc:name="Before calling CLX Endpoint" doc:id="1a865401-3852-4f7a-8db7-07e41ee936ac" message='#["Before calling RestrictTokenRequest- CLX endpoint #[flow.name] "]' />
+			<flow-ref doc:name="P2P-clx-Sub_Flow" doc:id="65e69680-47ae-4391-9af6-859b9f9a532f" name="P2P-clx-Sub_Flow" target="restrictResponse"/>
+			<ee:transform doc:name="clxResponse" doc:id="5136ea40-e038-4e8a-ab5e-dbeb5033abb0" >
+				<ee:message >
+					<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+vars.restrictResponse]]></ee:set-payload>
+				</ee:message>
+			</ee:transform>
+			<logger level="INFO" doc:name="Before calling CLX Endpoint" doc:id="778edefe-9f7c-4e09-bc69-818e8bea52aa" message='#["After calling RestrictTokenRequest- CLX endpoint #[flow.name] "]'/>
+		</parallel-foreach>
+	</sub-flow>
+	<sub-flow name="FTCXCTokenUnenrollSub_Flow" doc:id="f63f079e-a70f-4234-865b-4a49d4f5f464" >
+		<parallel-foreach doc:name="Parallel For Each" doc:id="e7d24201-c8a2-4a05-9fcf-f798e59bc139" collection='#[vars.initialPayload.TokenList]' maxConcurrency="1">
+			<ee:transform doc:name="FTCXCTokenUnenrollReq" doc:id="7bd04c67-ef25-4155-b242-55a9937be298">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+        "MemberToken": payload.TokenValue,
+        "ActionType": vars.initialPayload.Action,
+        "ModifiedBy": vars.initialPayload.ActorId
+      
+    }]]></ee:set-payload>
+			</ee:message>
+			<ee:variables>
+				<ee:set-variable variableName="endpoint"><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"path": p('ftCxcDataService.tokenUnEnroll'),
+	"method": "DELETE"
+}]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+			<logger level="INFO" doc:name="Logger" doc:id="402315ee-42f5-4a30-abb0-695e85f5ac96" message='#["Before calling unEnroll token"]' />
+			<flow-ref doc:name="call-FTCXCdbcall" doc:id="73ea2654-e1ef-457c-b0bf-f15644347e1a" name="call-FTCXCdbcall" target="unEnrollRes"/>
+			<ee:transform doc:name="unEnrollRes" doc:id="8e547798-5cd5-4506-bb83-bbebbcfe649a" >
+				<ee:message >
+					<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+	unEnrollResponse: vars.unEnrollRes
+	
+}]]></ee:set-payload>
+				</ee:message>
+			</ee:transform>
+		</parallel-foreach>
+	</sub-flow>
+	<sub-flow name="call-DNA" doc:id="67046f59-1cdc-4387-bb70-c4a6935ca9fb" >
+		<logger level="INFO" doc:name="Logger" doc:id="961da3da-dd9c-4a62-90ea-54eec6e0199a" message="Started DNA call to DELETE P2PE flag"/>
+		<ee:transform doc:name="Create SP Payload" doc:id="50b86a0b-edd9-4f2f-a803-7e81309df6e5" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[
+%dw 2.0
+output application/json
+---
+{
+	in_persnbr: if (!isEmpty(vars.initialPayload.personNumber) or vars.initialPayload.personNumber != null) vars.initialPayload.personNumber as String else vars.getCustomerInfoRes.OSICoreId
+}
+]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<db:stored-procedure doc:name="Call Stored procedure" doc:id="8cd5d35f-b018-4bf7-ba82-b7b00fa46d05" config-ref="DNA_Database_Config" >
+			<db:sql ><![CDATA[{call PACK_DELETE_USERFIELD.PROC_DELETE_P2PE(:in_persnbr,:error_msg,:out_success)}
+
+]]></db:sql>
+			<db:input-parameters ><![CDATA[#[payload]]]></db:input-parameters>
+			<db:output-parameters >
+				<db:output-parameter key="error_msg" type="VARCHAR" />
+				<db:output-parameter key="out_success" type="NUMERIC" />
+			</db:output-parameters>
+		</db:stored-procedure>
+	</sub-flow>
+	<sub-flow name="modifyRecipientSubflow" doc:id="36fd2e2e-67fb-4ce4-9e4d-18ef63a45933" >
+		<async doc:name="Async" doc:id="9716cca8-77be-4eec-8c46-cfdfff6d261b">
+				<ee:transform doc:name="Set Action" doc:id="458f9068-17a4-4384-9ddf-14ac20392528">
+					<ee:message />
+					<ee:variables>
+						<ee:set-variable variableName="varAction"><![CDATA["deactivation"]]></ee:set-variable>
+						<ee:set-variable variableName="inputPayload"><![CDATA[%dw 2.0
+output application/json
+---
+{
+	Token: vars.initialPayload.TokenList[0].TokenValue default ""
+}]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				<flow-ref doc:name="Flow - Modify Recipient" doc:id="46f85dfa-f67d-451b-82a9-c94f29c5b3b4" name="ModifyRecipientflow" />
+			</async>
+	</sub-flow>
+	<sub-flow name="member-tokenRestriction-Email-SubFlow" doc:id="bfbd7cda-5d1a-413c-a666-0ebd6cc3e6cb" >
+		<logger level="INFO" doc:name="Before calling GetPrefferednotificationDetails" doc:id="d2a992ce-642c-4eaf-8200-3e935ff7c56e" message='#["Before calling Get Preffered Notification Details Subflow  #[flow.name] "]' />
+		<flow-ref doc:name="GetPreferredNotificationdetailsFlow" doc:id="57f6ffb2-e78b-442b-8443-8e557cc79299" name="GetPreferredNotificationdetailsFlow" />
+		<ee:transform doc:name="currentYear and Name" doc:id="bf5fcbda-09e7-417c-a70e-58d4f7826d09" >
+			<ee:message >
+			</ee:message>
+			<ee:variables >
+				<ee:set-variable variableName="currentYear" ><![CDATA[%dw 2.0
+output application/json
+---
+ (now() as String {format: "yyyy"} ) as Number]]></ee:set-variable>
+				<ee:set-variable variableName="FirstName" ><![CDATA[%dw 2.0
+output application/json
+---
+ vars.dnaPersonDetaiInquiryResponse.responses.responseBase[0].Name.FirstName
+]]></ee:set-variable>
+				<ee:set-variable variableName="varNotifyTo" ><![CDATA[%dw 2.0
+import lines from dw::core::Strings
+import * from dw::core::Binaries
+output application/json
+---
+if(Mule::p('env') ~= 'prod') vars.varNotifyTo else Mule::p('email.p2p_ToEmailAddress')]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<choice doc:name="Choice" doc:id="a25cd074-333b-4935-8e03-7774a3836214" >
+			<when expression='#[vars.varNotifyTo contains("@")]'>
+				<logger level="INFO" doc:name="before Email flow" doc:id="695b96a4-6475-4880-aea4-ddea61161456" message="Started Email flow" />
+				<parse-template doc:name="unRestrictNotifyTemplate" doc:id="324b8a72-3458-40d1-bbf4-86e2038770bd" location="templates\email-p2pTokenUnrestrictNotify.template" target="emailBody" targetValue="#[dw::core::Binaries::toBase64(payload as Binary)]" outputMimeType="text/plain" />
+				<ee:transform doc:name="EmailRequest" doc:id="2a655f37-61f8-4d44-bebc-b9a20931658f">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+import lines from dw::core::Strings
+import * from dw::core::Binaries
+output application/json
+---
+{
+  "FromAddress": Mule::p('email.p2p_FromAddress'),
+  "ToAddresses": if(p('email.env')~="prod" ) vars.varNotifyTo else Mule::p('email.p2p_ToEmailAddress'),
+  "Subject": "Your Zelle® access is no longer restricted",
+  "receiverName": "None",
+  "emailMessage": vars.emailBody default "",
+  "MessageId": "d6f8b100-a2a5-4c28-b621-e1c97b643586"
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+				<http:request method="POST" doc:name="Utility-/email" doc:id="d105bb07-8d58-485b-b74f-e195a7e9eb71" config-ref="Invoke_email" path="${email.endpoint}" sendCorrelationId="ALWAYS">
+			<http:headers><![CDATA[#[{
+	client_id: p('utilityApi.clientId'),
+	client_secret: p('utilityApi.clientSecret'),
+	"Content-Type" : "application/json"
+}]]]></http:headers>
+		</http:request>
+				<logger level="INFO" doc:name="after Email flow" doc:id="fdb6b53a-4898-4e80-b0e4-0094d436e743" message="completed the Email flow" />
+			</when>
+			<otherwise >
+				<ee:transform doc:name="Construct SMS Body" doc:id="1f0a2349-527c-4933-b31f-e26c4a03157b" >
+					<ee:message />
+					<ee:variables >
+						<ee:set-variable variableName="SMSTo" ><![CDATA[if(Mule::p('env') ~= 'prod') vars.varNotifyTo else Mule::p('sms.p2p_TestToPhone')]]></ee:set-variable>
+						<ee:set-variable variableName="SMSBody" ><![CDATA[%dw 2.0
+output application/json
+---
+"Your access to Zelle through the First Tech app has been restored but you must re-enroll to start sending or receiving money. For additional help, send us a secure message or call us at 855.855.8805."]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				<flow-ref doc:name="Call twilio-implFlow" doc:id="8edcd444-f54c-4908-bc9f-0b637e6e4e9e" name="twilio-implFlow" />
+			</otherwise>
+		</choice>
+		<!-- [STUDIO:"Choice"]<choice doc:name="Choice" doc:id="8b615e9f-47fd-479e-b5d3-421112cc61b4" >
+			<otherwise >
+				<ee:transform doc:name="Construct SMS Body" doc:id="bfb9c4fe-40f9-45bb-bd58-ada29783a4cf" >
+					<ee:message />
+					<ee:variables >
+						<ee:set-variable variableName="SMSTo" ><![CDATA[if(Mule::p('env') ~= 'prod') vars.varNotifyTo else Mule::p('sms.p2p_TestToPhone')&#93;&#93;></ee:set-variable>
+						<ee:set-variable variableName="SMSBody" ><![CDATA[%dw 2.0
+output application/json
+
+var Amount = vars.UpdatePaymentStatusRes.Amount 
+var RecipientName = vars.RecipientName 
+var CancelDate = vars.currentDate
+
+
+&#45;&#45;-
+
+  "This is to confirm you have successfully cancelled a pending ZelleSM payment of " ++ Amount as String ++ " to " ++ RecipientName ++ " on " ++ CancelDate ++ "."
+ &#93;&#93;></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				<flow-ref doc:name="Call twilio-implFlow" doc:id="9ef3775e-cc39-4dff-936a-20f134e3a5ef" name="twilio-implFlow" />
+			</otherwise>
+		</choice> [STUDIO] -->
+	</sub-flow>
+	<sub-flow name="paymentService-TokenRestriction-Email-SubFlow" doc:id="69129a73-3db0-4cde-9618-ca7879743da0" >
+		<logger level="INFO" doc:name="before Email flow" doc:id="997c37a6-d9fc-41a4-87a0-2dd45aa44a6a" message='#["Started Email flow for Payment Service Team"]' />
+		<logger level="INFO" doc:name="Start token iteration" doc:id="3bec814b-24df-4607-917c-4864759bd612" message="Processing Token for Email : #[payload.TokenValue]" />
+		<ee:transform doc:name="Extract MemberNumber and Name" doc:id="f0dd90b6-1515-4249-b0af-5218080256b4">
+			<ee:message />
+			<ee:variables>
+				<ee:set-variable variableName="varDateTimeOfAction"><![CDATA[now() as String {format: "MMMM dd, uuuu KK:mm a"}]]></ee:set-variable>
+				<ee:set-variable variableName="MemberNumber"><![CDATA[%dw 2.0
+output application/json
+---
+
+  vars.initialPayload.PersonNumber
+]]></ee:set-variable>
+				<ee:set-variable variableName="AfterValue"><![CDATA[%dw 2.0
+output application/json
+---
+"Restricted"]]></ee:set-variable>
+					<ee:set-variable variableName="varFinalMsg"><![CDATA[""]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<ee:transform doc:name="Email Content For Each Token" doc:id="5e416962-c1b2-4e2d-b1f3-aa2bbe09fdf3">
+				<ee:message />
+				<ee:variables>
+					<ee:set-variable variableName="varTableContent"><![CDATA[%dw 2.0
+output application/json
+---
+"<tr><td style='padding:0 15px 0 15px;'>" ++ (vars.initialPayload.ActorId default "") ++
+"</td><td style='padding:0 15px 0 15px;'>" ++ (vars.varDateTimeOfAction default "") ++
+"</td><td style='padding:0 15px 0 15px;'>" ++ (vars.MemberNumber default "") ++
+"</td><td style='padding:0 15px 0 15px;'>" ++ (vars.varMemberName default "") ++
+"</td><td style='padding:0 15px 0 15px;'>" ++ (vars.varToken default "") ++
+"</td><td style='padding:0 15px 0 15px;'>" ++ (vars.AfterValue default "") ++
+"</td></tr>"
+]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+		<ee:transform doc:name="Final Email Message" doc:id="62fd39e8-e3ad-4f44-afb1-374918347165">
+				<ee:message />
+				<ee:variables>
+					<ee:set-variable variableName="varFinalMsg"><![CDATA[%dw 2.0
+output application/json
+---
+vars.varFinalMsg ++ vars.varTableContent]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+		<parse-template doc:name="Parse Template" doc:id="33ada8ed-063f-4036-8f45-26556e413370" location="templates\email-P2PFirstAdminFraudTokenNotify.template" target="emailBody" targetValue="#[dw::core::Binaries::toBase64(payload as Binary)]" outputMimeType="text/plain" />
+		<ee:transform doc:name="EmailRequest" doc:id="2a230671-7bc4-4470-9da4-f1efab2c7fc8">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+import lines from dw::core::Strings
+import * from dw::core::Binaries
+output application/json
+---
+{
+  "FromAddress": Mule::p('email.from'),
+  "ToAddresses":  Mule::p('email.p2p_ToEmailAddress'),
+  "Subject": "P2P Token changes on " ++ vars.varDateTimeOfAction as String,
+  "receiverName": "None",
+  "emailMessage": vars.emailBody default "",
+  "MessageId": "d6f8b100-a2a5-4c28-b621-e1c97b643586"
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<http:request method="POST" doc:name="Utility-/email" doc:id="aaf345e4-0aff-4e86-8318-921d1d8492d1" config-ref="Invoke_email" path="${email.endpoint}" sendCorrelationId="ALWAYS">
+			<http:headers><![CDATA[#[{
+   client_id: p('utilityApi.clientId'),
+	client_secret: p('utilityApi.clientSecret'),
+	"Content-Type" : "application/json"
+}]]]></http:headers>
+		</http:request>
+		<logger level="INFO" doc:name="after Email flow" doc:id="e58405ea-1e72-41ed-aa4f-108e6c984e06" message="completed the Email flow" />
+	</sub-flow>
+	<sub-flow name="P2P-Email-member-payment-Subflow" doc:id="e457d6e5-3ac9-4725-b1c0-ae3d60873d4d" >
+		<flow-ref doc:name="GetPreferredNotificationdetailsFlow" doc:id="35a9fe05-d4a5-494f-8a6c-06b1c37d4b2a" name="GetPreferredNotificationdetailsFlow" />
+		<ee:transform doc:name="firstName" doc:id="ec501992-fb74-43a4-9354-1925adaeb1b2">
+					<ee:message>
+					</ee:message>
+					<ee:variables>
+						<ee:set-variable variableName="updateCustomerInfo"><![CDATA[%dw 2.0
+output application/json
+---
+{
+	
+	"FirstName" : vars.dnaPersonDetaiInquiryResponse.responses.responseBase[0].Name.FirstName
+
+}]]></ee:set-variable>
+				<ee:set-variable variableName="currentYear" ><![CDATA[%dw 2.0
+output application/json
+---
+ (now() as String {format: "yyyy"}) as Number]]></ee:set-variable>
+				<ee:set-variable variableName="varNotifyTo" ><![CDATA[%dw 2.0
+import lines from dw::core::Strings
+import * from dw::core::Binaries
+output application/json
+---
+if(Mule::p('env') ~= 'prod') vars.varNotifyTo else Mule::p('email.p2p_ToEmailAddress')]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+		<choice doc:name="NotifyMember" doc:id="314da891-f9d4-40b2-8382-5f3138927703">
+					<when expression='#[vars.varNotifyTo contains("@")]'>
+						<logger level="INFO" doc:name="Before calling  Email" doc:id="0f79ef27-493c-42a1-959b-03e395aa5247" message='#["Before calling Email endpoint #[flow.name] "]' />
+						<ee:transform doc:name="EmailBody" doc:id="fa44b77f-9bf7-409d-a690-a9902b94d131">
+							<ee:message />
+							<ee:variables>
+								<ee:set-variable variableName="subject"><![CDATA[("Your Zelle® profile is locked.")]]></ee:set-variable>
+								<ee:set-variable variableName="emailTemBody"><![CDATA[%dw 2.0
+output application/json
+---
+"We wanted to let you know that your access to Zelle through the First Tech app has been restricted. There is an issue with your Zelle profile associated with " ++ vars.varToken ++ ". We’re sorry for the inconvenience. For more information, send us a secure message within digital banking or call us at 855.855.8805."
+]]></ee:set-variable>
+							</ee:variables>
+						</ee:transform>
+						<parse-template doc:name="Parse Template" doc:id="70a15401-4a3d-4863-a95c-7792cfef95f3" location="templates\email-P2PFirstAdminFraudTokenNotify_Member.template" target="emailBody" targetValue="#[dw::core::Binaries::toBase64(payload as Binary)]" outputMimeType="text/plain" />
+						<ee:transform doc:name="Construct Email Request" doc:id="f63d5510-a146-4128-a897-a5722aff5c5d">
+							<ee:message>
+								<ee:set-payload><![CDATA[%dw 2.0
+import lines from dw::core::Strings
+import * from dw::core::Binaries
+output application/json
+
+
+  
+---
+{
+  "FromAddress": Mule::p('email.p2p_FromAddress'),
+  "ToAddresses": if(Mule::p('env') ~= 'prod') vars.varNotifyTo else Mule::p('email.p2p_ToEmailAddress'),
+  "Subject": vars.subject,
+  "receiverName": "None",
+  "emailMessage": vars.emailBody default "",
+  "MessageId": "d6f8b100-a2a5-4c28-b621-e1c97b643586"
+}]]></ee:set-payload>
+							</ee:message>
+						</ee:transform>
+						<http:request method="POST" doc:name="send email notification" doc:id="94f83d7c-5c04-4d52-8a17-bc7fbfe62c88" config-ref="Invoke_email" path="${email.endpoint}" sendCorrelationId="ALWAYS">
+							<http:headers><![CDATA[#[{
+	client_id: p('utilityApi.clientId'),
+	client_secret: p('utilityApi.clientSecret'),
+	"Content-Type" : "application/json"
+}]]]></http:headers>
+							<http:response-validator>
+								<http:success-status-code-validator values="0..500" />
+							</http:response-validator>
+						</http:request>
+						<logger level="INFO" doc:name="After calling  Email" doc:id="0fadee5f-0450-4d80-9f73-e5328e4b2daa" message='#["After calling Email endpoint #[flow.name] "]' />
+					</when>
+					<otherwise>
+						<ee:transform doc:name="Construct SMS Body" doc:id="9f221ba8-9680-4af1-90fc-087842ec3eb7">
+							<ee:message />
+							<ee:variables>
+								<ee:set-variable variableName="SMSTo"><![CDATA[if(Mule::p('env') ~= 'prod') vars.varNotifyTo else Mule::p('sms.p2p_TestToPhone')]]></ee:set-variable>
+								<ee:set-variable variableName="SMSBody"><![CDATA[%dw 2.0
+output application/json
+---
+"We wanted to let you know that your access to Zelle through the First Tech app has been restricted. There is an issue with your Zelle profile associated with " ++ vars.varToken ++ ". We’re sorry for the inconvenience. For more information, send us a secure message within digital banking or call us at 855.855.8805."
+]]></ee:set-variable>
+							</ee:variables>
+						</ee:transform>
+						<flow-ref doc:name="Call twilio-implFlow" doc:id="6b0ad182-142d-4a95-85f0-e4a0da2d2474" name="twilio-implFlow" />
+					</otherwise>
+				</choice>
+		<logger level="INFO" doc:name="Logger" doc:id="c5edf90a-2ddd-4f95-83ed-6fcd2d30449f" />
+		<flow-ref doc:name="paymentService-TokenRestriction-Email-SubFlow" doc:id="de5b8962-a53b-48f0-b27e-9295c0917c24" name="paymentService-TokenRestriction-Email-SubFlow" />
+	</sub-flow>
+	<sub-flow name="FTCXC-UnenrollSub_Flow" doc:id="651113c5-22a0-42d4-92a6-3660e21ece0a" >
+		<parallel-foreach doc:name="Parallel For Each" doc:id="68b83875-e427-4d45-8e90-524c7384ae32" collection="#[vars.initialPayload.TokenList]" maxConcurrency="1" >
+			<choice doc:name="Choice" doc:id="99ea06b9-373d-4312-9bc7-ab3df3c346a8" >
+				<when expression='#[( payload.CurrentTokenStatus == "A")]'>
+					<ee:transform doc:name="FTCXCTokenUnenrollReq" doc:id="181c9413-d466-429e-92a2-541cd979ad66">
+				<ee:message>
+					<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+        "MemberToken": payload.TokenValue,
+        "ActionType": vars.initialPayload.Action,
+        "ModifiedBy": vars.initialPayload.ActorId
+      
+    }]]></ee:set-payload>
+				</ee:message>
+				<ee:variables>
+					<ee:set-variable variableName="endpoint"><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"path": p('ftCxcDataService.tokenUnEnroll'),
+	"method": "DELETE"
+}]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+					<logger level="INFO" doc:name="Logger" doc:id="d09c9373-3c4f-425d-b1dc-433befde4abe" message='#["Before calling unEnroll token"]' />
+					<flow-ref doc:name="call-FTCXCdbcall" doc:id="5a5e6fa5-3094-41cf-a0e5-4c6d18378d7b" name="call-FTCXCdbcall" target="unEnrollRes" />
+					<ee:transform doc:name="unEnrollRes" doc:id="61b99891-3112-47c3-b176-f87aa32c665c">
+				<ee:message>
+					<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	unEnrollResponse: vars.unEnrollRes
+	
+}]]></ee:set-payload>
+				</ee:message>
+			</ee:transform>
+				</when>
+				<otherwise >
+					<logger level="INFO" doc:name="StatusLogger" doc:id="b8b4b284-1f91-4983-9b45-83746184b857" message='#["CurrentTokenStatus != A :: So No Action Performed"]'/>
+				</otherwise>
+			</choice>
+		</parallel-foreach>
+	</sub-flow>
+</mule>

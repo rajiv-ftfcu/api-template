@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns:http="http://www.mulesoft.org/schema/mule/http"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns:apikit="http://www.mulesoft.org/schema/mule/mule-apikit"
+	xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+http://www.mulesoft.org/schema/mule/mule-apikit http://www.mulesoft.org/schema/mule/mule-apikit/current/mule-apikit.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd">
+	<!-- DEMO CONNECTIONS. Same names as the real app, so the business flows do not change.
+	     Every one is plain HTTP to the stub app. IBM MQ, S3, both databases, API Autodiscovery,
+	     secure properties and Splunk are left out, so this build cannot reach them. -->
+	<configuration-properties doc:name="Demo properties" file="config/configuration-demo.yaml" />
+	<configuration doc:name="Configuration" defaultErrorHandler-ref="global-error-handler" />
+
+	<!-- FTCXC data service -->
+	<http:request-config name="FTCXCDataService_Request_configuration" doc:name="HTTP Request configuration" responseTimeout="${ftCxcDataService.timeout}">
+		<http:request-connection protocol="HTTP" host="${ftCxcDataService.host}" port="${ftCxcDataService.port}" />
+	</http:request-config>
+	<!-- CLX / EWS (Zelle network) -->
+	<http:request-config name="CLX_HTTP_Request_configuration" doc:name="HTTP Request configuration" responseTimeout="${clx.timeout}">
+		<http:request-connection protocol="HTTP" host="${clx.host}" port="${clx.port}" />
+	</http:request-config>
+	<!-- Online Banking API, EFMS fraud check -->
+	<http:request-config name="Invoke_Onlinebanking_papi" doc:name="HTTP Request configuration" responseTimeout="${onlinebanking.timeout}">
+		<http:request-connection protocol="HTTP" host="${onlinebanking.host}" port="${onlinebanking.port}" />
+	</http:request-config>
+	<!-- Utility API to DNA: holds and debits -->
+	<http:request-config name="Invoke_UtilityApi" doc:name="HTTP Request configuration" responseTimeout="${utilityApi.timeout}">
+		<http:request-connection protocol="HTTP" host="${utilityApi.host}" port="${utilityApi.port}" />
+	</http:request-config>
+	<!-- Utility API to DNA: person details -->
+	<http:request-config name="DNACoreAPIcall" doc:name="HTTP Request configuration" responseTimeout="${utilityApi.timeout}">
+		<http:request-connection protocol="HTTP" host="${utilityApi.host}" port="${utilityApi.port}" />
+	</http:request-config>
+	<!-- Email -->
+	<http:request-config name="Invoke_email" doc:name="HTTP Request configuration" responseTimeout="${email.timeout}">
+		<http:request-connection protocol="HTTP" host="${utilityApi.host}" port="${utilityApi.port}" />
+	</http:request-config>
+	<!-- Twilio text messages -->
+	<http:request-config name="Twilio_verify_Request_configuration" doc:name="HTTP Request configuration" responseTimeout="${twilio.timeout}">
+		<http:request-connection protocol="HTTP" host="${twilio.host}" port="${twilio.port}" />
+	</http:request-config>
+	<!-- Stands in for the Oracle GET_POST_DATE procedure -->
+	<http:request-config name="DNA_PostDate_Stub_Configuration" doc:name="HTTP Request configuration" responseTimeout="${utilityApi.timeout}">
+		<http:request-connection protocol="HTTP" host="${utilityApi.host}" port="${utilityApi.port}" />
+	</http:request-config>
+</mule>

@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:http="http://www.mulesoft.org/schema/mule/http" xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd">
+	
+
+	<sub-flow name="P2PGetRecipients-connection" doc:id="6b521e5b-9718-4454-bf1a-a9b5c3c9b43a" >
+		<async doc:name="Async" doc:id="0ed5023f-7418-4546-8ecb-c08fc6441440" >
+			<ee:transform doc:name="set log variables" doc:id="a14b6ac2-c0ed-436c-8622-404dde429d6e" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["Start " ++(flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="374eb155-4767-45a2-82b0-1d2fac6821f1" name="common-logger" />
+		</async>
+		<logger level="INFO" doc:name="Before P2PGetRecipients Call" doc:id="7d42bcac-bb40-47a6-85da-69b3fcb59b38" message='#["Before calling P2PGetRecipients endpoint #[flow.name] "]' />
+		<ee:transform doc:name="IntialPayload" doc:id="81af89d0-393a-4306-9050-96fd061fdb8a" >
+
+
+			<ee:message />
+			<ee:variables >
+				<ee:set-variable variableName="inputPayloadReq" ><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<ee:transform doc:name="P2PGetRecipientsMappingtoFTCX" doc:id="92ce0e28-e8c8-4659-b37c-2596f8cd6f27">
+
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json  skipNullOn="everywhere"
+---
+{
+    "AlkUserId": vars.inputPayloadReq.AlkUserId,
+    "SessionId" : vars.inputPayloadReq.SessionId default null
+}]]></ee:set-payload>
+			</ee:message>
+			<ee:variables>
+				<ee:set-variable variableName="httpRequestDetails"><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"url": p('ftCxcDataService.GetAllActive') ++ "/" ++ (vars.inputPayloadReq.AlkUserId)
+}]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+
+		<http:request method="GET" doc:name="Request to FTCXCDataService" doc:id="99a47bfb-5454-4931-acfa-e7b5af61dfbd" config-ref="FTCXCDataService_Request_configuration" path="#[vars.httpRequestdetails.url]">
+
+			<http:headers><![CDATA[#[output application/java
+---
+{
+	"Content-Type" : "application/json;charset=UTF-8"
+}]]]></http:headers>
+		</http:request>
+
+		<logger level="INFO" doc:name="After CXC Call" doc:id="9d27336b-c4f7-4543-ba70-430ced89b9d5" message='#["After calling CXC endpoint #[flow.name] "]' />
+		<ee:transform doc:name="Final Response" doc:id="60b7a609-856f-411b-8beb-658620715da5" >
+
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+"Error": if (!isEmpty(payload )) false else true,
+   ("RecipientList": payload map {
+ 
+        "CreatedBy": $.CreatedBy,
+            "CreatedDate": $.CreatedDate,
+            "Id": $.Id,
+            "IsDelete": $.IsDelete,
+            "ModifiedBy": $.ModifiedBy default "",
+            "ModifiedDate": $.ModifiedDate default "",
+            "RecipientFirstName": $.RecipientFirstName,
+            "RecipientLastName": $.RecipientLastName,
+            "RecipientToken": $.RecipientToken,
+            "LastUsedDate": $.LastUsedDate,
+            "EnrolledAs": $.EnrolledAs
+ 
+    }) if (!isEmpty(payload))
+}]]></ee:set-payload>
+			</ee:message>
+			<ee:variables >
+			</ee:variables>
+		</ee:transform>
+
+		<async doc:name="Async - End of the flow" doc:id="a160520e-ef5b-40cf-b2e9-48514a49a4e5">
+			<ee:transform doc:name="set log variables" doc:id="257e943c-b2a5-4528-8232-1365cdb5ec55">
+
+				<ee:message />
+				<ee:variables>
+					<ee:set-variable variableName="logmessage"><![CDATA["End of flow : "  ++ (flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime"><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus"><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="da28fdf3-5e95-4ff5-8b9d-7783dadd9d36" name="common-logger" />
+
+		</async>
+	</sub-flow>
+
+	
+</mule>

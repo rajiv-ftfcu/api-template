@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Demo logging: console and a local file only. There is no Splunk appender. -->
+<Configuration status="WARN" name="ft-p2p-process-api-demo">
+	<Appenders>
+		<Console name="console" target="SYSTEM_OUT">
+			<PatternLayout pattern="%-5p %d [%t] [event: %X{correlationId}] %c: %m%n" />
+		</Console>
+		<RollingFile name="file" fileName="${sys:mule.home}${sys:file.separator}logs${sys:file.separator}ft-p2p-process-api-demo.log"
+			filePattern="${sys:mule.home}${sys:file.separator}logs${sys:file.separator}ft-p2p-process-api-demo-%i.log">
+			<PatternLayout pattern="%-5p %d [%t] [event: %X{correlationId}] %c: %m%n" />
+			<SizeBasedTriggeringPolicy size="10 MB" />
+			<DefaultRolloverStrategy max="5" />
+		</RollingFile>
+	</Appenders>
+	<Loggers>
+		<AsyncLogger name="org.mule.service.http" level="WARN" />
+		<AsyncLogger name="org.mule.extension.http" level="WARN" />
+		<AsyncLogger name="org.mule.runtime.core.internal.processor.LoggerMessageProcessor" level="INFO" />
+		<!-- Set to DEBUG to print the rows the real app writes to its log database -->
+		<AsyncLogger name="com.mulesoft.ft.logging-levels.debug" level="INFO" />
+		<AsyncRoot level="INFO">
+			<AppenderRef ref="console" />
+			<AppenderRef ref="file" />
+		</AsyncRoot>
+	</Loggers>
+</Configuration>

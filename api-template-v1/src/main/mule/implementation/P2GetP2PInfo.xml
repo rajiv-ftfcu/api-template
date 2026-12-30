@@ -1,0 +1,227 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:http="http://www.mulesoft.org/schema/mule/http" xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd">
+	<sub-flow name="P2GetP2Pinfo-connection" doc:id="70a356ba-10a9-4de0-941b-767703336a4f" >
+		<async doc:name="Async" doc:id="c33d940b-5cf9-4bba-bbfb-9a961765f9f9" >
+			<ee:transform doc:name="set log variables" doc:id="ca5bf421-3119-4e4c-971b-cf53e4b39e21" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["Start " ++(flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="48e305df-09d1-4959-800c-817451cc5384" name="common-logger" />
+		</async>
+		<logger level="INFO" doc:name="Before P2GetP2P Call" doc:id="cc552bc0-0155-4350-848a-908729b71f6c" message='#["Before calling P2GetP2P endpoint #[flow.name] "]' />
+		<ee:transform doc:name="IntialPayload" doc:id="51958f54-8609-4a7e-952d-7ea1707a769c" >
+			<ee:message />
+			<ee:variables >
+				<ee:set-variable variableName="inputPayloadReq" ><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<ee:transform doc:name="debug logging variables" doc:id="e7dc8bcd-5789-42b5-b2d5-21ba05e25416">
+					<ee:message />
+					<ee:variables>
+						<ee:set-variable variableName="requestPayload"><![CDATA[payload]]></ee:set-variable>
+						<ee:set-variable variableName="logmessage"><![CDATA["Invoking the flow: DnaPersonDetailInquiry "]]></ee:set-variable>
+						<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+						<ee:set-variable variableName="requestReceivedTime"><![CDATA[now() >> 'PST']]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+		<choice doc:name="Choice" doc:id="86a6366a-d70f-4912-a101-37d6b8c58484" >
+			<when expression="#[!isEmpty(payload.PersonNumber) and payload.PersonNumber != null]" >
+				<logger level="INFO" doc:name="calling to DNA Core Api" doc:id="918faeba-cbae-4436-a696-451e86a92ae1" message='#["calling to DNA Core Api endpoint #[flow.name] "]' />
+				<ee:transform doc:name="Request Payload to DNA CoreAPi" doc:id="7563d795-7a89-40f0-ac2b-937ec1cda9ee" >
+					<ee:message >
+						<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+    "requests": {
+        "requestBase": {
+            "personNumber": vars.inputPayloadReq.PersonNumber as String
+        }
+    }
+}]]></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+				<!-- [STUDIO:"Logger"]<logger level="INFO" doc:name="Logger" doc:id="655bdb61-b68a-436d-b4f0-9f0cd8eef05e" message="#[payload&#93;" /> [STUDIO] -->
+				<http:request method="POST" doc:name="Request to DNACoreAPI" doc:id="2d9c8723-93fd-4db1-9d2a-456a78869f46" config-ref="DNACoreAPIcall" path="${utilityApi.dnaPersonDetailInquiry}">
+					<http:headers ><![CDATA[#[{
+	client_id: p('utilityApi.clientId'),
+	client_secret: p('utilityApi.clientSecret'),
+	"Content-Type" : "application/json"
+}]]]></http:headers>
+					<http:response-validator >
+						<http:success-status-code-validator values="0..499" />
+					</http:response-validator>
+				</http:request>
+				<ee:transform doc:name="Transform Message" doc:id="afdfe43e-1c47-4f37-b84a-9e96e382ee02" >
+					<ee:message >
+					</ee:message>
+					<ee:variables >
+						<ee:set-variable variableName="SkipDNACall" ><![CDATA[false]]></ee:set-variable>
+						<ee:set-variable variableName="DNAResponse" ><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+			</when>
+			<when expression="#[!isEmpty(payload.MemberIdentificationNumber) and payload.MemberIdentificationNumber != null]" >
+				<logger level="INFO" doc:name="calling to DNA Core Api" doc:id="44a838dd-f9ac-45f0-a68b-378568cb15ed" message='#["calling to DNA Core Api endpoint #[flow.name] "]' />
+				<ee:transform doc:name="Request Payload to DNA CoreAPi" doc:id="b1512055-4bf0-479a-84b2-11672d8db07c" >
+					<ee:message >
+						<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+    "requests": {
+        "requestBase": {
+            "taxId": vars.inputPayloadReq.MemberIdentificationNumber as String
+        }
+    }
+}]]></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+				<!-- [STUDIO:"Logger"]<logger level="INFO" doc:name="Logger" doc:id="984c6496-559e-46dc-ac20-019d6f94d2a8" message="#[payload&#93;"/> [STUDIO] -->
+				<http:request method="POST" doc:name="Request to DNACoreAPI" doc:id="1f4c7e68-bca7-4e5c-baa8-74f0f56d72b3" config-ref="DNACoreAPIcall" path="${utilityApi.dnaPersonDetailInquiry}">
+					<http:headers><![CDATA[#[{
+	client_id: p('utilityApi.clientId'),
+	client_secret: p('utilityApi.clientSecret'),
+	"Content-Type" : "application/json"
+}]]]></http:headers>
+					<http:response-validator>
+						<http:success-status-code-validator values="0..499" />
+					</http:response-validator>
+				</http:request>
+				<ee:transform doc:name="Transform Message" doc:id="56e00a46-e326-4e63-ac39-a63e2c5bc3c0" >
+					<ee:message />
+					<ee:variables >
+						<ee:set-variable variableName="SkipDNACall" ><![CDATA[false]]></ee:set-variable>
+						<ee:set-variable variableName="DNAResponse" ><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+			</when>
+			<otherwise >
+				<set-variable value='true' doc:name="Set Variable" doc:id="216c0556-e7b2-4d35-9575-0135e782558a" variableName="SkipDNACall"/>
+			</otherwise>
+		</choice>
+		<!-- [STUDIO:"Logger"]<logger level="INFO" doc:name="Logger" doc:id="1e4bfed3-7562-4c46-a271-612aa31119ad" message="#[vars.DNAResponse&#93;"/> [STUDIO] -->
+		<choice doc:name="Choice" doc:id="db06885a-6d1d-4bd7-b8d7-65bfd7777d53" >
+			<when expression='#[(attributes.statusCode ~= 200 and vars.SkipDNACall ~= false) or vars.SkipDNACall ~= true]' >
+				<ee:transform doc:name="/p2p/MappingtoFTCX" doc:id="c351ee7a-16e4-402f-add0-f5fcda0c4d5d" >
+					<ee:message >
+						<ee:set-payload ><![CDATA[%dw 2.0
+output application/json  skipNullOn="everywhere"
+---
+{
+    "AlkUserId": vars.inputPayloadReq.AlkUserId,
+    "PersonNo": if(payload.responses.responseBase[0].PersonNumber != null and payload.responses.responseBase[0].PersonNumber != "") payload.responses.responseBase[0].PersonNumber else vars.inputPayloadReq.PersonNumber,
+   "SessionId" : vars.inputPayloadReq.SessionId default null
+}]]></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+				<http:request method="POST" doc:name="Request to FTCXCDataService" doc:id="d3ed0179-6084-400a-974a-2605052e5209" config-ref="FTCXCDataService_Request_configuration" path="${ftCxcDataService.GetCustomerInfo}" >
+					<http:headers ><![CDATA[#[output application/java
+---
+{
+	"Content-Type" : "application/json;charset=UTF-8"
+}]]]></http:headers>
+					<http:response-validator >
+						<http:success-status-code-validator values="0..499" />
+					</http:response-validator>
+				</http:request>
+				<logger level="INFO" doc:name="After CXC Call" doc:id="6f6adb0a-849f-401a-ad68-f3713db19e0a" message='#["After calling CXC endpoint - GetCustomerInfo #[flow.name] "]' />
+				<ee:transform doc:name="Final Response" doc:id="6360354b-896c-4eb7-b5be-5ff930814813" >
+					<ee:message >
+						<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"SessionId" : vars.inputPayloadReq.SessionId default null,
+    "AlkUserId": payload.AlkUserId,
+    "MemberIdentificationNumber" : vars.inputPayloadReq.MemberIdentificationNumber default "",
+    "FirstName": payload.FirstName,
+    "LastName": payload.LastName,
+    "DefaultAccountNo": payload.DefaultAccountNo,
+    "PersonNumber": if(!isEmpty(vars.DNAResponse.responses.responseBase[0].PersonNumber) and vars.DNAResponse.responses.responseBase[0].PersonNumber != null) vars.DNAResponse.responses.responseBase[0].PersonNumber as String else vars.inputPayloadReq.PersonNumber,
+    "Status": payload.Status default "",
+    "Error": if (payload.FirstName != null and payload.LastName !=null ) false else true,
+    "TokenList": 
+    if (isEmpty(payload.TokenList))
+        [null]
+        else
+    payload.TokenList map  
+        {
+            "TokenValue": $.TokenValue,
+            "TokenType": $.TokenType,
+            "Status": $.Status,
+            "CXCPaymentProfile": $.CXCPaymentProfile,
+            "AccountNo": $.AccountNo
+        }
+
+       
+}]]></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+			</when>
+			<otherwise >
+				<ee:transform doc:name="Transform Message" doc:id="a7b61b11-0de6-4235-9f34-c95f1cc2b344" >
+					<ee:message >
+						<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+    "SessionId": vars.inputPayloadReq.SessionId default null,
+    "AlkUserId": vars.inputPayloadReq.AlkUserId default "",
+    "MemberIdentificationNumber": vars.inputPayloadReq.MemberIdentificationNumber default null,
+    "Error": true,
+    "FirstName": "FirstName_0",
+    "LastName": "LastName_0",
+    "DefaultAccountNo": "DefaultAccountNo_0",
+    "PersonNumber": vars.inputPayloadReq.PersonNumber default null,
+    "TokenList": [
+        {
+            "TokenValue": "TokenValue_0",
+            "TokenType": "TokenType_0",
+            "Status": "Status_0",
+            "CXCPaymentProfile": "CXCPaymentProfile_0",
+            "AccountNo": "AccountNo_0"
+        }
+    ]
+}]]></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+			</otherwise>
+		</choice>
+		<set-variable value="200" doc:name="Set Status Code " doc:id="f2aa4d5f-7774-4e6f-8238-d0e3d37bd1e0" variableName="statusCode" />
+		<async doc:name="Async" doc:id="8e56774c-a0d0-4174-af23-8c13b7131df8">
+				<flow-ref doc:name="app-debug-logging" doc:id="b80cac6f-68a6-4b53-a6f1-35db6d5ffc4a" name="app-debug-logging" />
+			</async>
+		<async doc:name="Async - End of the flow" doc:id="f05e2c36-daae-4a4f-b79c-fe4c60f997ab" >
+			<ee:transform doc:name="set log variables" doc:id="fbac299d-acae-4f9f-b022-0e627e7ad7e9" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["End of flow : "  ++ (flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="67627ece-499f-40ae-8713-15d1a2fa51cd" name="common-logger" />
+		</async>
+	</sub-flow>
+</mule>

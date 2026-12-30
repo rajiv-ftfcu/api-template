@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:http="http://www.mulesoft.org/schema/mule/http" xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd">
+	<sub-flow name="p2pGetAmtLimit" doc:id="608a8c9a-64f4-484c-841a-05ed5f9255e6" >
+		<async doc:name="Async" doc:id="e54f867d-126b-4994-836c-e253bd6ab65b" >
+			<ee:transform doc:name="set log variables" doc:id="375a85ab-3613-4a5a-8e5d-b5e78a7c91a0" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["Start " ++(flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="93501931-ab21-4247-bf98-f54aabbdf064" name="common-logger" />
+		</async>
+		<logger level="INFO" doc:name="Before p2pGetAmountLimit Call" doc:id="e65fa58d-7301-402b-92d2-878a6697325d" message='#["Before calling CXC endpoint #[flow.name] "]' />
+		<ee:transform doc:name="InitialPayload" doc:id="926b980c-73fc-42d0-aa8e-aefdfa783982" >
+			<ee:message />
+			<ee:variables >
+				<ee:set-variable variableName="inputPayloadReq" ><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-variable>
+				<ee:set-variable variableName="varError" ><![CDATA[false]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<ee:transform doc:name="Map_To_FTCXCDatatService Request" doc:id="5cd7a0a2-f2e6-4d87-b7dc-ad6808ed00db" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json  skipNullOn="everywhere"
+---
+{
+    "ALKMemberId": vars.inputPayloadReq.ALKMemberId,
+    "TierGroup" : vars.inputPayloadReq.TierGroup
+}]]></ee:set-payload>
+			</ee:message>
+			<ee:variables >
+				<ee:set-variable variableName="httpRequestDetails" ><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"url": p('ftCxcDataService.GetAmtLimit') ++ "/" ++ (vars.inputPayloadReq.ALKMemberId) ++ "/" ++ (vars.inputPayloadReq.TierGroup)
+}]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<try doc:name="Try" doc:id="cf8cbd2f-af4a-4246-9129-855d21a7c3b1" >
+			<http:request method="GET" doc:name="Request to FTCXCDataService" doc:id="c45781e5-6eb8-4a0a-b6e1-d997d7487668" config-ref="FTCXCDataService_Request_configuration" path="#[vars.httpRequestdetails.url]" >
+				<http:headers ><![CDATA[#[output application/java
+---
+{
+	"Content-Type" : "application/json;charset=UTF-8"
+}]]]></http:headers>
+			</http:request>
+			<error-handler >
+				<on-error-continue enableNotifications="true" logException="true" doc:name="On Error Continue" doc:id="68794ddb-6f46-4154-815c-4fabb196bf08" >
+					<logger level="INFO" doc:name="Logger" doc:id="b851f21d-ef5c-4dfa-a78e-646855bd90d8" message='#["Error while calling CXC endpoint #[payload] "]' />
+					<ee:transform doc:name="Transform Message" doc:id="5541162d-c05e-4abc-9d58-fcdb1f98ed0b" >
+						<ee:message />
+						<ee:variables >
+							<ee:set-variable variableName="varError" ><![CDATA[true]]></ee:set-variable>
+						</ee:variables>
+					</ee:transform>
+				</on-error-continue>
+			</error-handler>
+		</try>
+		<logger level="INFO" doc:name="After CXC Call" doc:id="7f1a3d8d-d5b2-45b7-b751-86ae29486ff5" message='#["After calling CXC endpoint #[flow.name] "]' />
+		<ee:transform doc:name="Final Response" doc:id="02391f0a-44cb-48c9-9189-57b9f6921527" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+    "ALKMemberId": vars.inputPayloadReq.ALKMemberId,
+    "MinAmount": payload.MinAmount default "0.0" as Number,
+    "TierGroup": payload.TierGroup default "TierGroup",
+    "DefaultAccount": payload.DefaultAccount default "DefaultAccount",
+    "Error": vars.varError,
+    "TierLimits": {
+        "Monthly": {
+            "MaxAmount": payload.MonthlyMaxAmount default "0.0" as Number,
+            "RollingTotal": payload.MonthlyRollingTotal default 0.0
+        },
+        "Weekly": {
+            "MaxAmount": payload.WeeklyMaxAmount default 0.0,
+            "RollingTotal": payload.WeeklyRollingTotal default 0.0
+        },
+        "Daily": {
+            "MaxAmount": payload.DailyMaxAmount default 0.0,
+            "RollingTotal": payload.DailyRollingTotal default 0.0,
+            "MaxTransactions": payload.DailyMaxTransactions default 0,
+            "TransactionCount": payload.TransactionCount default 0
+        }
+    }
+}]]></ee:set-payload>
+			</ee:message>
+			<ee:variables />
+		</ee:transform>
+		<async doc:name="Async - End of the flow" doc:id="1dbec46a-b439-4fb3-96bd-ae41268e27c6" >
+			<ee:transform doc:name="set log variables" doc:id="c38d5354-a90f-47f3-b64c-8123ab59085f" >
+				<ee:message />
+				<ee:variables >
+					<ee:set-variable variableName="logmessage" ><![CDATA["End of flow : "  ++ (flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime" ><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus" ><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName" ><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="5859909c-b573-4a3d-ba1b-7c55f9304b29" name="common-logger" />
+		</async>
+	</sub-flow>
+	
+</mule>

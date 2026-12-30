@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd">
+	<!-- RealTime, new payment: hold the money, then send (diagram S3) -->
+	<sub-flow name="pay-realtime">
+		<flow-ref doc:name="Save as sent" name="save-payment-sent" />
+		<flow-ref doc:name="Place hold" name="place-hold" />
+		<choice doc:name="Hold placed?">
+			<when expression="#[vars.isHeld]">
+				<set-variable doc:name="Hold is active" variableName="holdRecord" value="#[{ status: &quot;Active&quot;, sequenceNumber: vars.hold.responses.responseBase.sequenceNumber }]" />
+				<flow-ref doc:name="Save hold" name="save-hold" />
+				<flow-ref doc:name="Send to CLX" name="add-payment" />
+				<choice doc:name="Accepted by CLX?">
+					<when expression="#[vars.clxResult.status == &quot;success&quot;]">
+						<async doc:name="Background: reset live count">
+							<flow-ref doc:name="Reset live count" name="reset-live-count" />
+						</async>
+						<set-variable doc:name="Result: success" variableName="outcome" value="#[{ Error: false, CXCPaymentID: vars.payment.CXCPaymentID, (PaymentRequestID: vars.requestPayload.PaymentRequestID) if (vars.requestPayload.PaymentRequestID != null), AcceptanceMode: vars.recipient.acceptanceMode, TokenType: vars.tokenType }]" />
+					</when>
+					<otherwise>
+						<flow-ref doc:name="Mark as failed" name="mark-payment-failed" />
+						<flow-ref doc:name="Release hold" name="undo-realtime-hold" />
+					</otherwise>
+				</choice>
+			</when>
+			<otherwise>
+				<flow-ref doc:name="Mark as failed" name="mark-payment-failed" />
+				<flow-ref doc:name="Reset live count" name="reset-live-count" />
+				<set-variable doc:name="Result: error" variableName="outcome" value="#[{ ErrorCode: vars.holdError, Error: true, AcceptanceMode: vars.recipient.acceptanceMode, TokenType: vars.tokenType }]" />
+			</otherwise>
+		</choice>
+		<choice doc:name="Failed?">
+			<when expression="#[vars.outcome.Error == true]">
+				<async doc:name="Background: tell the member it failed">
+					<try doc:name="A message failure never stops the payment">
+						<flow-ref doc:name="Notify" name="notify-realtime-failed" />
+						<error-handler>
+							<on-error-continue doc:name="Log it" enableNotifications="true" logException="false" type="ANY">
+								<flow-ref doc:name="Log the error" name="log-error" />
+							</on-error-continue>
+						</error-handler>
+					</try>
+				</async>
+			</when>
+		</choice>
+	</sub-flow>
+
+	<!-- Kept as today (defect 5): if the release fails for another reason, the count is not reset and
+	     the DNA request goes back to the caller. Now there is an ERROR log for it. -->
+	<sub-flow name="undo-realtime-hold">
+		<set-variable doc:name="Release today" variableName="release" value="#[{ date: now() as String {format: &quot;yyyy-MM-dd'T'HH:mm:ss&quot;, timezone: &quot;UTC&quot;}, sequenceNumber: vars.hold.responses.responseBase.sequenceNumber }]" />
+		<flow-ref doc:name="Release hold" name="release-hold" />
+		<choice doc:name="Wrong post date?">
+			<when expression="#[vars.hold.responses.responseBase[0].errors.error.errorMessage[0] contains p(&quot;submitpmt.postDateError&quot;)]">
+				<set-variable doc:name="Log: HOLD_RELEASE" variableName="log" value="#[{ step: &quot;HOLD_RELEASE&quot;, outcome: &quot;retry with the DNA post date&quot; }]" />
+				<flow-ref doc:name="Write log" name="submitpmt-log" />
+				<flow-ref doc:name="Get DNA post date" name="get-post-date" />
+				<set-variable doc:name="Release on post date" variableName="release" value="#[{ date: vars.postDate, sequenceNumber: vars.hold.responses.responseBase.sequenceNumber }]" />
+				<flow-ref doc:name="Release hold again" name="release-hold" />
+				<set-variable doc:name="Retried" variableName="isRetried" value="#[true]" />
+			</when>
+		</choice>
+		<choice doc:name="Released?">
+			<when expression="#[vars.hold.responses.responseBase.wasSuccessful[0] ~= true]">
+				<set-variable doc:name="Hold is inactive" variableName="holdRecord" value="#[{ status: &quot;Inactive&quot;, sequenceNumber: vars.hold.responses.responseBase.sequenceNumber }]" />
+				<flow-ref doc:name="Save hold" name="save-hold" />
+			</when>
+			<otherwise>
+				<set-variable doc:name="Log: HOLD_RELEASE" variableName="log" value="#[{ step: &quot;HOLD_RELEASE&quot;, outcome: &quot;failed, the hold may still be active&quot;, level: &quot;ERROR&quot;, errorCategory: &quot;DNA&quot; }]" />
+				<flow-ref doc:name="Write log" name="submitpmt-log" />
+			</otherwise>
+		</choice>
+		<choice doc:name="Can we answer?">
+			<when expression="#[vars.isRetried == true or vars.hold.responses.responseBase.wasSuccessful[0] ~= true]">
+				<flow-ref doc:name="Reset live count" name="reset-live-count" />
+				<set-variable doc:name="Result: error" variableName="outcome" value="#[{ ErrorCode: vars.clxResult.description, Error: true, CXCPaymentID: vars.paymentId, AcceptanceMode: vars.recipient.acceptanceMode, TokenType: vars.tokenType }]" />
+			</when>
+		</choice>
+	</sub-flow>
+
+	<!-- RealTime, existing payment (diagram S6). Kept as today (defect 8): the success response has no payment ID. -->
+	<sub-flow name="pay-realtime-existing">
+		<flow-ref doc:name="Update to sent" name="update-payment-sent" />
+		<flow-ref doc:name="Tell CLX" name="change-payment-status" />
+		<choice doc:name="Accepted by CLX?">
+			<when expression="#[vars.clxResult.status ~= &quot;success&quot;]">
+				<flow-ref doc:name="Reset live count" name="reset-live-count" />
+				<set-variable doc:name="Result: success" variableName="outcome" value="#[{ Error: false, CXCPaymentID: null, (PaymentRequestID: vars.requestPayload.PaymentRequestID) if (vars.requestPayload.PaymentRequestID != null), AcceptanceMode: vars.recipient.acceptanceMode, TokenType: vars.tokenType }]" />
+			</when>
+			<otherwise>
+				<flow-ref doc:name="Mark as failed" name="mark-payment-failed" />
+				<flow-ref doc:name="Reset live count" name="reset-live-count" />
+				<set-variable doc:name="Result: error" variableName="outcome" value="#[{ ErrorCode: vars.clxResult.code default &quot;system-error&quot;, Error: true, AcceptanceMode: vars.recipient.acceptanceMode, TokenType: vars.tokenType }]" />
+				<async doc:name="Background: tell the member it failed">
+					<try doc:name="A message failure never stops the payment">
+						<flow-ref doc:name="Notify" name="notify-realtime-failed" />
+						<error-handler>
+							<on-error-continue doc:name="Log it" enableNotifications="true" logException="false" type="ANY">
+								<flow-ref doc:name="Log the error" name="log-error" />
+							</on-error-continue>
+						</error-handler>
+					</try>
+				</async>
+			</otherwise>
+		</choice>
+	</sub-flow>
+</mule>

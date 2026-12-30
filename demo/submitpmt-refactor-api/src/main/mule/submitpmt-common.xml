@@ -1,0 +1,280 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd">
+	<!-- PAYMENT RECORDS: one builder for 5 copies -->
+	<sub-flow name="save-payment-sent">
+		<set-variable doc:name="Save as sent" variableName="saveAs" value="#[&quot;SENT&quot;]" />
+		<set-variable doc:name="Call: FTCXC Payment/Insert" variableName="operation" value="#[&quot;FTCXC Payment/Insert&quot;]" />
+		<ee:transform doc:name="Payment request">
+			<ee:message>
+				<ee:set-payload resource="dwl/payment-insert.dwl" />
+			</ee:message>
+		</ee:transform>
+		<flow-ref doc:name="Call FTCXC" name="call-ftcxc" target="payment" />
+	</sub-flow>
+
+	<sub-flow name="save-payment-pending">
+		<set-variable doc:name="Save as pending" variableName="saveAs" value="#[&quot;PENDING&quot;]" />
+		<set-variable doc:name="Call: FTCXC Payment/Insert" variableName="operation" value="#[&quot;FTCXC Payment/Insert&quot;]" />
+		<ee:transform doc:name="Payment request">
+			<ee:message>
+				<ee:set-payload resource="dwl/payment-insert.dwl" />
+			</ee:message>
+		</ee:transform>
+		<flow-ref doc:name="Call FTCXC" name="call-ftcxc" target="payment" />
+	</sub-flow>
+
+	<sub-flow name="save-payment-duplicate">
+		<set-variable doc:name="Save as duplicate" variableName="saveAs" value="#[&quot;DUPLICATE&quot;]" />
+		<set-variable doc:name="Call: FTCXC Payment/Insert" variableName="operation" value="#[&quot;FTCXC Payment/Insert&quot;]" />
+		<ee:transform doc:name="Payment request">
+			<ee:message>
+				<ee:set-payload resource="dwl/payment-insert.dwl" />
+			</ee:message>
+		</ee:transform>
+		<flow-ref doc:name="Call FTCXC" name="call-ftcxc" target="payment" />
+	</sub-flow>
+
+	<sub-flow name="save-payment-declined">
+		<set-variable doc:name="Save as declined" variableName="saveAs" value="#[&quot;DECLINED&quot;]" />
+		<set-variable doc:name="Call: FTCXC Payment/Insert" variableName="operation" value="#[&quot;FTCXC Payment/Insert&quot;]" />
+		<ee:transform doc:name="Payment request">
+			<ee:message>
+				<ee:set-payload resource="dwl/payment-insert.dwl" />
+			</ee:message>
+		</ee:transform>
+		<flow-ref doc:name="Call FTCXC" name="call-ftcxc" target="payment" />
+	</sub-flow>
+
+	<sub-flow name="update-payment-sent">
+		<set-variable doc:name="Call: FTCXC Payment/UpdatePaymentStatus" variableName="operation" value="#[&quot;FTCXC Payment/UpdatePaymentStatus&quot;]" />
+		<ee:transform doc:name="Payment status request">
+			<ee:message>
+				<ee:set-payload resource="dwl/payment-status.dwl" />
+			</ee:message>
+		</ee:transform>
+		<flow-ref doc:name="Call FTCXC" name="call-ftcxc" target="payment" />
+	</sub-flow>
+
+	<!-- One copy instead of 2 -->
+	<sub-flow name="mark-payment-failed">
+		<set-variable doc:name="Log: PAYMENT" variableName="log" value="#[{ step: &quot;PAYMENT&quot;, outcome: vars.clxResult.code default &quot;hold failed&quot;, level: &quot;ERROR&quot;, errorCategory: if (vars.clxResult == null) &quot;DNA&quot; else &quot;CLX&quot; }]" />
+		<flow-ref doc:name="Write log" name="submitpmt-log" />
+		<set-variable doc:name="Call: FTCXC Payment/Update" variableName="operation" value="#[&quot;FTCXC Payment/Update&quot;]" />
+		<ee:transform doc:name="Failed payment request">
+			<ee:message>
+				<ee:set-payload resource="dwl/payment-failed.dwl" />
+			</ee:message>
+		</ee:transform>
+		<flow-ref doc:name="Call FTCXC" name="call-ftcxc" />
+	</sub-flow>
+
+	<sub-flow name="reset-live-count">
+		<set-variable doc:name="Call: FTCXC ResetCount" variableName="operation" value="#[&quot;FTCXC ResetCount&quot;]" />
+		<ee:transform doc:name="Reset request">
+			<ee:message>
+				<ee:set-payload resource="dwl/live-count.dwl" />
+			</ee:message>
+		</ee:transform>
+		<flow-ref doc:name="Call FTCXC" name="call-ftcxc" />
+	</sub-flow>
+
+	<!-- CLX / ZELLE: one builder for 3 copies -->
+	<sub-flow name="add-payment">
+		<set-variable doc:name="Call: CLX AddPaymentRequest4.5" variableName="operation" value="#[&quot;CLX AddPaymentRequest4.5&quot;]" />
+		<ee:transform doc:name="Add payment request">
+			<ee:message>
+				<ee:set-payload resource="dwl/clx-add-payment.dwl" />
+			</ee:message>
+		</ee:transform>
+		<flow-ref doc:name="Call CLX" name="call-clx" target="clxPaymentRes" />
+		<ee:transform doc:name="Read the CLX reply">
+			<ee:message />
+			<ee:variables>
+				<ee:set-variable variableName="clxResult" resource="dwl/clx-result.dwl" />
+			</ee:variables>
+		</ee:transform>
+		<choice doc:name="Accepted?">
+			<when expression="#[vars.clxResult.status == &quot;success&quot;]">
+				<set-variable doc:name="Log: PAYMENT" variableName="log" value="#[{ step: &quot;PAYMENT&quot;, outcome: &quot;accepted by CLX&quot; }]" />
+				<flow-ref doc:name="Write log" name="submitpmt-log" />
+			</when>
+		</choice>
+	</sub-flow>
+
+	<sub-flow name="change-payment-status">
+		<set-variable doc:name="Call: CLX ChangePaymentStatusRequest4.6" variableName="operation" value="#[&quot;CLX ChangePaymentStatusRequest4.6&quot;]" />
+		<ee:transform doc:name="Change status request">
+			<ee:message>
+				<ee:set-payload resource="dwl/clx-change-status.dwl" />
+			</ee:message>
+		</ee:transform>
+		<flow-ref doc:name="Call CLX" name="call-clx" target="clxPaymentRes" />
+		<ee:transform doc:name="Read the CLX reply">
+			<ee:message />
+			<ee:variables>
+				<ee:set-variable variableName="clxResult" resource="dwl/clx-result.dwl" />
+			</ee:variables>
+		</ee:transform>
+	</sub-flow>
+
+	<!-- DNA HOLDS: place, release and record. One builder for 7 requests and one for 7 updates. -->
+	<sub-flow name="place-hold">
+		<set-variable doc:name="No release" variableName="release" value="#[null]" />
+		<set-variable doc:name="Call: DNA PlaceHold" variableName="operation" value="#[&quot;DNA PlaceHold&quot;]" />
+		<ee:transform doc:name="Hold request">
+			<ee:message>
+				<ee:set-payload resource="dwl/hold-request.dwl" />
+			</ee:message>
+		</ee:transform>
+		<flow-ref doc:name="Call DNA" name="call-dna" target="hold" />
+		<set-variable doc:name="Hold error" variableName="holdError" value="#[vars.hold.responses.responseBase.errors.Error.ErrorMessage]" />
+		<set-variable doc:name="Hold placed?" variableName="isHeld" value="#[vars.hold.responses.responseBase.wasSuccessful == &quot;true&quot; and isEmpty(vars.holdError)]" />
+		<choice doc:name="Placed?">
+			<when expression="#[vars.isHeld]">
+				<set-variable doc:name="Log: HOLD" variableName="log" value="#[{ step: &quot;HOLD&quot;, outcome: &quot;placed&quot; }]" />
+				<flow-ref doc:name="Write log" name="submitpmt-log" />
+			</when>
+		</choice>
+	</sub-flow>
+
+	<sub-flow name="release-hold">
+		<set-variable doc:name="Call: DNA ReleaseHold" variableName="operation" value="#[&quot;DNA ReleaseHold&quot;]" />
+		<ee:transform doc:name="Release request">
+			<ee:message>
+				<ee:set-payload resource="dwl/hold-request.dwl" />
+			</ee:message>
+		</ee:transform>
+		<flow-ref doc:name="Call DNA" name="call-dna" target="hold" />
+		<choice doc:name="Released?">
+			<when expression="#[vars.hold.responses.responseBase.wasSuccessful[0] ~= true]">
+				<set-variable doc:name="Log: HOLD_RELEASE" variableName="log" value="#[{ step: &quot;HOLD_RELEASE&quot;, outcome: &quot;released&quot; }]" />
+				<flow-ref doc:name="Write log" name="submitpmt-log" />
+			</when>
+		</choice>
+	</sub-flow>
+
+	<sub-flow name="save-hold">
+		<set-variable doc:name="Call: FTCXC Payment/UpdatePaymentHold" variableName="operation" value="#[&quot;FTCXC Payment/UpdatePaymentHold&quot;]" />
+		<ee:transform doc:name="Hold record request">
+			<ee:message>
+				<ee:set-payload resource="dwl/hold-record.dwl" />
+			</ee:message>
+		</ee:transform>
+		<flow-ref doc:name="Call FTCXC" name="call-ftcxc" />
+	</sub-flow>
+
+	<!-- Today this is an Oracle stored procedure -->
+	<sub-flow name="get-post-date">
+		<set-variable doc:name="Call: DNA GetPostDate" variableName="operation" value="#[&quot;DNA GetPostDate&quot;]" />
+		<ee:transform doc:name="No input">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<flow-ref doc:name="Call DNA" name="call-dna" target="postDateRes" />
+		<set-variable doc:name="DNA post date" variableName="postDate" value="#[((vars.postDateRes.OUT_CURSOR[0].POSTDATE ++ &quot;T00:00:00Z&quot;) as DateTime) as String {format: &quot;yyyy-MM-dd'T'HH:mm:ss&quot;}]" />
+	</sub-flow>
+
+	<!-- DNA DEBIT: one builder for 2 copies -->
+	<sub-flow name="debit-member">
+		<set-variable doc:name="Call: DNA DNAMonetaryTransaction" variableName="operation" value="#[&quot;DNA DNAMonetaryTransaction&quot;]" />
+		<ee:transform doc:name="Debit request">
+			<ee:message>
+				<ee:set-payload resource="dwl/debit-request.dwl" />
+			</ee:message>
+		</ee:transform>
+		<flow-ref doc:name="Call DNA" name="call-dna" target="debit" />
+		<choice doc:name="Debited?">
+			<when expression="#[vars.debit.responses.responseBase.wasSuccessful[0] ~= true]">
+				<set-variable doc:name="Log: DEBIT" variableName="log" value="#[{ step: &quot;DEBIT&quot;, outcome: &quot;done&quot; }]" />
+				<flow-ref doc:name="Write log" name="submitpmt-log" />
+			</when>
+		</choice>
+	</sub-flow>
+
+	<!-- MESSAGES: the four texts, then one sub-flow that sends them. Wording kept as today, missing spaces included.
+	     The email body is short here. The real HTML templates would be used unchanged. -->
+	<sub-flow name="notify-realtime-failed">
+		<set-variable doc:name="Message text" variableName="notice" value="#[{ subject: &quot;Your attempt to send money to &quot; ++ vars.requestPayload.RecipientFirstName ++ &quot; &quot; ++ vars.requestPayload.RecipientLastName ++ &quot; has failed&quot;, emailText: &quot;Your payment failed.&quot;, sms: &quot;Your attempt to send money with ZelleSM to &quot; ++ vars.requestPayload.RecipientFirstName ++ &quot; in the amount of \$&quot; ++ (vars.requestPayload.Amount default &quot;&quot;) ++ &quot; has failed. Reply HELP for help or call &quot; ++ p(&quot;submitpmt.supportPhone&quot;) ++ &quot;.&quot;, messageId: uuid() }]" />
+		<flow-ref doc:name="Email or text" name="notify-member" />
+	</sub-flow>
+
+	<sub-flow name="notify-standard">
+		<set-variable doc:name="Message text" variableName="notice" value="#[{ subject: &quot;You sent money with Zelle®&quot;, emailText: &quot;You sent money.&quot;, sms: &quot;Your attempt to send money with ZelleSM to &quot; ++ vars.requestPayload.RecipientFirstName ++ &quot;in the amount of \$ &quot; ++ vars.requestPayload.Amount ++ &quot;.Their money will arrive within 2-4 business days. Reply STOP to STOP msgs. Reply HELP for help or call &quot; ++ p(&quot;submitpmt.supportPhone&quot;) ++ &quot;.&quot;, messageId: uuid() }]" />
+		<flow-ref doc:name="Email or text" name="notify-member" />
+	</sub-flow>
+
+	<sub-flow name="notify-standard-existing">
+		<set-variable doc:name="Message text" variableName="notice" value="#[{ subject: &quot;You sent money with Zelle®&quot;, emailText: &quot;Your money arrived.&quot;, sms: &quot; The money you sent with Zelle to &quot; ++ vars.requestPayload.RecipientFirstName ++ &quot;in the amount of \$ &quot; ++ vars.requestPayload.Amount ++ &quot;has been received. Reply STOP to STOP msgs. Reply HELP for help or call &quot; ++ p(&quot;submitpmt.supportPhone&quot;) ++ &quot;.&quot;, messageId: &quot;d6f8b100-a2a5-4c28-b621-e1c97b643586&quot; }]" />
+		<flow-ref doc:name="Email or text" name="notify-member" />
+	</sub-flow>
+
+	<sub-flow name="notify-unknown">
+		<set-variable doc:name="Message text" variableName="notice" value="#[{ subject: &quot;You sent money with Zelle®&quot;, emailText: &quot;You sent money. The recipient must enroll first.&quot;, sms: &quot;Your attempt to send money with ZelleSM to &quot; ++ vars.requestPayload.RecipientFirstName ++ &quot;in the amount of has been received. Reply STOP to STOP msgs. Reply HELP for help or call &quot; ++ p(&quot;submitpmt.supportPhone&quot;) ++ &quot;.&quot;, messageId: uuid() }]" />
+		<flow-ref doc:name="Email or text" name="notify-member" />
+	</sub-flow>
+
+	<sub-flow name="notify-member">
+		<set-variable doc:name="Call: DNA DNAPersonDetailInquiry" variableName="operation" value="#[&quot;DNA DNAPersonDetailInquiry&quot;]" />
+		<ee:transform doc:name="Contact request">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{ requests: { requestBase: { personNumber: (vars.customer.OSICoreId default 0) as String } } }]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<flow-ref doc:name="Call DNA" name="call-dna" />
+		<ee:transform doc:name="Preferred contact">
+			<ee:message />
+			<ee:variables>
+				<ee:set-variable variableName="notifyTo" resource="dwl/notify-to.dwl" />
+			</ee:variables>
+		</ee:transform>
+		<choice doc:name="Email or text?">
+			<when expression="#[vars.notifyTo contains &quot;@&quot;]">
+				<set-variable doc:name="Call: EMAIL email" variableName="operation" value="#[&quot;EMAIL email&quot;]" />
+				<ee:transform doc:name="Email request">
+					<ee:message>
+						<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	FromAddress: p('email.from'),
+	ToAddresses: p('email.to'),
+	Subject: vars.notice.subject,
+	receiverName: "None",
+	emailMessage: vars.notice.emailText,
+	MessageId: vars.notice.messageId
+}]]></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+				<flow-ref doc:name="Send email" name="call-message-service" />
+			</when>
+			<otherwise>
+				<set-variable doc:name="Call: TWILIO Messages" variableName="operation" value="#[&quot;TWILIO Messages&quot;]" />
+				<ee:transform doc:name="Text request">
+					<ee:message>
+						<ee:set-payload><![CDATA[%dw 2.0
+output application/x-www-form-urlencoded
+---
+{
+	From: p('sms.from'),
+	To: p('sms.to'),
+	Body: vars.notice.sms
+}]]></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+				<flow-ref doc:name="Send text" name="call-message-service" />
+			</otherwise>
+		</choice>
+	</sub-flow>
+</mule>

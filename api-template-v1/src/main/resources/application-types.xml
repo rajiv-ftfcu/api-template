@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<types:mule xmlns:types="http://www.mulesoft.org/schema/mule/types">
+  <types:catalog/>
+  <types:enrichment select="#765b63e2-e9a0-4a55-83b2-99fda4bbb2ab"/>
+  <types:enrichment select="#06d0821f-b34b-4a8c-a9ae-b14b5bdeff31"/>
+  <types:enrichment select="#48059697-5703-4999-a16c-ae8093ca0f7e"/>
+  <types:enrichment select="#e5c9d59d-a4c9-43aa-a932-5553d414fa34"/>
+  <types:enrichment select="#baed9496-c36b-4750-8b82-077b5c6bc61f"/>
+</types:mule>

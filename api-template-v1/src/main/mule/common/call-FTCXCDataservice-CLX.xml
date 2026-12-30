@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:http="http://www.mulesoft.org/schema/mule/http"
+	xmlns:db="http://www.mulesoft.org/schema/mule/db" xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+http://www.mulesoft.org/schema/mule/db http://www.mulesoft.org/schema/mule/db/current/mule-db.xsd">
+	<sub-flow name="FTCXC-P2PDatabaseCall" doc:id="fe32c87b-9309-42a8-b8d5-429b3fdb75d5" >
+		<logger level="INFO" doc:name="Before FTCXC endpoint" doc:id="8c54c557-7a65-4735-b348-187a48735723" message='#["Before calling FTCXC  endpoint #[flow.name] "]' />
+		<try doc:name="Try" doc:id="d2a1970b-9197-4a25-ac56-6808db400906" >
+			<http:request method="#[vars.endpoint.method]" doc:name="Request to FTCXCDataService" doc:id="7112be7a-6967-486a-8851-d59a3736dcb0" config-ref="FTCXCDataService_Request_configuration" path="#[vars.endpoint.path]" sendCorrelationId="ALWAYS" >
+				<http:headers ><![CDATA[#[output application/java
+---
+{
+	"Content-Type" : "application/json;charset=UTF-8"
+}]]]></http:headers>
+			</http:request>
+			<error-handler >
+				<on-error-propagate enableNotifications="true" logException="true" doc:name="On Error Propagate" doc:id="e2b4fd7e-85d2-41f5-9c7a-3ed97526b498" >
+					<raise-error doc:name="Raise error" doc:id="2b82cd3b-f054-4636-96e5-9eb4b45c5ddb" type="APP:BAD_REQUEST" description="#[payload.Message]" />
+				</on-error-propagate>
+			</error-handler>
+		</try>
+		<logger level="INFO" doc:name="After FTCXC endpoint" doc:id="23faf625-79ed-4566-8202-95fcdf762362" message='#["After calling FTCXC  endpoint #[flow.name] "]' />
+	</sub-flow>
+	<sub-flow name="call-Clx_Flow" doc:id="7b32f287-a555-4b7b-b7d4-8d76f894de7c" >
+		<logger level="INFO" doc:name="Before clx call" doc:id="350ec414-93ab-490a-835e-50a1802d20a7" message='" Before calling clx-PaymentsRequest"' />
+		<http:request method="POST" doc:name="call clx endpoint" doc:id="87f561cd-d8b7-4fd9-9334-8cae6402c1d7" config-ref="CLX_HTTP_Request_configuration" path="${clx.path}" sendCorrelationId="ALWAYS" >
+			<http:headers ><![CDATA[#[{
+	"Content-Type" : "text/xml;charset=UTF-8"
+}]]]></http:headers>
+			<http:response-validator >
+				<http:success-status-code-validator values="200..505" />
+			</http:response-validator>
+		</http:request>
+		<logger level="INFO" doc:name="After clx call" doc:id="cc10c57b-7dac-4859-8dce-f336d7fbc47c" message='" After calling clx-PaymentsRequest"' />
+	</sub-flow>
+	<sub-flow name="call-CLX_REST_Endpoint" doc:id="7b04f829-098e-47c2-8b11-a0362dc025fb" >
+		<logger level="INFO" doc:name="Before clx call" doc:id="8ce4c9e9-8a48-4bb7-bafa-59582af04b39" message='" Before calling CLX-Rest Service"' />
+		<http:request method="#[vars.endpoint.method]" doc:name="call clx endpoint" doc:id="4e6431da-2726-4c12-8719-ee723132505a" config-ref="CLX_HTTP_Request_configuration" path="#[vars.endpoint.path]" sendCorrelationId="ALWAYS" >
+			<http:headers ><![CDATA[#[{
+	"Content-Type" : "application/json"
+}]]]></http:headers>
+			<http:response-validator >
+				<http:success-status-code-validator values="200..505" />
+			</http:response-validator>
+		</http:request>
+		<logger level="INFO" doc:name="After clx call" doc:id="3c41c379-7fde-4785-99e3-3ffbbf8e8040" message='" After calling CLX-RestService"' />
+	</sub-flow>
+</mule>

@@ -1,0 +1,766 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:validation="http://www.mulesoft.org/schema/mule/validation"
+	xmlns:db="http://www.mulesoft.org/schema/mule/db"
+	xmlns:http="http://www.mulesoft.org/schema/mule/http"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+http://www.mulesoft.org/schema/mule/db http://www.mulesoft.org/schema/mule/db/current/mule-db.xsd
+http://www.mulesoft.org/schema/mule/validation http://www.mulesoft.org/schema/mule/validation/current/mule-validation.xsd">
+	<sub-flow name="P2PRegisterTokenFlow"
+		doc:id="c204b046-d3f9-43d6-8d80-087f1c6b78bd">
+		<async doc:name="Async" doc:id="01548a83-a98e-410f-a755-e10425e240fd">
+			<ee:transform doc:name="set log variables" doc:id="a3b9013d-e3b6-4ca8-8894-1b8fb3c8a3eb">
+				<ee:message />
+				<ee:variables>
+					<ee:set-variable variableName="logmessage"><![CDATA["Start " ++(flow.name as String)]]></ee:set-variable>
+					<ee:set-variable variableName="requestReceivedTime"><![CDATA[now()]]></ee:set-variable>
+					<ee:set-variable variableName="eventStatus"><![CDATA['success']]></ee:set-variable>
+					<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Flow Reference: common-logger" doc:id="e04ef84d-0dd3-4745-912f-ae105431b907" name="common-logger" />
+		</async>
+		<logger level="INFO" doc:name="Logger" doc:id="39546c0b-0b14-433d-9c26-ee34a0f01a73" message='#["Register Token Flow Started"]'/>
+		<ee:transform doc:name="debug logging variables" doc:id="caa33535-5e0d-4f0c-bd25-3065dac24068">
+			<ee:message>
+			</ee:message>
+			<ee:variables>
+				<ee:set-variable variableName="logmessage"><![CDATA["RegisterToken Flow started"]]></ee:set-variable>
+				<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				<ee:set-variable variableName="requestReceivedTime"><![CDATA[now() >> 'PST']]></ee:set-variable>
+				<ee:set-variable variableName="requestPayload" ><![CDATA[payload]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<choice doc:name="Choice" doc:id="7b4b94ea-dfef-42cb-a9c1-9929d9dc20b5" >
+			<when expression="#[!isEmpty(payload.MemberIdentificationNumber) or !isEmpty(payload.PersonNumber)]">
+				<ee:transform doc:name="Transform Message" doc:id="f5cdcb14-6828-47c2-b133-948e0793360f">
+				<ee:message>
+				</ee:message>
+					<ee:variables >
+						<ee:set-variable variableName="inputPayload" ><![CDATA[payload]]></ee:set-variable>
+						<ee:set-variable variableName="finalResponse" ><![CDATA[[]]]></ee:set-variable>
+					</ee:variables>
+			</ee:transform>
+				<foreach doc:name="For Each" doc:id="e939560f-30ca-45d8-885c-aa9d75517c22" collection="#[vars.inputpayload.RegistrationTokenList]">
+					<set-variable value="#[payload]" doc:name="Set Variable" doc:id="64547cfc-5e16-4f51-bb5c-b45f8290b20c" variableName="forEachPayload" />
+					<!-- [STUDIO:"Choice"]<choice doc:name="Choice" doc:id="942145d2-9d48-46a5-b894-af7a3b024df3" >
+						<when expression='#[vars.forEachPayload.TokenType == "E"&#93;'>
+							<validation:is-email doc:name="Is email" doc:id="4b43bef8-abfe-401b-9a47-0ffa766b06e4" email="#[vars.forEachPayload.TokenValue&#93;" message='#["Incorrect combination of tokentype and tokenvalue"&#93;'/>
+						</when>
+						<otherwise >
+							<ee:transform doc:name="Transform Message" doc:id="b1f1d679-ed1e-4103-9cf5-22cfcc12b881" >
+								<ee:message >
+									<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+&#45;&#45;-
+if((vars.forEachPayload.TokenValue) matches /^\+?\d+$/) true
+else false&#93;&#93;></ee:set-payload>
+								</ee:message>
+							</ee:transform>
+							<validation:is-true doc:name="Is true" doc:id="7118ecfc-7646-47ae-b5fc-f22e77f9684b" expression="#[payload&#93;" message='#["Incorrect combination of tokentype and tokenvalue"&#93;'/>
+						</otherwise>
+					</choice> [STUDIO] -->
+					<flow-ref doc:name="Call Register Token Sub Flow" doc:id="0c12afa1-1eb2-4e85-95ed-a0d4b465f0cb" name="P2PRegisterTokenSub_Flow" />
+		</foreach>
+				<ee:transform doc:name="Transform Message" doc:id="fd60684a-5dd3-47ea-9d07-a3c79a8971ba">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{"IsCustomerService": vars.inputPayload.IsCustomerService ,
+        "ActorId": vars.inputPayload.ActorId,
+        "SessionId": vars.inputPayload.SessionId,
+        "AlkUserId": vars.inputPayload.AlkUserId,
+        "AccountNo": vars.inputPayload.AccountNo,
+        "FirstName": vars.inputPayload.FirstName,
+        "LastName": vars.inputPayload.LastName} ++ {"RegistrationTokenList": vars.finalResponse}]]></ee:set-payload>
+			</ee:message>
+					<ee:variables >
+						<ee:set-variable variableName="httpStatus" ><![CDATA[%dw 2.0
+output application/json
+---
+200]]></ee:set-variable>
+					</ee:variables>
+		</ee:transform>
+				<logger level="INFO" doc:name="Logger" doc:id="7018b880-7c62-443c-b8f3-f7b3a3fab5e7" message='#["Final Response Constructed"]' />
+				<async doc:name="Async" doc:id="10fd85d1-d473-4c1f-8eba-cda77ef0bf29" >
+					<flow-ref doc:name="app-debug-logging" doc:id="6a8de5b7-e63a-42f4-b33c-a062faecdbad" name="app-debug-logging" />
+				</async>
+			</when>
+			<otherwise >
+				<ee:transform doc:name="Transform Message" doc:id="93ccb56e-5fbb-4038-9295-6776873d03a2" >
+					<ee:message >
+						<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+false]]></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+				<validation:is-true doc:name="Is true" doc:id="880ec061-a29f-49a3-8521-0a816fda6879" message='#["Provide either PersonNumber or MemberIdentificationNumber fields"]' expression="#[payload]"/>
+			</otherwise>
+		</choice>
+		
+
+</sub-flow>
+	<sub-flow name="P2PRegisterTokenSub_Flow" doc:id="6de48232-8937-4bc3-aa29-913bce565bd6" >
+		<ee:transform doc:name="CLX Request - GetTokenStatus" doc:id="caf553e9-26a2-4897-b99b-adfdbe883c6c">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/xml
+ns soapenv http://schemas.xmlsoap.org/soap/envelope/
+ns rel http://clearxchange.com/release4_0
+ns ns0 http://clearxchange.com/release4_0
+ns xenc http://www.w3.org/2001/04/xmlenc#
+ns ns1 http://www.w3.org/2000/09/xmldsig#
+
+---
+soapenv#Envelope @("xmlns:rel": rel):{
+	soapenv#Header:{},
+	soapenv#Body:{
+		ns0#'GetTokenStatusRequest4.7' @("xmlns:ns1": ns1,"xmlns:xenc":xenc):{
+			ns0#'request-context':{
+				ns0#actor:{
+					ns0#'organization-id': p('clx.org'),
+					ns0#'is-customer-service': vars.inputPayload.IsCustomerService,
+					ns0#'actor-id': vars.inputPayload.ActorId
+				},
+				ns0#'request-id': uuid()
+			},
+			ns0#'token': vars.forEachPayload..TokenValue
+		}
+		
+	}
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<ee:transform doc:name="debug logging variables" doc:id="44cf0ea3-2fab-464a-9daa-160d47ab4e28">
+			<ee:message />
+			<ee:variables>
+				<ee:set-variable variableName="requestPayload"><![CDATA[payload]]></ee:set-variable>
+				<ee:set-variable variableName="logmessage"><![CDATA["Calling CLX Get Token Status API"]]></ee:set-variable>
+				<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				<ee:set-variable variableName="requestReceivedTime"><![CDATA[now() >> 'PST']]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<http:request method="POST" doc:name="call clx endpoint" doc:id="fb50216c-8166-4d06-b263-90695c0926d0" config-ref="CLX_HTTP_Request_configuration" path="${clx.path}" sendCorrelationId="ALWAYS" target="clxResponse">
+			<http:headers><![CDATA[#[{
+	"Content-Type" : "text/xml;charset=UTF-8"
+}]]]></http:headers>
+			<http:response-validator>
+				<http:success-status-code-validator values="200..505" />
+			</http:response-validator>
+		</http:request>
+		<logger level="INFO" doc:name="Logger" doc:id="365d9381-4afa-4797-8fea-0bda449157df" message='#["After calling CLX Get Token Status API"]' />
+		<ee:transform doc:name="Transform Message" doc:id="7f7031a5-5511-49d5-aaaa-47bb9ff61df5">
+				<ee:message>
+				</ee:message>
+				<ee:variables>
+				<ee:set-variable variableName="responsePayload" ><![CDATA[vars.clxResponse default ""]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+		<async doc:name="Async" doc:id="ed979cf1-bc30-4daa-a763-7e7c38e20ada">
+			<flow-ref doc:name="app-debug-logging" doc:id="3fe19b91-5880-45ff-88cd-0695084299d4" name="app-debug-logging" />
+		</async>
+		<ee:transform doc:name="Get Organization Name" doc:id="30fbe102-342f-4dde-ab8b-aef99c7238eb">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+    "Id": "",
+    "OrgID": p('clx.org'),
+    "ModifiedDate": "",
+    "CreatedDate": "",
+    "ModifiedBy": "",
+    "OrgName": "",
+    "UnknownURL": "",
+    "OrgType": "",
+    "StandardAccount": "",
+    "StandardRouting": "",
+    "RealtimeAccount": "",
+    "RealtimeRouting": "",
+    "StandardNotAllowed": "",
+    "RealtimeNotAllowed": "",
+    "RequestsNotAllowed": "",
+    "DisplayOnLandingPage": "",
+    "CreatedBy": "",
+    "DisputeRoutingNumber": "",
+    "DisputeAccountNumber": ""
+}]]></ee:set-payload>
+			</ee:message>
+			<ee:variables>
+				<ee:set-variable variableName="endpoint"><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"path": p('ftCxcDataService.getOrgName'),
+	"method": "POST"
+}]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<flow-ref doc:name="Call FTCXC-GetOrgName" doc:id="e17bb3d1-ece5-4cc2-9b98-28ec597a0450" name="RegisterFTCXCdatabasecall" />
+		<set-variable value="#[payload.OrgName]" doc:name="Set Variable" doc:id="bd68ac0a-41f8-4c24-807d-8e0b94af3a8e" variableName="OrgName" />
+		<choice doc:name="Choice" doc:id="77a5c977-7085-439f-8227-28b24aeb1085">
+			<when expression="#[vars.clxResponse.Envelope.Body.'GetTokenStatusResponse4.7'.token.status == &quot;active&quot;]">
+				<logger level="INFO" doc:name="Logger" doc:id="b1871740-e1f5-46e3-89fd-5cc96de446f7" message="#[&quot;Token Status - &quot; ++ vars.clxResponse.Envelope.Body.'GetTokenStatusResponse4.7'.token.status default &quot;&quot;]" />
+					<ee:transform doc:name="Constructed Final Response" doc:id="4aec99c3-0eea-40cf-8213-f2cbc06f5df0">
+					<ee:message>
+							<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+[{
+     "TokenValue": vars.forEachPayload.TokenValue,
+     "TokenType": vars.forEachPayload.TokenType,
+     "RegistrationSuccess": false,
+     "FI": vars.OrgName,
+     "IsRestricted": false,
+     "ErrorMessage": "token-already-active"
+      
+}]]]></ee:set-payload>
+					</ee:message>
+						<ee:variables>
+						</ee:variables>
+				</ee:transform>
+					<set-variable value="#[%dw 2.0&#10;output application/json&#10;---&#10;vars.finalResponse ++ payload]" doc:name="Set Variable" doc:id="038bf775-f054-4208-b78b-d540156ade11" variableName="finalResponse" />
+			</when>
+			<when expression="#[vars.clxResponse.Envelope.Body.'GetTokenStatusResponse4.7'.token.status == &quot;restricted&quot;]">
+				<logger level="INFO" doc:name="Logger" doc:id="56af40bd-32ae-4d06-a2fe-4edded8aab8a" message="#[&quot;Token Status - &quot; ++ vars.clxResponse.Envelope.Body.'GetTokenStatusResponse4.7'.token.status default &quot;&quot;]" />
+					<ee:transform doc:name="Constructed Final Response" doc:id="0aea5baa-832e-43fd-88e1-2b3b7b3f6a3c">
+					<ee:message>
+							<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+[{
+     "TokenValue": vars.forEachPayload.TokenValue,
+     "TokenType": vars.forEachPayload.TokenType,
+     "RegistrationSuccess": false,
+     "FI": vars.OrgName,
+     "IsRestricted": true,
+     "ErrorMessage": "token-is-restricted" 
+}]]]></ee:set-payload>
+					</ee:message>
+						<ee:variables>
+						</ee:variables>
+				</ee:transform>
+					<set-variable value="#[%dw 2.0&#10;output application/json&#10;---&#10;vars.finalResponse ++ payload]" doc:name="Set Variable" doc:id="2ed2ea3f-bc51-455c-b293-888eec6079aa" variableName="finalResponse" />
+			</when>
+			<otherwise>
+				<ee:transform doc:name="Construct Get Customer Info Request" doc:id="8dafcece-fae5-43d1-872a-f117f75dc806">
+					<ee:message>
+						<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+        "ALKMemberId": vars.inputPayload.AlkUserId
+}]]></ee:set-payload>
+					</ee:message>
+					<ee:variables>
+						<ee:set-variable variableName="endpoint"><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"path": p('ftCxcDataService.getbyAlkMemberId'),
+	"method": "POST"
+}]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				<flow-ref doc:name="Call FTCXC- Get Customer Info" doc:id="9eaf6d31-8509-4020-aee9-d0a38063cdb8" name="RegisterFTCXCdatabasecall" />
+				<set-variable value="#[payload]" doc:name="Set Variable" doc:id="e218596f-2f36-4292-854d-8ec08388b6df" variableName="cxcCustomer" />
+					<ee:transform doc:name="request to utility api" doc:id="2b891ed1-256e-4196-b94f-d0586ba47b23">
+					<ee:message>
+						<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+if (isEmpty(vars.inputPayload.PersonNumber) or vars.inputPayload.PersonNumber == null) 
+ {
+  "requests": {
+    "requestBase": {
+     "taxId": vars.inputPayload.MemberIdentificationNumber as String
+    }
+  }
+ }
+
+else  
+{
+  "requests": {
+    "requestBase": {
+     "personNumber": vars.inputPayload.PersonNumber as String
+    }
+  }
+ }
+
+]]></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+					<ee:transform doc:name="debug logging variables" doc:id="08f0f951-89e7-44b2-9396-06ea2d991717">
+					<ee:message />
+					<ee:variables>
+						<ee:set-variable variableName="requestPayload"><![CDATA[payload]]></ee:set-variable>
+						<ee:set-variable variableName="logmessage"><![CDATA["Calling DNA Person Detail Inquiry"]]></ee:set-variable>
+						<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+						<ee:set-variable variableName="requestReceivedTime"><![CDATA[now() >> 'PST']]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				<http:request method="POST" doc:name="dnaPersonDetailInquiryrequest" doc:id="78f755d5-2bea-457b-9fe8-2936b2f67463" config-ref="Invoke_UtilityApi" path="${utilityApi.dnaPersonDetailInquiry}" target="personSearchRes" targetValue="#[payload.responses.responseBase]">
+					<http:headers><![CDATA[#[{
+	client_id: p("utilityApi.clientId"),
+	client_secret: p("utilityApi.clientSecret"),
+	"Content-Type" : "application/json"
+}]]]></http:headers>
+				</http:request>
+				<ee:transform doc:name="Transform Message" doc:id="ae3c4b42-e98b-4832-b441-c4f690c7f21f">
+						<ee:message>
+						</ee:message>
+						<ee:variables>
+							<ee:set-variable variableName="responsePayload"><![CDATA[vars.personSearchRes]]></ee:set-variable>
+						<ee:set-variable variableName="varDateOfBirth" ><![CDATA[%dw 2.0
+output application/json
+
+---
+(vars.personSearchRes.responses.responseBase.Demographics.DateOfBirth[0] as Date) default null
+		
+]]></ee:set-variable>
+						<ee:set-variable variableName="varTaxId" ><![CDATA[%dw 2.0
+output application/json
+
+---
+vars.personSearchRes.responses.responseBase.Demographics.TaxId[0] default null
+]]></ee:set-variable>
+						</ee:variables>
+					</ee:transform>
+				<async doc:name="Async" doc:id="3bf6ded2-2679-467c-9c10-655eab2a7754">
+					<flow-ref doc:name="app-debug-logging" doc:id="1dbb8ba1-9f35-4b2a-af05-7fc212924004" name="app-debug-logging" />
+				</async>
+				<logger level="INFO" doc:name="Logger" doc:id="12e4bc17-fc20-4376-9ac9-67aa0f913b9c" message='#["After calling the DNAPersonDetailnquiry"]' />
+				<ee:transform doc:name="Construct Insert Register Token Request" doc:id="8b56352e-8ae5-49c1-ae72-2b4f4e2b1ba9">
+					<ee:message>
+							<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+var TierGroup =((vars.personSearchRes.UserFields.PersOrgUserField map ((item, index) -> (item) filter ($.UserFieldCode == "RLTR"))) reduce ($))[0].Value
+---
+{
+        "MemberToken": vars.forEachPayload.TokenValue,
+        "Type": vars.forEachPayload.TokenType,
+        "Status": "A",
+        "Channel": if(!isEmpty(vars.inputPayload.Channel)) vars.inputPayload.Channel else "Alkami",
+        "CustomerDTO": {
+            "OSICoreId": vars.personSearchRes.PersonNumber[0] as String ,
+            "CXCCustomerID": if(!isEmpty(vars.cxcCustomer.CXCCustomerID) and vars.cxcCustomer.CXCCustomerID != "00000000-0000-0000-0000-000000000000") vars.cxcCustomer.CXCCustomerID else uuid(), 
+            "ALKMemberId": vars.inputPayload.AlkUserId,
+            "FirstName": vars.inputPayload.FirstName,
+            "LastName": vars.inputPayload.LastName,
+            "SegGroupCode": vars.personSearchRes.Demographics[0].MemberGroupCode,
+            "OrgID":p('clx.org') ,
+            "DefaultAccountNo": vars.inputPayload.AccountNo,
+            "TierGroup": if(TierGroup == null) "New Member" else TierGroup
+            },
+             "PaymentProfileDTO": {
+            "CXCActive": "true",
+            "AcceptanceMode": "A",
+            "IgnoreNameMatch": "true",
+            "ExpeditedPayment": "true",
+            "FirstName": vars.inputPayload.FirstName,
+            "LastName": vars.inputPayload.LastName,
+            "CXCPaymentProfile": uuid(),
+            "AccountNo": vars.inputPayload.AccountNo
+        }
+}]]></ee:set-payload>
+					</ee:message>
+						<ee:variables>
+							<ee:set-variable variableName="endpoint"><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"path": p('ftCxcDataService.InsertRegisterToken'),
+	"method": "POST"
+}]]></ee:set-variable>
+						</ee:variables>
+				</ee:transform>
+				<!-- [STUDIO:"Logger"]<logger level="INFO" doc:name="Logger" doc:id="364fe41c-6535-4647-8bdd-cac4b33f204d" message="#[payload&#93;"/> [STUDIO] -->
+				<ee:transform doc:name="debug logging variables" doc:id="b00ca63f-cd96-4fba-ad85-8c8275ffcd2f">
+						<ee:message />
+						<ee:variables>
+							<ee:set-variable variableName="requestPayload"><![CDATA[payload]]></ee:set-variable>
+							<ee:set-variable variableName="logmessage"><![CDATA["Calling DNA Person Detail Inquiry"]]></ee:set-variable>
+							<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+							<ee:set-variable variableName="requestReceivedTime"><![CDATA[now() >> 'PST']]></ee:set-variable>
+						<ee:set-variable variableName="paymentProfileID" ><![CDATA[%dw 2.0
+output application/json
+---
+payload.PaymentProfileDTO.CXCPaymentProfile]]></ee:set-variable>
+						</ee:variables>
+					</ee:transform>
+				<flow-ref doc:name="Call FTCXC - InsertRegisterToken" doc:id="678f6aed-0401-43c3-8df9-838f36cf021b" name="RegisterFTCXCdatabasecall" />
+				<ee:transform doc:name="Transform Message" doc:id="e9ccd966-8090-4505-9395-2925408be023">
+					<ee:message>
+					</ee:message>
+					<ee:variables>
+						<ee:set-variable variableName="varCustomerId"><![CDATA[%dw 2.0
+output application/json
+---
+payload.CustomerDTO.CXCCustomerID]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				<!-- [STUDIO:"Logger"]<logger level="INFO" doc:name="Logger" doc:id="eab841dd-06ac-44d2-869f-016c31170743" message="#[payload&#93;"/> [STUDIO] -->
+				<ee:transform doc:name="Transform Message" doc:id="ad050bd5-d26d-4f59-a451-48bc3ec9909d">
+						<ee:message>
+							<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-payload>
+						</ee:message>
+					<ee:variables >
+						<ee:set-variable variableName="responsePayload" ><![CDATA[payload]]></ee:set-variable>
+					</ee:variables>
+					</ee:transform>
+				<async doc:name="Async" doc:id="58aa6b57-483e-4f79-8072-18098101199d">
+					<flow-ref doc:name="app-debug-logging" doc:id="73a31070-7696-43aa-b34b-12febf37f9ae" name="app-debug-logging" />
+					</async>
+				<set-variable value="#[payload]" doc:name="Set Variable" doc:id="547a9f1d-ba99-4110-9182-c7f016180bd7" variableName="InsertPayload" />
+				<logger level="INFO" doc:name="Logger" doc:id="4d89c22c-8918-4e2f-9d68-0591720132b3" message='#["After calling FTCXC- Insert Register Token"]' />
+				<ee:transform doc:name="Construct CLX-Register Token Request" doc:id="58f71849-62ac-46b2-b966-7257f1d7ccd6">
+						<ee:message>
+							<ee:set-payload><![CDATA[%dw 2.0
+output application/xml
+ns soapenv http://schemas.xmlsoap.org/soap/envelope/
+ns rel http://clearxchange.com/release4_0
+ns ns0 http://clearxchange.com/release4_0
+ns xenc http://www.w3.org/2001/04/xmlenc#
+ns ns1 http://www.w3.org/2000/09/xmldsig#
+
+---
+soapenv#Envelope @("xmlns:rel": rel):{
+	soapenv#Header:{},
+	soapenv#Body:{
+		ns0#'RegisterTokenRequest4.9' @("xmlns:ns1": ns1,"xmlns:xenc":xenc):{
+			ns0#'request-context':{
+				ns0#actor:{
+					ns0#'organization-id': p('clx.org'),
+					ns0#'is-customer-service': vars.inputPayload.IsCustomerService,
+					ns0#'actor-id': lower(vars.varCustomerId)
+				},
+				ns0#'request-id': uuid()
+			},
+			ns0#'raw-token': vars.forEachPayload.TokenValue,
+			ns0#'payment-profile':{
+				ns0#'payment-profile-id': vars.paymentProfileID,
+				ns0#'customer-id': lower(vars.varCustomerId),
+            	ns0#'ignore-name-match':true,
+            	ns0#'can-receive-real-time-payments':true,
+            	ns0#'personal-profile':{
+            		ns0#'first-name':vars.inputPayload.FirstName,
+            		ns0#'last-name':vars.inputPayload.LastName
+            		},
+            		
+            		},
+            	ns0#'retrieve-pending-payment-requests':true,
+            	ns0#'retrieve-pending-payments':true,
+            	('ns0:taxpayer-id-number': vars.vaTaxId) if(vars.vaTaxId != null and vars.vaTaxId != ""),
+  				('ns0:date-of-birth': vars.varDateOfBirth) if(vars.varDateOfBirth != null and vars.varDateOfBirth != ""),
+  				'ns0:add-to-exclusion': p('tokenRegister.add-to-exclusion') as Boolean
+    
+            	
+		}
+		
+		
+		
+		}
+		}
+]]></ee:set-payload>
+						</ee:message>
+					</ee:transform>
+					<!-- [STUDIO:"Logger"]<logger level="INFO" doc:name="Logger" doc:id="5467f702-c052-452c-bb11-7a86318db8ce" message="#[payload&#93;"/> [STUDIO] -->
+				<ee:transform doc:name="debug logging variables" doc:id="ce0b531c-34c5-41bd-9499-eb6ac0cb3e43">
+					<ee:message />
+					<ee:variables>
+						<ee:set-variable variableName="requestPayload"><![CDATA[payload]]></ee:set-variable>
+						<ee:set-variable variableName="logmessage"><![CDATA["Before calling the 2nd CLX in RegisterToken"]]></ee:set-variable>
+						<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+						<ee:set-variable variableName="requestReceivedTime"><![CDATA[now() >> 'PST']]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+					<http:request method="POST" doc:name="call clx endpoint" doc:id="93a0fd93-b0c6-427c-b1d3-160b06a743d2" config-ref="CLX_HTTP_Request_configuration" path="${clx.path}" sendCorrelationId="ALWAYS">
+								<http:headers><![CDATA[#[{
+	"Content-Type" : "text/xml;charset=UTF-8"
+}]]]></http:headers>
+								<http:response-validator>
+									<http:success-status-code-validator values="200..505" />
+								</http:response-validator>
+							</http:request>
+				<logger level="INFO" doc:name="Logger" doc:id="3a48162b-13d2-4588-9fb4-0f99c614cead" message='#["After Calling the CLX - Register Token API"]' />
+				<!-- [STUDIO:"Logger"]<logger level="INFO" doc:name="Logger" doc:id="5c196f5e-61c7-49d9-97b7-1b613c38fe92" message="#[payload&#93;"/> [STUDIO] -->
+				<async doc:name="Async" doc:id="8e5d6f03-ccaa-4834-8bfb-64d06cfa0e21">
+					<ee:transform doc:name="Transform Message" doc:id="f3a7f0e7-a294-4364-a790-100f3bb72260">
+						<ee:message />
+						<ee:variables>
+							<ee:set-variable variableName="responsePayload"><![CDATA[payload]]></ee:set-variable>
+						</ee:variables>
+					</ee:transform>
+					<flow-ref doc:name="app-debug-logging" doc:id="080cff80-b09b-4eea-8721-b378ebab404c" name="app-debug-logging" />
+				</async>
+				<set-variable value="#[%dw 2.0&#10;output application/json&#10;---&#10;payload]" doc:name="Set Variable" doc:id="4e5f9dfe-3852-4d2f-988f-7c8d20b8839c" variableName="clxResponse" />
+				<choice doc:name="Choice" doc:id="a24ee76b-e5ef-48ca-b87a-b981e7659e54">
+						<when expression="#[vars.clxResponse.Envelope.Body.'RegisterTokenResponse4.9'.'response-context'.status != &quot;success&quot;]">
+						<logger level="INFO" doc:name="Logger" doc:id="88a0b0ee-7b55-4215-a4c9-d676168eda27" message="#[%dw 2.0&#10;output application/json&#10;---&#10;&quot;Deleting the token from P2P DB.CLX - Register Token Status - &quot; ++ (vars.clxResponse.Envelope.Body.'RegisterTokenResponse4.9'.'response-context'.status default &quot;&quot;)]" />
+						<ee:transform doc:name="Construct DeleteToken Request" doc:id="0408ff11-849b-4e5d-a031-2a2b1589ea24">
+								<ee:message>
+									<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"MemberToken": vars.forEachPayload.TokenValue
+}]]></ee:set-payload>
+								</ee:message>
+								<ee:variables>
+									<ee:set-variable variableName="endpoint"><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"path": p('ftCxcDataService.deleteToken'),
+	"method": "DELETE"
+}]]></ee:set-variable>
+								</ee:variables>
+							</ee:transform>
+							<flow-ref doc:name="Call FTCXC-DeleteToken" doc:id="a16ed3c5-4a61-41ca-b76c-4b44e6146efe" name="RegisterFTCXCdatabasecall" />
+						<logger level="INFO" doc:name="Logger" doc:id="86119a5f-5ae4-4f36-bbaf-33b960b7d92d" message='#["Successfully deleted the Token"]'/>
+						<ee:transform doc:name="Construct Response" doc:id="66f9deba-4cd9-4078-8bc4-e9576b817581">
+								<ee:message>
+									<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+[{
+     "TokenValue": vars.forEachPayload.TokenValue,
+     "TokenType": vars.forEachPayload.TokenType,
+     "RegistrationSuccess": false,
+     "FI": "",
+     "IsRestricted": false,
+     "ErrorMessage": vars.clxResponse.Envelope.Body.'RegisterTokenResponse4.9'.'response-context'.'failure-reason-code'
+      
+}]]]></ee:set-payload>
+								</ee:message>
+								<ee:variables />
+							</ee:transform>
+						</when>
+						<otherwise>
+						<logger level="INFO" doc:name="Logger" doc:id="4393c905-e234-41fb-8676-3c793af3d657" message="#[%dw 2.0&#10;output application/json&#10;---&#10;&quot;Calling Email/SMS flow. CLX -Register Token status - &quot; ++ (vars.clxResponse.Envelope.Body.'RegisterTokenResponse4.9'.'response-context'.status default &quot;&quot;)]" />
+						<ee:transform doc:name="DNAPersonMain" doc:id="13052820-8288-4971-a7d2-954357626c7c">
+							<ee:message>
+								<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+
+{
+        "requests": {
+            "requestBase": {
+                "name": {
+                    "firstName": vars.inputPayload.FirstName,
+                    "lastName": vars.inputPayload.LastName
+                },
+             "personNumber" : vars.personSearchRes.PersonNumber[0] as String,
+                "userFields": {
+                    "userField":[ {
+                        "code": "P2PE",
+                        "value": now() as Date
+                    }]
+                }
+            }
+        }
+}]]></ee:set-payload>
+							</ee:message>
+						</ee:transform>
+						<http:request method="POST" doc:name="DNAPersonMaintenanceRequest" doc:id="e72a6f6b-a80c-4bcb-93df-a03f1f0c367c" config-ref="Invoke_UtilityApi" path="${utilityApi.DNAPersonMaintainance}">
+							<http:headers><![CDATA[#[{
+	client_id: p("utilityApi.clientId"),
+	client_secret: p("utilityApi.clientSecret"),
+	"Content-Type" : "application/json"
+}]]]></http:headers>
+						</http:request>
+						<async doc:name="Async" doc:id="8e00b5b2-612c-4240-80ce-71a4c89a111f" >
+							<flow-ref doc:name="Register Email Sub Flow Reference" doc:id="e374ecc5-5dfa-434d-865f-f73d4db2f990" name="RegisterToken-Email-SubFlow" />
+						</async>
+						<ee:transform doc:name="Construct Response" doc:id="77d189e9-9c67-43f1-b8b5-89cacc629cf5" >
+							<ee:message >
+								<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+[{
+     "TokenValue": vars.forEachPayload.TokenValue,
+     "TokenType": vars.forEachPayload.TokenType,
+     "RegistrationSuccess": true,
+     "FI": vars.OrgName,
+     "IsRestricted": false,
+     "ErrorMessage": ""
+      
+}]]]></ee:set-payload>
+							</ee:message>
+							<ee:variables />
+						</ee:transform>
+						</otherwise>
+					</choice>
+					<set-variable value="#[%dw 2.0&#10;output application/json&#10;---&#10;vars.finalResponse ++ payload]" doc:name="Set Variable" doc:id="330d6cb5-89ca-4ef8-bc24-a61ba0e0185c" variableName="finalResponse" />
+				
+			</otherwise>
+		</choice>
+	</sub-flow>
+	<sub-flow name="RegisterFTCXCdatabasecall" doc:id="d513d666-814e-4e0b-ae1e-1f3a93c15e8a" >
+		<logger level="INFO" doc:name="Before FTCXC endpoint" doc:id="7c61f463-a724-4c0f-9e7a-ec2ef0ed4d8d" message='#["Before calling FTCXC  endpoint #[flow.name] "]' />
+		<http:request method="#[vars.endpoint.method]" doc:name="Request to FTCXCDataService" doc:id="bb6f7abf-33cd-419d-8acb-ddf3d4e031b4" config-ref="FTCXCDataService_Request_configuration" path="#[vars.endpoint.path]" sendCorrelationId="ALWAYS">
+			<http:headers ><![CDATA[#[output application/java
+---
+{
+	"Content-Type" : "application/json;charset=UTF-8"
+}]]]></http:headers>
+		</http:request>
+		<logger level="INFO" doc:name="After FTCXC endpoint" doc:id="86d7bc0a-1d87-4404-9cb7-8725dfe25207" message='#["After calling FTCXC  endpoint #[flow.name] "]' />
+	
+</sub-flow>
+	<sub-flow name="RegisterToken-Email-SubFlow" doc:id="901c8345-f3be-41e9-971e-e92bac67d3a4" >
+		<flow-ref doc:name="GetPreferredNotificationdetails" doc:id="7a4df3d5-70c4-4399-a964-08bbf93d3a47" name="GetDNADetailsForNotifications" />
+		<choice doc:name="Choice" doc:id="23a7b4e3-bf1c-4eb1-a14a-36514235b20a" >
+			<when expression='#[(vars.varNotifyTo contains("@"))]'>
+				<logger level="INFO" doc:name="Before calling  Email" doc:id="bd86bf3c-fe82-428d-8745-8d44c720ae6c" message='#["Before calling Email endpoint #[flow.name] "]' />
+				<parse-template doc:name="Parse Email Template" doc:id="19222678-924f-401b-a0b6-81ae03ddc9c1" location="templates\email-P2PRegisterToekn.template" target="emailBody" targetValue="#[dw::core::Binaries::toBase64(payload as Binary)]" outputMimeType="text/plain" />
+				<ee:transform doc:name="Construct Email Request" doc:id="10829426-c0a3-47e5-a60b-776eb3f7e27e">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+import lines from dw::core::Strings
+import * from dw::core::Binaries
+output application/json
+---
+{
+  "FromAddress": Mule::p('email.from'),
+  "ToAddresses": if(Mule::p('env') ~= 'prod') vars.varNotifyTo else Mule::p('email.p2p_ToEmailAddress'),
+  "Subject": "Welcome to Zelle",
+  "receiverName": "None",
+  "emailMessage": vars.emailBody default "",
+  "MessageId": "d6f8b100-a2a5-4c28-b621-e1c97b643586"
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+				<http:request method="POST" doc:name="send email notification" doc:id="dc396543-b716-45cc-aaf0-71dcd8f04081" config-ref="Invoke_email" path="${email.endpoint}" sendCorrelationId="ALWAYS">
+			<http:headers><![CDATA[#[{
+	client_id: p('utilityApi.clientId'),
+	client_secret: p('utilityApi.clientSecret'),
+	"Content-Type" : "application/json"
+}]]]></http:headers>
+		</http:request>
+				<logger level="INFO" doc:name="After calling  Email" doc:id="664feda7-460c-4b3a-8ec1-f0ebb934cd92" message='#["After calling Email endpoint #[flow.name] "]' />
+			</when>
+			<otherwise >
+				<logger level="INFO" doc:name="Before calling Twilio" doc:id="1f429799-8f09-4eb9-9889-2afb709ee924" message='#["Before calling Twilio endpoint #[flow.name] "]' />
+				<ee:transform doc:name="Construct SMS Body" doc:id="40754779-bb56-47cc-b4f2-cbf8f61f298c">
+					<ee:message>
+					</ee:message>
+					<ee:variables >
+						<ee:set-variable variableName="SMSTo" ><![CDATA[if(Mule::p('env') ~= 'prod') vars.varNotifyTo else Mule::p('sms.p2p_TestToPhone')]]></ee:set-variable>
+						<ee:set-variable variableName="SMSBody" ><![CDATA[%dw 2.0
+output application/json
+---
+"You've activated your account with ZelleSM. You can use this phone number to send or receive money.Reply STOP to stop msgs.Reply HELP for help or call 855.855.8805."]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				<ee:transform doc:name="TwilioRequest" doc:id="65c7267d-c8d7-413b-8e25-ce29513c2dfa">
+					<ee:message>
+						<ee:set-payload><![CDATA[%dw 2.0
+output application/x-www-form-urlencoded
+---
+{
+	"From": p('twilio.From'),
+	"To": vars.SMSTo,
+	"Body": vars.SMSBody
+	}]]></ee:set-payload>
+					</ee:message>
+					<ee:variables>
+						<ee:set-variable variableName="twilioUsername"><![CDATA[p('twilio.username')]]></ee:set-variable>
+						<ee:set-variable variableName="twilioPassword"><![CDATA[p('twilio.password')]]></ee:set-variable>
+					</ee:variables>
+				</ee:transform>
+				<http:request method="POST" doc:name="Twilio OTP Request" doc:id="96718a39-75b8-4c2b-982b-e2a406eb129e" config-ref="Twilio_verify_Request_configuration" path="#[Mule::p('twilio.path') ++ vars.twilioUsername ++ Mule::p('twilio.endpoint')]" sendCorrelationId="ALWAYS" >
+					<http:response-validator >
+						<http:success-status-code-validator values="0..500" />
+					</http:response-validator>
+				</http:request>
+				<logger level="INFO" doc:name="After calling  Twilio" doc:id="a5f7c02e-05e4-4718-b3cd-65ae3e10fe4b" message='#["After calling Twilio endpoint #[flow.name] "]' />
+			</otherwise>
+		</choice>
+	</sub-flow>
+	<sub-flow name="GetDNADetailsForNotifications" doc:id="f81bb7ca-bf9d-44c6-917e-df82277b5602" >
+		<logger level="INFO" doc:name="Entered Get preferred Notification Flow" doc:id="bc4b6280-c601-45e1-9962-6deb772c8545" message='#["Entered Get preferred Notification Flow #[flow.name] "]'/>
+		<ee:transform doc:name="Construct DNA Person Detail Inquiry Request" doc:id="2f32276b-6c17-4ccb-8681-64a9720da982" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+    "requests": {
+        "requestBase": {
+            "personNumber": vars.personSearchRes.PersonNumber[0] as String default ""           
+        }
+    }
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<logger level="INFO" doc:name="Before DNA Person Detail Inquiry Call" doc:id="49f8b44f-c290-41ea-897d-d6035abad9c1" message='#["Before calling DNA Person Detail Inquiry Call endpoint #[flow.name] "]' />
+		<ee:transform doc:name="debug logging variables" doc:id="9ca83f14-f701-4848-bffb-91fe3a563dde">
+			<ee:message />
+			<ee:variables>
+				<ee:set-variable variableName="requestPayload"><![CDATA[payload]]></ee:set-variable>
+				<ee:set-variable variableName="logmessage"><![CDATA["Invoking the flow:  " ++ (flow.name as String)]]></ee:set-variable>
+				<ee:set-variable variableName="muleFlowName"><![CDATA[flow.name]]></ee:set-variable>
+				<ee:set-variable variableName="requestReceivedTime"><![CDATA[now() >> 'PST']]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<http:request method="POST" doc:name="Request to DNACoreAPI" doc:id="2a41c633-4c4e-4c41-9780-7ff167c8c774" config-ref="DNACoreAPIcall" path="${utilityApi.dnaPersonDetailInquiry}" sendCorrelationId="ALWAYS">
+			<http:headers ><![CDATA[#[{
+	client_id: p('utilityApi.clientId'),
+	client_secret: p('utilityApi.clientSecret'),
+	"Content-Type" : "application/json"
+}]]]></http:headers>
+			<http:response-validator >
+				<http:success-status-code-validator values="0..499" />
+			</http:response-validator>
+		</http:request>
+		<ee:transform doc:name="Set DNA response &amp; NotifyTo details" doc:id="94bc20ea-e931-4d3c-9ea2-900aaac2e8f7">
+			<ee:message>
+			</ee:message>
+			<ee:variables >
+				<ee:set-variable variableName="varNotifyTo" ><![CDATA[%dw 2.0
+output application/json
+
+---
+(
+payload.responses.responseBase
+flatMap $.ElectronicAddresses.PersOrgElectronicAddress
+filter ($.AddressUseCode == "EML1")
+flatMap $.ElectronicAddressLines.PersOrgElectronicAddressLine
+filter ($.AddressLineTypeCode == "ATTN")
+map $.AddressLineText
+)[0] default (
+payload.responses.responseBase
+flatMap $.ElectronicAddresses.PersOrgElectronicAddress
+filter ($.AddressUseCode == "EML1")
+flatMap $.ElectronicAddressLines.PersOrgElectronicAddressLine
+map $.AddressLineText
+)[0] default ""
+]]></ee:set-variable>
+				<ee:set-variable variableName="dnaPersonDetaiInquiryResponse" ><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-variable>
+				<ee:set-variable variableName="FirstName" ><![CDATA[%dw 2.0
+output text/plain
+---
+payload.responses.responseBase.Name[0].FirstName]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<logger level="DEBUG" doc:name="After DNA Person Detail Inquiry  Call" doc:id="4dc09e39-cf62-4d3a-8a66-adaee71f5483" message='#["After calling DNA Person Detail Inquiry Call endpoint #[flow.name] "]' />
+		<async doc:name="Async" doc:id="3dbd558f-d6f6-4ebd-8cb3-2c8d1ecd5893" >
+			<flow-ref doc:name="app-debug-logging" doc:id="0521d1b1-133a-4047-8454-ff292c694a96" name="app-debug-logging" />
+		</async>
+	</sub-flow>
+</mule>
